@@ -818,3 +818,9 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 .img-pick-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .img-pick-credit small { color: var(--ink-2); overflow-wrap: anywhere; }
 .img-pick-credit a { color: var(--accent-text); text-decoration: underline; }
+
+/* ---------- App-Version (Mehr → Über) ---------- */
+.app-version { display: grid; gap: 8px; justify-items: start; margin-bottom: 14px; }
+.app-version p { margin: 0; }
+.update-status { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
+.update-status svg { color: var(--green); flex: none; }
