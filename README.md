@@ -30,3 +30,9 @@ Die Testdaten in `tests/fixtures/legacy-export.json` sind ein synthetischer Expo
 
 Jeder Push auf `main` führt alle Tests aus und veröffentlicht die App bei Erfolg auf GitHub Pages:
 https://peterneher.github.io/rezeptkiste/
+
+## Lizenz
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md) – Nutzung, Änderung und Weitergabe sind für nicht-kommerzielle Zwecke erlaubt (z.B. privat, in der Familie, für gemeinnützige Organisationen). Kommerzielle Nutzung ist nicht gestattet.
+
+Required Notice: Copyright 2026 Peter Neher (https://github.com/peterneher)
