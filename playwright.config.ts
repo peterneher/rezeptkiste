@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const PORT = 4173
+// PW_PORT: eigener Port, wenn in mehreren Worktrees gleichzeitig getestet wird
+const PORT = Number(process.env.PW_PORT) || 4173
 
 export default defineConfig({
   testDir: 'tests/e2e',

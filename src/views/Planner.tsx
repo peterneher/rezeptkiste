@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react'
 import { activeData, addPlanEntry, addToShopping, isReadOnly, removePlanEntry, updatePlanEntry, useStore } from '../lib/store.ts'
 import { addDays, dayMonth, isoDate, mondayOf, parseDate, weekdayLong, weekLabel } from '../lib/dates.ts'
+import { mealLabel, MEALS } from '../lib/labels.ts'
+import { useT } from '../lib/i18n.ts'
 import type { Recipe } from '../lib/model.ts'
 import { Chip, Icon, RecipeImage, Sheet, Stepper, toast } from '../components/ui.tsx'
 
-const MEALS = ['Frühstück', 'Mittagessen', 'Abendessen', 'Snack']
 const mealOrder = (m: string) => {
   const i = MEALS.indexOf(m)
   return i < 0 ? 99 : i
 }
 
 export function Planner() {
+  const t = useT()
   const data = useStore(activeData)
   const readOnly = useStore((s) => isReadOnly(s))
   const [offset, setOffset] = useState(0)
@@ -32,26 +34,26 @@ export function Planner() {
         name: i.name, unit: i.unit, amount: i.amount != null ? i.amount * f : undefined, recipes: [r.id],
       }))
     })
-    if (!items.length) return toast('Diese Woche ist noch nichts geplant')
+    if (!items.length) return toast(t.planner.nothingPlanned)
     addToShopping(items)
-    toast(`${items.length} Zutaten auf der Einkaufsliste`)
+    toast(t.common.ingredientsAdded(items.length))
   }
 
   return (
     <div className="page">
       <header className="topbar">
-        <h1 className="page-title">Wochenplan</h1>
+        <h1 className="page-title">{t.planner.title}</h1>
       </header>
       <div className="week-nav">
-        <button className="icon-btn" onClick={() => setOffset((o) => o - 1)} aria-label="Vorherige Woche"><Icon name="back" /></button>
-        <button className="week-label" onClick={() => setOffset(0)} title="Zur aktuellen Woche">
+        <button className="icon-btn" onClick={() => setOffset((o) => o - 1)} aria-label={t.recipe.prevWeek}><Icon name="back" /></button>
+        <button className="week-label" onClick={() => setOffset(0)} title={t.planner.currentWeek}>
           <strong>{label.week}</strong>
           <span>{label.range}</span>
         </button>
-        <button className="icon-btn" onClick={() => setOffset((o) => o + 1)} aria-label="Nächste Woche"><Icon name="next" /></button>
+        <button className="icon-btn" onClick={() => setOffset((o) => o + 1)} aria-label={t.recipe.nextWeek}><Icon name="next" /></button>
       </div>
 
-      {readOnly && <p className="hint center">👁 Diese Sammlung ist nur zum Ansehen freigegeben.</p>}
+      {readOnly && <p className="hint center">{t.common.readOnlyHint}</p>}
       <ol className={readOnly ? 'days is-readonly' : 'days'}>
         {days.map((d) => {
           const iso = isoDate(d)
@@ -61,12 +63,12 @@ export function Planner() {
               <div className="day-head">
                 <span className="day-name">{weekdayLong(d)}</span>
                 <span className="day-date">{dayMonth(d)}</span>
-                <button className="icon-btn small" onClick={() => setAddFor(iso)} aria-label={`Mahlzeit am ${weekdayLong(d)} hinzufügen`}>
+                <button className="icon-btn small" onClick={() => setAddFor(iso)} aria-label={t.planner.addMeal(weekdayLong(d))}>
                   <Icon name="plus" size={18} />
                 </button>
               </div>
               {entries.length === 0 ? (
-                <button className="day-empty" onClick={() => setAddFor(iso)}>+ Abendessen planen</button>
+                <button className="day-empty" onClick={() => setAddFor(iso)}>{t.planner.planDinner}</button>
               ) : (
                 <ul className="day-entries">
                   {entries.map((e) => {
@@ -77,7 +79,7 @@ export function Planner() {
                           <a href={`#/r/${r.id}`} className="plan-link">
                             <RecipeImage recipe={r} className="thumb" />
                             <span className="plan-text">
-                              <small>{e.meal}</small>
+                              <small>{mealLabel(e.meal)}</small>
                               <span>{r.name}</span>
                             </span>
                           </a>
@@ -85,16 +87,16 @@ export function Planner() {
                           <div className="plan-link">
                             <span className="thumb thumb-text" aria-hidden="true">📝</span>
                             <span className="plan-text">
-                              <small>{e.meal}</small>
-                              <span>{e.text ?? 'Rezept fehlt'}</span>
+                              <small>{mealLabel(e.meal)}</small>
+                              <span>{e.text ?? t.planner.missingRecipe}</span>
                             </span>
                           </div>
                         )}
                         {r && (
-                          <Stepper value={e.servings ?? r.servings.amount} label="Portionen"
+                          <Stepper value={e.servings ?? r.servings.amount} label={t.common.servings}
                             onChange={(v) => updatePlanEntry(iso, e.id, { servings: v })} />
                         )}
-                        <button className="icon-btn small" onClick={() => removePlanEntry(iso, e.id)} aria-label="Entfernen">
+                        <button className="icon-btn small" onClick={() => removePlanEntry(iso, e.id)} aria-label={t.common.remove}>
                           <Icon name="close" size={16} />
                         </button>
                       </li>
@@ -108,7 +110,7 @@ export function Planner() {
       </ol>
 
       <div className="page-actions">
-        <button className="btn primary wide" onClick={shopWeek}><Icon name="cart" size={18} /> Zutaten der Woche einkaufen</button>
+        <button className="btn primary wide" onClick={shopWeek}><Icon name="cart" size={18} /> {t.planner.shopWeek}</button>
       </div>
 
       <AddSheet date={addFor} onClose={() => setAddFor(null)} recipes={data.recipes} />
@@ -117,12 +119,13 @@ export function Planner() {
 }
 
 function AddSheet({ date, onClose, recipes }: { date: string | null; onClose: () => void; recipes: Recipe[] }) {
+  const t = useT()
   const [meal, setMeal] = useState('Abendessen')
   const [q, setQ] = useState('')
   const list = useMemo(() => {
-    const t = q.trim().toLowerCase()
+    const term = q.trim().toLowerCase()
     return recipes
-      .filter((r) => !t || r.name.toLowerCase().includes(t) || r.tags.some((x) => x.toLowerCase().includes(t)))
+      .filter((r) => !term || r.name.toLowerCase().includes(term) || r.tags.some((x) => x.toLowerCase().includes(term)))
       .sort((a, b) => a.name.localeCompare(b.name, 'de'))
   }, [q, recipes])
 
@@ -135,15 +138,15 @@ function AddSheet({ date, onClose, recipes }: { date: string | null; onClose: ()
   return (
     <Sheet open onClose={close} title={`${weekdayLong(d)}, ${dayMonth(d)}`}>
       <div className="chips">
-        {MEALS.map((m) => <Chip key={m} active={meal === m} onClick={() => setMeal(m)}>{m}</Chip>)}
+        {MEALS.map((m) => <Chip key={m} active={meal === m} onClick={() => setMeal(m)}>{mealLabel(m)}</Chip>)}
       </div>
       <label className="search in-sheet">
         <Icon name="search" size={18} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rezept suchen oder Notiz eingeben" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.planner.searchOrNote} />
       </label>
       {q.trim() && (
         <button className="list-row" onClick={() => { addPlanEntry(date, { meal, text: q.trim() }); close() }}>
-          <span className="thumb thumb-text">📝</span><span className="grow">„{q.trim()}“ als Notiz eintragen</span>
+          <span className="thumb thumb-text">📝</span><span className="grow">{t.planner.addNote(q.trim())}</span>
         </button>
       )}
       <ul className="list">

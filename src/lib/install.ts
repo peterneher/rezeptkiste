@@ -66,16 +66,4 @@ export function detectPlatform(ua = navigator.userAgent, touchPoints = navigator
   return 'other'
 }
 
-/** Kurzanleitung pro Plattform; **fett** wird hervorgehoben */
-export const INSTALL_STEPS: Record<Platform, string> = {
-  'ios-safari': 'Unten auf **Teilen** (Quadrat mit Pfeil) tippen, dann **„Zum Home-Bildschirm“** und **„Hinzufügen“**.',
-  'ios-other': 'Im Browser auf **Teilen** tippen und **„Zum Home-Bildschirm“** wählen. Fehlt die Option, die Seite in **Safari** öffnen.',
-  'android-chrome': 'Menü **⋮** oben rechts → **„App installieren“** (oder „Zum Startbildschirm hinzufügen“).',
-  'android-samsung': 'Menü **≡** unten → **„Seite hinzufügen zu“** → **„Startbildschirm“**.',
-  'android-firefox': 'Menü **⋮** → **„Installieren“** (oder „Zum Startbildschirm hinzufügen“).',
-  'android-other': 'Im Browser-Menü **„App installieren“** oder **„Zum Startbildschirm hinzufügen“** wählen. Am besten klappt es in **Chrome**.',
-  'desktop-chromium': 'In der Adressleiste rechts auf das **Installieren-Symbol** klicken (oder Menü → „App installieren“).',
-  'mac-safari': 'Menü **Ablage** → **„Zum Dock hinzufügen“**.',
-  'desktop-firefox': 'Firefox kann Web-Apps auf dem PC nicht installieren – die Seite funktioniert aber normal im Browser. Zum Installieren **Chrome** oder **Edge** verwenden.',
-  other: 'Im Browser-Menü nach **„App installieren“** oder **„Zum Startbildschirm hinzufügen“** suchen.',
-}
+// Kurzanleitungen pro Plattform: messages (install)

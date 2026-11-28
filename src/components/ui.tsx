@@ -2,6 +2,12 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { imageUrl } from '../lib/store.ts'
 import { recipeEmoji, recipeHueShift } from '../lib/labels.ts'
 import type { Recipe } from '../lib/model.ts'
+import { useT } from '../lib/i18n.ts'
+
+/** **fett** im Text hervorheben (für übersetzte Texte mit Hervorhebung) */
+export function Rich({ text }: { text: string }) {
+  return <>{text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}</>
+}
 
 // ---------- Icons (inline SVG, 24px Raster) ----------
 
@@ -90,6 +96,7 @@ export function Sheet({ open, onClose, title, children, footer }: {
       document.body.classList.remove('no-scroll')
     }
   }, [open, onClose])
+  const t = useT()
   if (!open) return null
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -98,7 +105,7 @@ export function Sheet({ open, onClose, title, children, footer }: {
         {title && (
           <div className="sheet-head">
             <h2>{title}</h2>
-            <button className="icon-btn" onClick={onClose} aria-label="Schließen"><Icon name="close" /></button>
+            <button className="icon-btn" onClick={onClose} aria-label={t.common.close}><Icon name="close" /></button>
           </div>
         )}
         <div className="sheet-body">{children}</div>
@@ -162,13 +169,14 @@ export function RecipeImage({ recipe, className }: { recipe: Recipe; className?:
 // ---------- Plus/Minus-Stepper ----------
 
 export function Stepper({ value, onChange, min = 1, label }: { value: number; onChange: (v: number) => void; min?: number; label: string }) {
+  const t = useT()
   return (
     <div className="stepper" role="group" aria-label={label}>
-      <button type="button" onClick={() => onChange(Math.max(min, value - 1))} aria-label="weniger" disabled={value <= min}>
+      <button type="button" onClick={() => onChange(Math.max(min, value - 1))} aria-label={t.common.less} disabled={value <= min}>
         <Icon name="minus" size={18} />
       </button>
       <span className="stepper-value">{value}</span>
-      <button type="button" onClick={() => onChange(value + 1)} aria-label="mehr">
+      <button type="button" onClick={() => onChange(value + 1)} aria-label={t.common.more}>
         <Icon name="plus" size={18} />
       </button>
     </div>

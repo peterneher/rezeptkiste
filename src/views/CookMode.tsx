@@ -4,8 +4,10 @@ import { scaleFactor } from '../lib/scale.ts'
 import { back, go } from '../lib/router.ts'
 import { Icon, Sheet } from '../components/ui.tsx'
 import { IngredientList, servingsMemory } from './RecipeView.tsx'
+import { useT } from '../lib/i18n.ts'
 
 export function CookMode({ id }: { id: string }) {
+  const t = useT()
   const recipe = useStore((s) => activeData(s).recipes.find((r) => r.id === id))
   const [i, setI] = useState(0)
   const [ingOpen, setIngOpen] = useState(false)
@@ -56,9 +58,9 @@ export function CookMode({ id }: { id: string }) {
       }}
     >
       <header className="cook-head">
-        <button className="icon-btn" onClick={() => back(`/r/${id}`)} aria-label="Kochmodus beenden"><Icon name="close" /></button>
+        <button className="icon-btn" onClick={() => back(`/r/${id}`)} aria-label={t.cook.exit}><Icon name="close" /></button>
         <div className="cook-title">{recipe.name}</div>
-        <button className="btn small" onClick={() => setIngOpen(true)}><Icon name="list" size={18} /> Zutaten</button>
+        <button className="btn small" onClick={() => setIngOpen(true)}><Icon name="list" size={18} /> {t.recipe.ingredients}</button>
       </header>
       <div className="cook-progress" aria-hidden="true">
         <div style={{ width: `${((i + 1) / total) * 100}%` }} />
@@ -67,25 +69,25 @@ export function CookMode({ id }: { id: string }) {
       <main className="cook-body" aria-live="polite">
         {step ? (
           <>
-            <div className="cook-step-no">Schritt {i + 1} von {steps.length}</div>
+            <div className="cook-step-no">{t.cook.step(i + 1, steps.length)}</div>
             {step.title && <div className="cook-section">{step.title}</div>}
             <p className="cook-text">{step.text}</p>
           </>
         ) : (
           <div className="cook-done">
             <div className="cook-done-icon">🍽️</div>
-            <p className="cook-text">Guten Appetit!</p>
-            <button className="btn primary" onClick={() => back(`/r/${id}`)}>Fertig</button>
+            <p className="cook-text">{t.cook.enjoy}</p>
+            <button className="btn primary" onClick={() => back(`/r/${id}`)}>{t.cook.done}</button>
           </div>
         )}
       </main>
 
       <footer className="cook-foot">
-        <button className="btn big" onClick={prev} disabled={i === 0}><Icon name="back" /> Zurück</button>
-        <button className="btn big primary" onClick={next} disabled={i >= total - 1}>Weiter <Icon name="next" /></button>
+        <button className="btn big" onClick={prev} disabled={i === 0}><Icon name="back" /> {t.common.back}</button>
+        <button className="btn big primary" onClick={next} disabled={i >= total - 1}>{t.cook.next} <Icon name="next" /></button>
       </footer>
 
-      <Sheet open={ingOpen} onClose={() => setIngOpen(false)} title={`Zutaten · ${servings} ${recipe.servings.unit}`}>
+      <Sheet open={ingOpen} onClose={() => setIngOpen(false)} title={`${t.recipe.ingredients} · ${servings} ${recipe.servings.unit}`}>
         <IngredientList recipe={recipe} factor={factor} />
       </Sheet>
     </div>

@@ -133,7 +133,7 @@ days:
 
 - Each entry has either `recipe` (a recipe `id`) or `text`.
 - `id`: `p-` + 8 random chars. Keep existing ids; omit it for new entries (the app assigns one).
-- `meal`: `Frühstück`, `Mittagessen`, `Abendessen` or `Snack`.
+- `meal`: `Frühstück`, `Mittagessen`, `Abendessen` or `Snack` – always these German names, whatever the app language (the app translates them only for display).
 
 ## shopping-list.yaml
 

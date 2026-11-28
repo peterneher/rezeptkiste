@@ -5,6 +5,7 @@ import { collectionToYaml, FormatError, markdownToRecipe, recipeToMarkdown, yaml
 import { ConflictError, gitBlobSha, type Change, type RepoBackend } from './backend.ts'
 import { COLLECTION_PATH, IMAGE_RE, parsePlanFile, parseShopping, PLAN_RE, planToFiles, RECIPE_RE, recipePath, SHOPPING_PATH, shoppingToText } from './files.ts'
 import { mergeById, mergeRecipe } from './merge.ts'
+import { t } from '../i18n.ts'
 
 export interface CollectionData {
   recipes: Recipe[]
@@ -112,7 +113,7 @@ async function syncOnce({ backend, collection, data, meta, readOnly = false, ima
         try {
           const recipe = markdownToRecipe(await backend.readText(sha), rm[1])
           if (remoteRecipes.has(recipe.id)) {
-            errors.push(`${path}: id „${recipe.id}“ kommt doppelt vor – ignoriert`)
+            errors.push(t().errors.duplicateId(path, recipe.id))
             continue
           }
           remoteRecipes.set(recipe.id, { path, sha, text: recipeToMarkdown(recipe), recipe })
@@ -197,7 +198,7 @@ async function syncOnce({ backend, collection, data, meta, readOnly = false, ima
         for (const p of remoteImages.keys()) if (folderOf(p) === folderOf(r.path)) deletePath(p)
         continue
       }
-      if (b && remoteChanged && !readOnly) conflicts.push(`„${r.recipe.name}“ wurde lokal gelöscht, aber im Repo geändert – wiederhergestellt`)
+      if (b && remoteChanged && !readOnly) conflicts.push(t().errors.restored(r.recipe.name))
       finalRecipes.push({ ...r.recipe, slug: slugOf(r.path), images: [] })
       finalPath.set(id, r.path)
       pulled++
@@ -219,7 +220,7 @@ async function syncOnce({ backend, collection, data, meta, readOnly = false, ima
     } else {
       const base = b ? markdownToRecipe(b.text, slugOf(b.path)) : undefined
       const m = mergeRecipe(base, lr, rr.recipe)
-      if (m.conflicts.length) conflicts.push(`„${lr.name}“: beide Seiten geändert (${m.conflicts.join(', ')}) – Fassung dieses Geräts behalten`)
+      if (m.conflicts.length) conflicts.push(t().errors.bothChanged(lr.name, m.conflicts.join(', ')))
       finalRecipes.push({ ...m.value, slug: slugOf(rr.path) })
       finalPath.set(id, rr.path)
       pulled++

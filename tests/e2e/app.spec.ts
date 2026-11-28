@@ -290,3 +290,36 @@ test.describe('Darstellung', () => {
     await expect(app.getByRole('radio', { name: 'Basilikum' })).toHaveAttribute('aria-checked', 'true')
   })
 })
+
+test.describe('Sprache', () => {
+  test('auf Englisch umstellen und nach Neuladen behalten', async ({ app }) => {
+    await app.goto('#/mehr')
+    await expect(app.locator('html')).toHaveAttribute('lang', 'de')
+    await app.getByRole('radio', { name: 'English' }).click()
+    await expect(app.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(app.getByRole('heading', { name: 'More' })).toBeVisible()
+    await expect(app.getByRole('link', { name: 'Recipes' })).toBeVisible()
+
+    await app.reload()
+    await expect(app.getByRole('radio', { name: 'English' })).toHaveAttribute('aria-checked', 'true')
+    await app.goto('#/plan')
+    await expect(app.getByRole('heading', { name: 'Meal plan' })).toBeVisible()
+    await expect(app.locator('.week-label strong')).toHaveText(/^Week \d+$/)
+
+    await app.goto('#/mehr')
+    await app.getByRole('radio', { name: 'Deutsch' }).click()
+    await expect(app.getByRole('heading', { name: 'Mehr' })).toBeVisible()
+  })
+})
+
+test.describe('Sprache des Geräts', () => {
+  test.use({ locale: 'en-US' })
+
+  test('englisches Gerät: App startet auf Englisch („Automatisch“)', async ({ app }) => {
+    await expect(app.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(app.getByRole('link', { name: 'Shopping' })).toBeVisible()
+    await app.goto('#/mehr')
+    await expect(app.getByRole('radio', { name: 'Automatic' }).last()).toHaveAttribute('aria-checked', 'true')
+    await expect(app.getByText('Follows the device language – currently English.')).toBeVisible()
+  })
+})

@@ -7,44 +7,48 @@ import {
 import { decodeInvite, inviteLink, normalizeRepo, type Invite } from '../lib/sync/invite.ts'
 import { getBring, setBring, useBring } from '../lib/bringSettings.ts'
 import { go } from '../lib/router.ts'
-import { Chip, Icon, Sheet, toast } from './ui.tsx'
+import { locale, messages, useT } from '../lib/i18n.ts'
+import { Chip, Icon, Rich, Sheet, toast } from './ui.tsx'
 
 const TOKEN_HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/EINRICHTUNG.md'
 
 // ---------- Status ----------
 
 export function timeAgo(iso?: string) {
-  if (!iso) return 'noch nie'
+  const m = messages().sync
+  if (!iso) return m.never
   const s = (Date.now() - new Date(iso).getTime()) / 1000
-  if (s < 60) return 'gerade eben'
-  if (s < 3600) return `vor ${Math.round(s / 60)} min`
+  if (s < 60) return m.justNow
+  if (s < 3600) return m.minutesAgo(Math.round(s / 60))
   const d = new Date(iso)
   const today = new Date().toDateString() === d.toDateString()
-  return today ? `um ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })
+  return today ? m.at(d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })) : d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
 }
 
 export function statusText(st?: SyncStatus) {
-  if (!st) return 'wird abgeglichen …'
-  if (st.state === 'syncing') return 'gleiche ab …'
-  if (st.state === 'offline') return `offline – zuletzt ${timeAgo(st.lastSync)}`
-  if (st.state === 'error') return st.message ?? 'Abgleich fehlgeschlagen'
-  return `abgeglichen ${timeAgo(st.lastSync)}`
+  const m = messages().sync
+  if (!st) return m.pending
+  if (st.state === 'syncing') return m.syncing
+  if (st.state === 'offline') return m.offline(timeAgo(st.lastSync))
+  if (st.state === 'error') return st.message ?? m.failed
+  return m.synced(timeAgo(st.lastSync))
 }
 
 /** Hinweis unter der Überschrift der Galerie */
 export function SyncBadge({ collectionId }: { collectionId: string }) {
+  const t = useT()
   const c = useStore((s) => collectionById(s, collectionId))
   const st = useStore((s) => s.sync[collectionId])
   const [, tick] = useState(0)
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 30_000)
-    return () => clearInterval(t)
+    const timer = setInterval(() => tick((n) => n + 1), 30_000)
+    return () => clearInterval(timer)
   }, [])
   if (!c) return null
   if (!c.repo) {
     return (
       <button className="sync-badge warn" onClick={() => go('/mehr')}>
-        ⚠ Nur auf diesem Gerät – keine Sicherung
+        {t.sync.localOnlyBadge}
       </button>
     )
   }
@@ -54,15 +58,15 @@ export function SyncBadge({ collectionId }: { collectionId: string }) {
       <button
         className={`sync-badge ${tone}`}
         onClick={() => {
-          if (st?.state === 'error') toast(st.message ?? 'Abgleich fehlgeschlagen')
+          if (st?.state === 'error') toast(st.message ?? t.sync.failed)
           void syncNow(collectionId)
         }}
-        aria-label={`Abgleich: ${statusText(st)}. Tippen zum Abgleichen`}
+        aria-label={t.sync.badgeAria(statusText(st))}
       >
         <span className={st?.state === 'syncing' ? 'spin' : ''}>{st?.state === 'error' ? '⚠' : st?.state === 'offline' ? '☁' : '⟳'}</span>
         {statusText(st)}
       </button>
-      {c.mode === 'read' && <span className="sync-badge muted">👁 nur ansehen</span>}
+      {c.mode === 'read' && <span className="sync-badge muted">{t.sync.readOnlyBadge}</span>}
     </div>
   )
 }
@@ -70,11 +74,13 @@ export function SyncBadge({ collectionId }: { collectionId: string }) {
 // ---------- QR ----------
 
 export function QrCode({ text }: { text: string }) {
+  const t = useT()
   const svg = useMemo(() => renderSVG(text, { border: 2, ecc: 'M' }), [text])
-  return <div className="qr" role="img" aria-label="QR-Code der Einladung" dangerouslySetInnerHTML={{ __html: svg }} />
+  return <div className="qr" role="img" aria-label={t.sync.qrAria} dangerouslySetInnerHTML={{ __html: svg }} />
 }
 
 export function QrScanner({ onResult, onClose }: { onResult: (text: string) => void; onClose: () => void }) {
+  const t = useT()
   const video = useRef<HTMLVideoElement>(null)
   const [error, setError] = useState<string>()
   useEffect(() => {
@@ -85,7 +91,7 @@ export function QrScanner({ onResult, onClose }: { onResult: (text: string) => v
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!
     let jsQR: typeof import('jsqr').default | undefined
     // QR-Erkennung erst laden, wenn wirklich gescannt wird
-    import('jsqr').then((m) => (jsQR = m.default)).catch(() => setError('QR-Erkennung konnte nicht geladen werden.'))
+    import('jsqr').then((m) => (jsQR = m.default)).catch(() => setError(messages().sync.qrLoadFailed))
     const scan = () => {
       const v = video.current
       if (stopped || !v) return
@@ -114,18 +120,18 @@ export function QrScanner({ onResult, onClose }: { onResult: (text: string) => v
           scan()
         }
       })
-      .catch(() => setError('Kamera nicht verfügbar. Bitte den Einladungscode einfügen.'))
-    if (!navigator.mediaDevices) setError('Kamera nicht verfügbar. Bitte den Einladungscode einfügen.')
+      .catch(() => setError(messages().sync.noCamera))
+    if (!navigator.mediaDevices) setError(messages().sync.noCamera)
     return () => {
       stopped = true
       cancelAnimationFrame(raf)
-      stream?.getTracks().forEach((t) => t.stop())
+      stream?.getTracks().forEach((tr) => tr.stop())
     }
   }, [onResult])
   return (
     <div className="scanner">
       {error ? <p className="hint">{error}</p> : <video ref={video} playsInline muted />}
-      <button className="btn" onClick={onClose}>Abbrechen</button>
+      <button className="btn" onClick={onClose}>{t.common.cancel}</button>
     </div>
   )
 }
@@ -136,6 +142,7 @@ type ConnectTab = 'invite' | 'repo'
 
 /** Sammlung per Einladung oder direkt mit einem Repo verbinden */
 export function ConnectSheet({ open, onClose, collectionId, initialCode }: { open: boolean; onClose: () => void; collectionId?: string; initialCode?: string }) {
+  const t = useT()
   const [tab, setTab] = useState<ConnectTab>('invite')
   const [code, setCode] = useState(initialCode ?? '')
   const [scanning, setScanning] = useState(false)
@@ -158,7 +165,7 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
       setActiveCollection(id)
       onClose()
       go('/')
-      toast(`„${inv.name ?? target?.name ?? inv.repo}“ verbunden${withBring ? ' – Bring! eingerichtet' : ''}`)
+      toast(messages().sync.connected(inv.name ?? target?.name ?? inv.repo, withBring))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -167,32 +174,32 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={target ? `„${target.name}“ verbinden` : 'Sammlung hinzufügen'}>
+    <Sheet open={open} onClose={onClose} title={target ? t.sync.connectTitle(target.name) : t.sync.addCollection}>
       <div className="chips tabs" role="tablist">
-        <Chip active={tab === 'invite'} onClick={() => setTab('invite')}>Einladung</Chip>
-        <Chip active={tab === 'repo'} onClick={() => setTab('repo')}>Eigenes GitHub-Repo</Chip>
+        <Chip active={tab === 'invite'} onClick={() => setTab('invite')}>{t.sync.tabInvite}</Chip>
+        <Chip active={tab === 'repo'} onClick={() => setTab('repo')}>{t.sync.tabRepo}</Chip>
       </div>
 
       {tab === 'invite' ? (
         scanning ? (
-          <QrScanner onClose={() => setScanning(false)} onResult={(t) => { setScanning(false); setCode(t) }} />
+          <QrScanner onClose={() => setScanning(false)} onResult={(text) => { setScanning(false); setCode(text) }} />
         ) : (
           <div className="form">
-            <button className="btn wide" onClick={() => setScanning(true)}><Icon name="camera" size={18} /> QR-Code scannen</button>
+            <button className="btn wide" onClick={() => setScanning(true)}><Icon name="camera" size={18} /> {t.sync.scanQr}</button>
             <label className="field">
-              <span>oder Einladungslink/-code einfügen</span>
+              <span>{t.sync.pasteInvite}</span>
               <textarea rows={3} value={code} onChange={(e) => setCode(e.target.value)} placeholder="https://…#/einladen/rk1.…" spellCheck={false} />
             </label>
-            {code.trim() && !invite && <p className="hint warn-text">Das ist kein gültiger Einladungscode.</p>}
+            {code.trim() && !invite && <p className="hint warn-text">{t.sync.invalidInvite}</p>}
             {invite && (
               <p className="hint">
-                {invite.icon ?? '📚'} <strong>{invite.name ?? invite.repo}</strong> · {invite.mode === 'read' ? 'nur ansehen' : 'ansehen und bearbeiten'}
-                {invite.bring && <> · 🛒 mit Bring!{invite.bring.listName ? ` (${invite.bring.listName})` : ''}</>}
+                {invite.icon ?? '📚'} <strong>{invite.name ?? invite.repo}</strong> · {invite.mode === 'read' ? t.sync.readOnly : t.sync.modeWrite}
+                {invite.bring && <> · 🛒 {t.sync.withBring}{invite.bring.listName ? ` (${invite.bring.listName})` : ''}</>}
               </p>
             )}
             {error && <p className="hint warn-text">{error}</p>}
             <button className="btn primary wide" disabled={!invite || busy} aria-busy={busy} onClick={() => invite && connect(invite)}>
-              {busy ? <><span className="spinner" aria-hidden /> Verbinde …</> : 'Verbinden'}
+              {busy ? <><span className="spinner" aria-hidden /> {t.common.connecting}</> : t.common.connect}
             </button>
           </div>
         )
@@ -200,25 +207,25 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
         <form className="form" onSubmit={(e) => {
           e.preventDefault()
           const r = normalizeRepo(repo)
-          if (!r) return setError('Repo bitte als „besitzer/name“ angeben')
+          if (!r) return setError(t.sync.repoFormat)
           void connect({ repo: r, token: token.trim(), mode })
         }}>
           <label className="field">
-            <span>Repo</span>
-            <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="benutzername/meine-rezepte" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+            <span>{t.sync.repo}</span>
+            <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder={t.sync.repoPlaceholder} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           </label>
           <label className="field">
-            <span>Zugangsschlüssel (Fine-grained Token)</span>
+            <span>{t.sync.token}</span>
             <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="github_pat_…" autoComplete="off" />
           </label>
           <div className="chips">
-            <Chip active={mode === 'write'} onClick={() => setMode('write')}>ansehen und bearbeiten</Chip>
-            <Chip active={mode === 'read'} onClick={() => setMode('read')}>nur ansehen</Chip>
+            <Chip active={mode === 'write'} onClick={() => setMode('write')}>{t.sync.modeWrite}</Chip>
+            <Chip active={mode === 'read'} onClick={() => setMode('read')}>{t.sync.readOnly}</Chip>
           </div>
-          <p className="hint">So legst du ein privates Repo und einen Schlüssel an: <a href={TOKEN_HELP} target="_blank" rel="noreferrer">Anleitung</a></p>
+          <p className="hint">{t.sync.tokenHelp} <a href={TOKEN_HELP} target="_blank" rel="noreferrer">{t.common.guide}</a></p>
           {error && <p className="hint warn-text">{error}</p>}
           <button className="btn primary wide" type="submit" disabled={!repo.trim() || !token.trim() || busy} aria-busy={busy}>
-            {busy ? <><span className="spinner" aria-hidden /> Verbinde …</> : 'Verbinden'}
+            {busy ? <><span className="spinner" aria-hidden /> {t.common.connecting}</> : t.common.connect}
           </button>
         </form>
       )}
@@ -229,6 +236,7 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
 // ---------- Einladen ----------
 
 export function InviteSheet({ open, onClose, collectionId }: { open: boolean; onClose: () => void; collectionId: string }) {
+  const t = useT()
   const c = useStore((s) => collectionById(s, collectionId))
   const [mode, setMode] = useState<'write' | 'read'>('write')
   const [token, setToken] = useState<string>()
@@ -239,48 +247,48 @@ export function InviteSheet({ open, onClose, collectionId }: { open: boolean; on
     if (open) void getToken(collectionId).then(setToken)
   }, [open, collectionId])
   if (!c?.repo) return null
-  const t = mode === 'write' ? token : readToken.trim()
+  const tok = mode === 'write' ? token : readToken.trim()
   const shareBring = withBring && bring?.list ? bring : undefined
-  const link = t ? inviteLink({ repo: c.repo, token: t, mode, name: c.name, icon: c.icon, branch: c.branch, bring: shareBring }) : undefined
+  const link = tok ? inviteLink({ repo: c.repo, token: tok, mode, name: c.name, icon: c.icon, branch: c.branch, bring: shareBring }) : undefined
 
   return (
-    <Sheet open={open} onClose={onClose} title={`Zu „${c.name}“ einladen`}>
+    <Sheet open={open} onClose={onClose} title={t.sync.inviteTitle(c.name)}>
       <div className="chips">
-        <Chip active={mode === 'write'} onClick={() => setMode('write')}>kann bearbeiten</Chip>
-        <Chip active={mode === 'read'} onClick={() => setMode('read')}>kann nur ansehen</Chip>
+        <Chip active={mode === 'write'} onClick={() => setMode('write')}>{t.sync.canEdit}</Chip>
+        <Chip active={mode === 'read'} onClick={() => setMode('read')}>{t.sync.canView}</Chip>
       </div>
       {bring?.list && (
         <label className="check-row">
           <input type="checkbox" checked={withBring} onChange={(e) => setWithBring(e.target.checked)} />
-          <span>Bring-Verbindung mitgeben (Liste „{bring.listName}“)</span>
+          <span>{t.sync.shareBring(bring.listName ?? '')}</span>
         </label>
       )}
       {mode === 'read' && (
         <label className="field">
-          <span>Zugangsschlüssel nur zum Lesen (Contents: Read-only)</span>
+          <span>{t.sync.readToken}</span>
           <input type="password" value={readToken} onChange={(e) => setReadToken(e.target.value)} placeholder="github_pat_…" autoComplete="off" />
         </label>
       )}
       {link ? (
         <div className="invite">
           <QrCode text={link} />
-          <p className="hint center">In der Rezeptkiste unter <strong>Mehr → Sammlung hinzufügen</strong> scannen.</p>
+          <p className="hint center"><Rich text={t.sync.inviteScanHint} /></p>
           <div className="row gap wrap center-row">
-            <button className="btn" onClick={() => navigator.clipboard.writeText(link).then(() => toast('Link kopiert'), () => toast('Kopieren nicht möglich'))}>
-              <Icon name="copy" size={18} /> Link kopieren
+            <button className="btn" onClick={() => navigator.clipboard.writeText(link).then(() => toast(t.common.linkCopied), () => toast(t.common.copyFailed))}>
+              <Icon name="copy" size={18} /> {t.common.copyLink}
             </button>
             {'share' in navigator && (
-              <button className="btn" onClick={() => navigator.share({ title: `Rezeptkiste: ${c.name}`, text: `Einladung zur Sammlung „${c.name}“`, url: link }).catch(() => {})}>
-                <Icon name="share" size={18} /> Teilen
+              <button className="btn" onClick={() => navigator.share({ title: t.sync.shareTitle(c.name), text: t.sync.shareText(c.name), url: link }).catch(() => {})}>
+                <Icon name="share" size={18} /> {t.common.share}
               </button>
             )}
           </div>
-          <p className="hint warn-text">Wer diesen Code hat, {mode === 'write' ? 'kann die Sammlung lesen und ändern' : 'kann die Sammlung lesen'}{shareBring ? ' und in die Bring-Liste schreiben' : ''}. Nur an Familie weitergeben.</p>
+          <p className="hint warn-text">{t.sync.inviteWarning(mode === 'write', !!shareBring)}</p>
         </div>
       ) : mode === 'write' ? (
-        <p className="hint">Lade Zugangsschlüssel …</p>
+        <p className="hint">{t.sync.loadingToken}</p>
       ) : (
-        <p className="hint">Für „nur ansehen“ braucht es einen eigenen Schlüssel, der nur lesen darf. <a href={TOKEN_HELP} target="_blank" rel="noreferrer">Anleitung</a></p>
+        <p className="hint">{t.sync.readTokenNeeded} <a href={TOKEN_HELP} target="_blank" rel="noreferrer">{t.common.guide}</a></p>
       )}
     </Sheet>
   )
@@ -289,6 +297,7 @@ export function InviteSheet({ open, onClose, collectionId }: { open: boolean; on
 // ---------- Sammlungs-Optionen ----------
 
 export function CollectionSheet({ collectionId, onClose }: { collectionId: string | null; onClose: () => void }) {
+  const t = useT()
   const c = useStore((s) => (collectionId ? collectionById(s, collectionId) : undefined))
   const st = useStore((s) => (collectionId ? s.sync[collectionId] : undefined))
   const isDefault = useStore((s) => s.defaultCollection === collectionId)
@@ -303,62 +312,62 @@ export function CollectionSheet({ collectionId, onClose }: { collectionId: strin
       <Sheet open={!connect && !invite} onClose={() => { setConfirm(null); onClose() }} title={`${c.icon} ${c.name}`}>
         <p className="hint">
           {c.repo ? (
-            <>Verbunden mit <strong>{c.repo}</strong>{c.mode === 'read' ? ' (nur ansehen)' : ''} · {statusText(st)}</>
+            <><Rich text={t.sync.connectedWith(c.repo)} />{c.mode === 'read' ? t.sync.readOnlySuffix : ''} · {statusText(st)}</>
           ) : (
-            <span className="warn-text">Nur auf diesem Gerät gespeichert – keine Sicherung.</span>
+            <span className="warn-text">{t.sync.localOnly}</span>
           )}
         </p>
         {!!st?.conflicts?.length && (
           <div className="notice">
-            <strong>Zusammengeführt:</strong>
+            <strong>{t.sync.merged}</strong>
             <ul>{st.conflicts.map((x) => <li key={x}>{x}</li>)}</ul>
           </div>
         )}
         {!!st?.errors?.length && (
           <div className="notice warn">
-            <strong>Dateien im Repo mit Fehlern:</strong>
+            <strong>{t.sync.fileErrors}</strong>
             <ul>{st.errors.map((x) => <li key={x}>{x}</li>)}</ul>
           </div>
         )}
         <ul className="list">
           {!isDefault && (
-            <li><button className="list-row" onClick={() => { setDefaultCollection(c.id); toast(`„${c.name}“ ist jetzt Standard`) }}>
-              <Icon name="check" /><span className="grow">Als Standard festlegen</span>
+            <li><button className="list-row" onClick={() => { setDefaultCollection(c.id); toast(t.sync.isDefaultNow(c.name)) }}>
+              <Icon name="check" /><span className="grow">{t.sync.makeDefault}</span>
             </button></li>
           )}
           {c.repo ? (
             <>
               <li><button className="list-row" onClick={() => void syncNow(c.id)}>
-                <Icon name="sort" /><span className="grow">Jetzt abgleichen</span>
+                <Icon name="sort" /><span className="grow">{t.sync.syncNow}</span>
               </button></li>
               {c.mode !== 'read' && (
                 <li><button className="list-row" onClick={() => setInvite(true)}>
-                  <Icon name="share" /><span className="grow">Jemanden einladen</span>
+                  <Icon name="share" /><span className="grow">{t.sync.inviteSomeone}</span>
                 </button></li>
               )}
               <li>{confirm === 'disconnect' ? (
-                <button className="list-row danger" onClick={() => { void disconnectCollection(c.id); setConfirm(null); toast('Verbindung getrennt') }}>
-                  <Icon name="close" /><span className="grow">Wirklich trennen? Rezepte bleiben auf dem Gerät.</span>
+                <button className="list-row danger" onClick={() => { void disconnectCollection(c.id); setConfirm(null); toast(t.sync.disconnected) }}>
+                  <Icon name="close" /><span className="grow">{t.sync.confirmDisconnect}</span>
                 </button>
               ) : (
                 <button className="list-row" onClick={() => setConfirm('disconnect')}>
-                  <Icon name="close" /><span className="grow">Verbindung trennen</span>
+                  <Icon name="close" /><span className="grow">{t.common.disconnect}</span>
                 </button>
               )}</li>
             </>
           ) : (
             <li><button className="list-row" onClick={() => setConnect(true)}>
-              <Icon name="upload" /><span className="grow">Mit GitHub-Repo verbinden (Sicherung)</span>
+              <Icon name="upload" /><span className="grow">{t.sync.connectRepo}</span>
             </button></li>
           )}
           {count > 1 && (
             <li>{confirm === 'remove' ? (
-              <button className="list-row danger" onClick={() => { void removeCollection(c.id); onClose(); toast('Sammlung entfernt') }}>
-                <Icon name="trash" /><span className="grow">Wirklich von diesem Gerät entfernen?{c.repo ? ' Das Repo bleibt erhalten.' : ''}</span>
+              <button className="list-row danger" onClick={() => { void removeCollection(c.id); onClose(); toast(t.sync.removed) }}>
+                <Icon name="trash" /><span className="grow">{t.sync.confirmRemove(!!c.repo)}</span>
               </button>
             ) : (
               <button className="list-row danger" onClick={() => setConfirm('remove')}>
-                <Icon name="trash" /><span className="grow">Von diesem Gerät entfernen</span>
+                <Icon name="trash" /><span className="grow">{t.sync.removeFromDevice}</span>
               </button>
             )}</li>
           )}

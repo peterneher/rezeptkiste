@@ -1,4 +1,5 @@
 // Datumshelfer (lokale Zeit, Wochen beginnen am Montag)
+import { locale, t } from './i18n.ts'
 
 export function isoDate(d: Date) {
   const y = d.getFullYear()
@@ -32,14 +33,15 @@ export function isoWeek(d: Date) {
   return { year: t.getUTCFullYear(), week: Math.ceil(((t.getTime() - yearStart.getTime()) / 86400000 + 1) / 7) }
 }
 
-export const weekdayLong = (d: Date) => d.toLocaleDateString('de-DE', { weekday: 'long' })
-export const weekdayShort = (d: Date) => d.toLocaleDateString('de-DE', { weekday: 'short' })
-export const dayMonth = (d: Date) => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })
+export const weekdayLong = (d: Date) => d.toLocaleDateString(locale(), { weekday: 'long' })
+export const weekdayShort = (d: Date) => d.toLocaleDateString(locale(), { weekday: 'short' })
+export const dayMonth = (d: Date) => d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
 
 export function weekLabel(monday: Date) {
   const sunday = addDays(monday, 6)
   const { week } = isoWeek(monday)
   const sameMonth = monday.getMonth() === sunday.getMonth()
-  const from = sameMonth ? `${monday.getDate()}.` : dayMonth(monday)
-  return { week: `KW ${week}`, range: `${from} – ${dayMonth(sunday)}` }
+  // gleicher Monat: „23. – 29. Nov.“ bzw. „23 – 29 Nov“
+  const from = sameMonth ? monday.toLocaleDateString(locale(), { day: 'numeric' }) : dayMonth(monday)
+  return { week: t().dates.week(week), range: `${from} – ${dayMonth(sunday)}` }
 }

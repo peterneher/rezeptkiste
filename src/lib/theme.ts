@@ -2,16 +2,10 @@
 // Das Startskript in index.html liest sie synchron vor dem ersten Zeichnen (kein Aufblitzen).
 import { useSyncExternalStore } from 'react'
 
-export const PALETTES = [
-  { id: 'terracotta', name: 'Terrakotta' },
-  { id: 'basil', name: 'Basilikum' },
-  { id: 'mint', name: 'Minze' },
-  { id: 'lemon', name: 'Zitrone' },
-  { id: 'raspberry', name: 'Himbeere' },
-  { id: 'blueberry', name: 'Blaubeere' },
-] as const
+/** Namen der Themen: messages (labels.palettes) */
+export const PALETTES = ['terracotta', 'basil', 'mint', 'lemon', 'raspberry', 'blueberry'] as const
 
-export type PaletteId = (typeof PALETTES)[number]['id']
+export type PaletteId = (typeof PALETTES)[number]
 export type Scheme = 'auto' | 'light' | 'dark'
 
 export interface Theme {
@@ -28,7 +22,7 @@ function read(): Theme {
   try {
     const t = JSON.parse(localStorage.getItem(THEME_KEY) ?? '{}') as Partial<Theme>
     return {
-      palette: PALETTES.some((p) => p.id === t.palette) ? t.palette! : DEFAULT.palette,
+      palette: PALETTES.includes(t.palette as PaletteId) ? t.palette! : DEFAULT.palette,
       scheme: t.scheme === 'light' || t.scheme === 'dark' ? t.scheme : 'auto',
     }
   } catch {
