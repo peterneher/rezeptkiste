@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import {
-  activeCollection, activeData, clearFilters, getState, filterCount, setActiveCollection, setFilters, setSearch, setSort,
+  activeCollection, activeData, clearFilters, filterCount, setActiveCollection, setFilters, setSearch, setSort,
   setView, toggleIn, useStore, type SortKey, type ViewMode,
 } from '../lib/store.ts'
 import { matches, sortRecipes, SORT_KEYS, tagCounts } from '../lib/query.ts'
@@ -35,6 +35,7 @@ export function Gallery() {
   const [filterOpen, setFilterOpen] = useState(false)
   const [collOpen, setCollOpen] = useState(false)
   const [connectOpen, setConnectOpen] = useState(false)
+  const readOnly = useStore((s) => isReadOnly(s))
   const view = useStore((s) => s.view)
   const defaultId = useStore((s) => s.defaultCollection)
 
@@ -55,8 +56,10 @@ export function Gallery() {
   // Schnellfilter: gängige Badges, die nicht schon aktiv sind
   const quickTags = tags.slice(0, 8).map(([tag]) => tag).filter((tag) => !filters.tags.includes(tag))
 
+  const showFab = !readOnly && recipes.length > 0
+
   return (
-    <div className="page">
+    <div className={showFab ? 'page has-fab' : 'page'}>
       <header className="topbar">
         <button className="collection-switch" onClick={() => setCollOpen(true)}>
           <span className="collection-icon">{collection.icon}</span>
@@ -117,7 +120,8 @@ export function Gallery() {
         <Empty icon="📭" title={t.gallery.noRecipes}>
           <p>{t.gallery.noRecipesText}</p>
           <button className="btn primary" onClick={() => setConnectOpen(true)}>{t.gallery.connectCollection}</button>
-          {!isReadOnly(getState()) && (
+          {!readOnly && <button className="btn" onClick={() => go('/neu')}><Icon name="plus" size={18} /> {t.gallery.newRecipe}</button>}
+          {!readOnly && (
             <button className="btn ghost" onClick={() => { addRecipes(sampleRecipes()); toast(t.gallery.samplesLoaded(4)) }}>{t.gallery.loadSamples}</button>
           )}
         </Empty>
@@ -139,6 +143,10 @@ export function Gallery() {
             </ul>
           )}
         </>
+      )}
+
+      {showFab && (
+        <a className="fab" href="#/neu" aria-label="Neues Rezept" title="Neues Rezept"><Icon name="plus" size={26} /></a>
       )}
 
       <ConnectSheet open={connectOpen} onClose={() => setConnectOpen(false)} />

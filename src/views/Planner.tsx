@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { activeData, addPlanEntry, addToShopping, isReadOnly, removePlanEntry, updatePlanEntry, useStore } from '../lib/store.ts'
+import { activeData, addPlanEntry, isReadOnly, removePlanEntry, updatePlanEntry, useStore } from '../lib/store.ts'
 import { addDays, dayMonth, isoDate, mondayOf, parseDate, weekdayLong, weekLabel } from '../lib/dates.ts'
 import { mealLabel, MEALS } from '../lib/labels.ts'
 import { useT } from '../lib/i18n.ts'
 import type { Recipe } from '../lib/model.ts'
 import { Chip, Icon, RecipeImage, Sheet, Stepper, toast } from '../components/ui.tsx'
+import { useShop } from '../components/bring.tsx'
 
 const mealOrder = (m: string) => {
   const i = MEALS.indexOf(m)
@@ -15,6 +16,7 @@ export function Planner() {
   const t = useT()
   const data = useStore(activeData)
   const readOnly = useStore((s) => isReadOnly(s))
+  const { shop, busy: shopping, canShop } = useShop()
   const [offset, setOffset] = useState(0)
   const [addFor, setAddFor] = useState<string | null>(null)
   const monday = addDays(mondayOf(new Date()), offset * 7)
@@ -35,8 +37,7 @@ export function Planner() {
       }))
     })
     if (!items.length) return toast(t.planner.nothingPlanned)
-    addToShopping(items)
-    toast(t.common.ingredientsAdded(items.length))
+    void shop(items, t.shop.items(items.length))
   }
 
   return (
@@ -110,7 +111,9 @@ export function Planner() {
       </ol>
 
       <div className="page-actions">
-        <button className="btn primary wide" onClick={shopWeek}><Icon name="cart" size={18} /> {t.planner.shopWeek}</button>
+        <button className="btn primary wide" onClick={shopWeek} disabled={!canShop || shopping} aria-busy={shopping}>
+          {shopping ? <span className="spinner" aria-hidden /> : <Icon name="cart" size={18} />} {t.planner.shopWeek}
+        </button>
       </div>
 
       <AddSheet date={addFor} onClose={() => setAddFor(null)} recipes={data.recipes} />

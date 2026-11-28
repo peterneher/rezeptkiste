@@ -8,6 +8,7 @@ import { GitHubBackend } from './sync/github.ts'
 import { SyncError } from './sync/backend.ts'
 import { THEME_KEY } from './theme.ts'
 import { t } from './i18n.ts'
+import { mergeShopping, norm, type NewShoppingItem } from './shop.ts'
 
 export type { CollectionData }
 
@@ -467,34 +468,8 @@ export function updatePlanEntry(date: string, id: string, patch: Partial<PlanEnt
 
 // ---------- Einkaufsliste ----------
 
-const norm = (s?: string) => (s ?? '').trim().toLowerCase()
-
-/** kg -> g und l -> ml, damit sich gleiche Zutaten zusammenfassen lassen */
-function baseUnit<T extends { amount?: number; unit?: string }>(it: T): T {
-  const u = norm(it.unit)
-  if (u === 'kg') return { ...it, unit: 'g', amount: it.amount != null ? it.amount * 1000 : undefined }
-  if (u === 'l') return { ...it, unit: 'ml', amount: it.amount != null ? it.amount * 1000 : undefined }
-  return it
-}
-
-export function addToShopping(items: Omit<ShoppingItem, 'id' | 'done'>[]) {
-  updateActive((d) => {
-    const list = [...d.shopping]
-    for (const raw of items) {
-      const it = baseUnit(raw)
-      // gleiche, noch offene Zutat mit gleicher Einheit zusammenfassen
-      const i = list.findIndex((x) => !x.done && norm(x.name) === norm(it.name) && norm(x.unit) === norm(it.unit))
-      if (i >= 0) {
-        const x = list[i]
-        list[i] = {
-          ...x,
-          amount: x.amount != null && it.amount != null ? x.amount + it.amount : (x.amount ?? it.amount),
-          recipes: [...new Set([...(x.recipes ?? []), ...(it.recipes ?? [])])],
-        }
-      } else list.push({ ...it, id: newId('s'), done: false })
-    }
-    return { ...d, shopping: list }
-  })
+export function addToShopping(items: NewShoppingItem[]) {
+  updateActive((d) => ({ ...d, shopping: mergeShopping(d.shopping, items, (it) => ({ ...it, id: newId('s'), done: false })) }))
 }
 /** Offener Eintrag, zu dem dieses Rezept die Zutat beigetragen hat */
 export function findShoppingFor(list: ShoppingItem[], name: string, recipeId: string) {

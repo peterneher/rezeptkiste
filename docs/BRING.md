@@ -65,6 +65,8 @@ npx wrangler deploy
 
 Danach erscheint in der Einkaufsliste der Knopf **„An Bring! senden (Liste)“**. Die Zielliste lässt sich jederzeit unter **Mehr → Bring!** wechseln.
 
+Wer die Einkaufsliste der Rezeptkiste gar nicht nutzen will, schaltet unter **Mehr → Bring!** die Option **„Zutaten aus Rezepten direkt an Bring! senden“** ein. Dann gehen Zutaten aus Rezepten und dem Wochenplan sofort an Bring!. Die Option gilt nur auf diesem Gerät und wird beim Weitergeben nicht mitgegeben.
+
 ## 4. An den Haushalt weitergeben
 
 Es gibt zwei Wege, beide brauchen kein Cloudflare- oder Bring-Passwort:

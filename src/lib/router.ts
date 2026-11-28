@@ -16,6 +16,11 @@ export function go(path: string) {
   window.location.hash = path
 }
 
+/** aktuelle Seite im Verlauf ersetzen (Zurück überspringt sie) */
+export function replace(path: string) {
+  window.location.replace('#' + path)
+}
+
 export function back(fallback = '/') {
   if (history.length > 1) history.back()
   else go(fallback)

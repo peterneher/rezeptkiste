@@ -14,6 +14,8 @@ export interface BringLink {
   /** Zielliste in Bring */
   list?: string
   listName?: string
+  /** Zutaten aus Rezepten direkt an Bring statt auf die eigene Einkaufsliste (nur dieses Gerät, wird nicht weitergegeben) */
+  direct?: boolean
 }
 
 export interface BringList {
@@ -86,7 +88,7 @@ export function normalizeWorkerUrl(input: string): string | null {
 // ---------- Einträge ----------
 
 /** Einkaufseinträge im Bring-Format: Name + Menge als Freitext ("600 g") */
-export function toBringItems(items: ShoppingItem[]): BringItem[] {
+export function toBringItems(items: Pick<ShoppingItem, 'name' | 'amount' | 'unit'>[]): BringItem[] {
   return items
     .filter((i) => i.name.trim())
     .map((i) => {
