@@ -78,7 +78,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Unter **Mehr → Darstellung**: Hell, Dunkel oder Automatisch (folgt dem Gerät).
 - Sechs Farbthemen: Terrakotta (Standard), Basilikum, Minze, Zitrone, Himbeere, Blaubeere – jeweils mit heller und dunkler Variante, Kontraste nach WCAG AA.
 - Die Wahl gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen.
-- Das App-Icon (Browser-Tab, Home-Bildschirm) trägt die Farben des Themas. Auf dem Home-Bildschirm gilt das Thema, das beim Installieren aktiv war; danach das Thema zu wechseln, ändert das installierte Icon nicht zuverlässig (das entscheidet das Betriebssystem). Die Icons erzeugt `npm run icons` aus den Farben in `src/styles.css`.
+- Das App-Icon (eine Kiste mit Herz – im Browser-Tab und auf dem Home-Bildschirm) trägt die Farben des Themas. Auf dem Home-Bildschirm gilt das Thema, das beim Installieren aktiv war; danach das Thema zu wechseln, ändert das installierte Icon nicht zuverlässig (das entscheidet das Betriebssystem). Die Icons erzeugt `npm run icons` aus den Farben in `src/styles.css`.
 
 ### Sprache
 - Unter **Mehr → Sprache**: Deutsch, English oder Automatisch (Standard). Automatisch folgt der Sprache des Geräts: Deutsch, wenn das Gerät Deutsch bevorzugt, sonst Englisch.

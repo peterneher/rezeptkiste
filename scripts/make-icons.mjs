@@ -7,24 +7,17 @@ import { readPalettes, themeName } from './palettes.mjs'
 
 const dir = fileURLToPath(new URL('../public/icons/', import.meta.url))
 
-// Dampfender Kochtopf mit Blatt
+// Kiste mit Deckel und Griff, vorn ein Herz
 const content = (c) => `
-  <g transform="translate(-38 -30) scale(1.15)">
-    <g fill="none" stroke="${c['ink-3']}" stroke-opacity=".55" stroke-width="18" stroke-linecap="round">
-      <path d="M196 180 c-20-24 20-40 0-66"/>
-      <path d="M256 174 c-20-24 20-40 0-66"/>
-      <path d="M316 180 c-20-24 20-40 0-66"/>
-    </g>
+  <g transform="translate(0 -24)">
     <g fill="${c.accent}">
-      <rect x="230" y="196" width="52" height="30" rx="12"/>
-      <rect x="116" y="216" width="280" height="32" rx="16"/>
-      <rect x="80" y="278" width="72" height="32" rx="16"/>
-      <rect x="360" y="278" width="72" height="32" rx="16"/>
-      <path d="M128 262 h256 v88 a66 66 0 0 1 -66 66 h-124 a66 66 0 0 1 -66 -66z"/>
+      <rect x="210" y="128" width="92" height="48" rx="18"/>
+      <rect x="104" y="232" width="304" height="200" rx="30"/>
+      <!-- Kontur in Hintergrundfarbe trennt den Deckel sichtbar vom Kasten -->
+      <rect x="78" y="160" width="356" height="84" rx="24" stroke="${c.bg}" stroke-width="16" paint-order="stroke"/>
     </g>
-    <!-- Blatt in Hintergrundfarbe: kontrastiert auch bei grünem Akzent und im Dunkelmodus -->
-    <path d="M222 382 C222 326 268 302 304 302 C304 358 262 382 222 382Z" fill="${c.bg}" opacity=".9"/>
-    <path d="M232 372 L292 314" stroke="${c.accent}" stroke-width="8" stroke-linecap="round"/>
+    <!-- Herz in Hintergrundfarbe: kontrastiert in jedem Thema, hell wie dunkel -->
+    <path d="M256 398 C196 360 172 330 172 302 C172 278 190 260 214 260 C232 260 246 270 256 286 C266 270 280 260 298 260 C322 260 340 278 340 302 C340 330 316 360 256 398 Z" fill="${c.bg}"/>
   </g>`
 
 const svg = (c, { rounded = true, scale = 1 } = {}) => {
