@@ -6,7 +6,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** Felder, die zusammen mit dem Repo abgeglichen werden */
 const RECIPE_FIELDS = [
   'name', 'description', 'category', 'servings', 'time_min', 'difficulty', 'tags', 'diet', 'allergens',
-  'nutrition_per_serving', 'source', 'created', 'ingredients', 'steps', 'tips',
+  'nutrition_per_serving', 'source', 'image_credit', 'created', 'ingredients', 'steps', 'tips',
 ] as const
 
 export interface MergeResult<T> {
