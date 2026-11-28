@@ -60,6 +60,11 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - „Nur ansehen“: Änderungen auf dem Gerät gesperrt, es wird nie hochgeladen.
 - Fehlerhafte Dateien im Repo werden gemeldet, aber nicht überschrieben oder gelöscht.
 
+### Darstellung
+- Unter **Mehr → Darstellung**: Hell, Dunkel oder Automatisch (folgt dem Gerät).
+- Sechs Farbthemen: Terrakotta (Standard), Basilikum, Minze, Zitrone, Himbeere, Blaubeere – jeweils mit heller und dunkler Variante, Kontraste nach WCAG AA.
+- Die Wahl gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen.
+
 ### Altbestand
 - Ein JSON-Export der alten Rezept-App lässt sich mit `scripts/export-to-collection.ts` in ein Sammlungs-Repo umwandeln. Einen JSON-Import in der App gibt es nicht mehr.
 - Bilder werden dabei nicht übernommen (im Export sind nur Dateinamen enthalten).

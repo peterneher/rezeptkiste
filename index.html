@@ -12,6 +12,17 @@
     <link rel="icon" type="image/svg+xml" href="/rezeptkiste/favicon.svg" />
     <link rel="apple-touch-icon" href="/rezeptkiste/apple-touch-icon.png" />
     <title>Rezeptkiste</title>
+    <script>
+      // Farbthema vor dem ersten Zeichnen setzen (Logik wie in src/lib/theme.ts)
+      ;(function () {
+        var t = {}
+        try { t = JSON.parse(localStorage.getItem('rezeptkiste-theme')) || {} } catch (e) {}
+        var d = document.documentElement
+        d.dataset.palette = t.palette || 'terracotta'
+        d.dataset.scheme = t.scheme === 'light' || t.scheme === 'dark' ? t.scheme
+          : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

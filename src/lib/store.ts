@@ -6,6 +6,7 @@ import { newId, today } from './model.ts'
 import { emptyMeta, rebase, syncCollection, type CollectionData, type ImageStore, type SyncMeta } from './sync/engine.ts'
 import { GitHubBackend } from './sync/github.ts'
 import { SyncError } from './sync/backend.ts'
+import { THEME_KEY } from './theme.ts'
 
 export type { CollectionData }
 
@@ -480,5 +481,10 @@ export function clearDoneShopping() {
 
 export async function resetAll() {
   await clear()
+  try {
+    localStorage.removeItem(THEME_KEY)
+  } catch {
+    // nicht verfügbar: dann gibt es auch nichts zu löschen
+  }
   location.reload()
 }

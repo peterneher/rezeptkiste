@@ -235,3 +235,28 @@ test.describe('Sammlungen', () => {
     await expect(cards(app)).toHaveText([/Testbrötchen/])
   })
 })
+
+test.describe('Darstellung', () => {
+  test('Farbthema und Hell/Dunkel wählen und nach Neuladen behalten', async ({ app }) => {
+    const html = app.locator('html')
+    await app.emulateMedia({ colorScheme: 'light' })
+    await app.goto('#/mehr')
+    await expect(html).toHaveAttribute('data-palette', 'terracotta')
+    await expect(html).toHaveAttribute('data-scheme', 'light')
+
+    // Automatisch folgt dem Gerät
+    await app.emulateMedia({ colorScheme: 'dark' })
+    await expect(html).toHaveAttribute('data-scheme', 'dark')
+
+    await app.getByRole('radio', { name: 'Hell' }).click()
+    await app.getByRole('radio', { name: 'Basilikum' }).click()
+    await expect(html).toHaveAttribute('data-scheme', 'light')
+    await expect(html).toHaveAttribute('data-palette', 'basil')
+    await expect(app.locator('body')).toHaveCSS('background-color', 'rgb(241, 245, 238)')
+
+    await app.reload()
+    await expect(html).toHaveAttribute('data-palette', 'basil')
+    await expect(html).toHaveAttribute('data-scheme', 'light')
+    await expect(app.getByRole('radio', { name: 'Basilikum' })).toHaveAttribute('aria-checked', 'true')
+  })
+})

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { addCollection, resetAll, setActiveCollection, useStore } from '../lib/store.ts'
 import { detectPlatform, INSTALL_STEPS, isStandalone, promptInstall, useInstallPrompt } from '../lib/install.ts'
 import { go } from '../lib/router.ts'
+import { PALETTES, setTheme, useTheme } from '../lib/theme.ts'
 import { Icon, Sheet, toast } from '../components/ui.tsx'
 import { CollectionSheet, ConnectSheet, statusText } from '../components/sync.tsx'
 
@@ -72,6 +73,8 @@ export function More() {
         <button className="btn wide add-collection" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> Sammlung hinzufügen</button>
       </section>
 
+      <Appearance />
+
       <section className="panel">
         <h2>Über</h2>
         <p className="muted">Rezeptkiste · Version {__APP_VERSION__}</p>
@@ -123,6 +126,43 @@ export function More() {
 
       <ConnectSheet open={connecting} onClose={() => setConnecting(false)} />
     </div>
+  )
+}
+
+const SCHEMES = [
+  { id: 'auto', label: 'Automatisch', icon: 'auto' },
+  { id: 'light', label: 'Hell', icon: 'sun' },
+  { id: 'dark', label: 'Dunkel', icon: 'moon' },
+] as const
+
+function Appearance() {
+  const theme = useTheme()
+  return (
+    <section className="panel">
+      <h2>Darstellung</h2>
+      <div className="segmented" role="radiogroup" aria-label="Hell oder dunkel">
+        {SCHEMES.map((s) => (
+          <button key={s.id} role="radio" aria-checked={theme.scheme === s.id} className={theme.scheme === s.id ? 'is-active' : ''} onClick={() => setTheme({ scheme: s.id })}>
+            <Icon name={s.icon} size={18} /> {s.label}
+          </button>
+        ))}
+      </div>
+      {theme.scheme === 'auto' && <p className="hint">Folgt der Einstellung des Geräts.</p>}
+      <div className="theme-grid" role="radiogroup" aria-label="Farbthema">
+        {PALETTES.map((p) => (
+          <button key={p.id} role="radio" aria-checked={theme.palette === p.id} data-palette={p.id}
+            className={`theme-swatch${theme.palette === p.id ? ' is-active' : ''}`} onClick={() => setTheme({ palette: p.id })}>
+            <span className="swatch-card" aria-hidden="true">
+              <span className="swatch-line" />
+              <span className="swatch-line short" />
+              <span className="swatch-pills"><span className="swatch-pill" /><span className="swatch-pill soft" /></span>
+            </span>
+            <span>{p.name}</span>
+            {theme.palette === p.id && <span className="swatch-check"><Icon name="check" size={14} /></span>}
+          </button>
+        ))}
+      </div>
+    </section>
   )
 }
 
