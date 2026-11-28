@@ -5,6 +5,7 @@ import { go } from '../lib/router.ts'
 import { PALETTES, setTheme, useTheme } from '../lib/theme.ts'
 import { Icon, Sheet, toast } from '../components/ui.tsx'
 import { CollectionSheet, ConnectSheet, statusText } from '../components/sync.tsx'
+import { BringPanel } from '../components/bring.tsx'
 
 const ICONS = ['🏠', '❤️', '🎄', '🔥', '🥗', '🍰', '🌶️', '👵', '🧑‍🍳', '🏕️']
 
@@ -72,6 +73,8 @@ export function More() {
         </ul>
         <button className="btn wide add-collection" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> Sammlung hinzufügen</button>
       </section>
+
+      <BringPanel />
 
       <Appearance />
 

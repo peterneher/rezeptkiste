@@ -1,0 +1,13 @@
+# Cloudflare Worker: Rezeptkiste → Bring!  Anleitung: docs/BRING.md
+name = "rezeptkiste-bring"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Adresse(n), von denen die Rezeptkiste geöffnet wird (ohne Pfad), Komma-getrennt
+ALLOWED_ORIGINS = "https://peterneher.github.io"
+
+# Secrets NICHT hier eintragen, sondern mit:
+#   npx wrangler secret put BRING_EMAIL
+#   npx wrangler secret put BRING_PASSWORD
+#   npx wrangler secret put APP_TOKEN

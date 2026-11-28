@@ -47,7 +47,11 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Einzelne Zutaten per Einkaufswagen-Knopf in der Zutatenliste (auch im Kochmodus), in der gewählten Portionsmenge. Ein Haken zeigt, was schon auf der Liste steht; nochmal tippen nimmt die Zutat wieder herunter.
 - Abhaken durch Wischen, eigene Einträge möglich.
 - Piktogramm pro Eintrag, automatisch aus dem Namen erkannt (z.B. Kirschtomaten → 🍅). Unbekanntes bekommt den Anfangsbuchstaben.
-- Bring!-Anbindung: siehe „Offen“.
+- **An Bring! senden** (optional): Ein Knopf schickt alle offenen Einträge in eine feste Bring-Liste und hakt sie danach ab. Die Menge steht in Bring als Freitext unter dem Artikel („600 g“).
+  - Läuft über einen kleinen, eigenen Cloudflare Worker (`bring-proxy/`), weil Bring keine Anfragen direkt aus dem Browser zulässt. Einrichtung: [BRING.md](BRING.md).
+  - Ein Worker pro Haushalt: Er ist mit einem Bring-Konto verbunden, alle schreiben in dessen geteilte Liste.
+  - Einrichten unter **Mehr → Bring!**. Weitergeben per eigenem QR-Code/Link oder gleich mit der Sammlungs-Einladung („Bring-Verbindung mitgeben“).
+  - Gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen.
 
 ### KI-Anbindung (ChatGPT / Claude)
 - **Über das Repo:** KI-Assistenten mit GitHub-Zugriff (Claude Code, ChatGPT/Codex) bearbeiten und ergänzen Rezepte direkt im Sammlungs-Repo. Jedes Sammlungs-Repo enthält dafür eine `FORMAT.md`.
@@ -74,7 +78,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 
 ## Offen
 
-- **Bring!:** Rezepte mit Quell-Link können direkt per offiziellem Bring!-Import übernommen werden. Für eigene Rezepte und die Wochen-Einkaufsliste braucht Bring! eine öffentlich erreichbare Seite, das ist ohne Server nicht sauber lösbar. Ein direkter Abgleich ginge nur über die inoffizielle Bring!-API und einen eigenen Server.
+- **Bring!:** Die Anbindung nutzt die inoffizielle Bring-Schnittstelle (die der Bring-Web-App). Ändert Bring sie, muss `bring-proxy/worker.js` angepasst werden. Eine offizielle Schnittstelle mit Listenauswahl gibt es derzeit nicht.
 
 ## Später
 

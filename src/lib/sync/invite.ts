@@ -1,6 +1,7 @@
 // Einladungen: Repo + Zugangsschlüssel + Modus als Code, Link oder QR-Code.
 // Der Code steht im #-Teil des Links und wird daher nie an einen Server übertragen.
 import { fromBase64, fromUtf8, toBase64, utf8 } from './backend.ts'
+import { packBring, unpackBring, type BringLink } from '../bring.ts'
 
 export interface Invite {
   repo: string
@@ -9,12 +10,14 @@ export interface Invite {
   name?: string
   icon?: string
   branch?: string
+  /** optional: Bring-Verbindung des Haushalts gleich mitgeben */
+  bring?: BringLink
 }
 
 const PREFIX = 'rk1.'
 
 export function encodeInvite(inv: Invite): string {
-  const json = JSON.stringify({ r: inv.repo, t: inv.token, m: inv.mode === 'read' ? 'r' : 'w', n: inv.name, i: inv.icon, b: inv.branch })
+  const json = JSON.stringify({ r: inv.repo, t: inv.token, m: inv.mode === 'read' ? 'r' : 'w', n: inv.name, i: inv.icon, b: inv.branch, g: inv.bring && packBring(inv.bring) })
   return PREFIX + toBase64(utf8(json)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
@@ -26,11 +29,13 @@ export function decodeInvite(input: string): Invite | null {
     const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/')
     const o = JSON.parse(fromUtf8(fromBase64(b64 + '='.repeat((4 - (b64.length % 4)) % 4))))
     if (typeof o.r !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(o.r) || typeof o.t !== 'string' || !o.t) return null
+    const bring = unpackBring(o.g)
     return {
       repo: o.r, token: o.t, mode: o.m === 'r' ? 'read' : 'write',
       ...(typeof o.n === 'string' ? { name: o.n } : {}),
       ...(typeof o.i === 'string' ? { icon: o.i } : {}),
       ...(typeof o.b === 'string' ? { branch: o.b } : {}),
+      ...(bring ? { bring } : {}),
     }
   } catch {
     return null
