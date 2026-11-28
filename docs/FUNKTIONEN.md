@@ -1,0 +1,67 @@
+# Rezeptkiste – Funktionsumfang
+
+Stand: 28.11.2026
+
+Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) auf iPhone und Android, funktioniert offline und gleicht Sammlungen über private GitHub-Repos ab. Einen eigenen Server gibt es nicht.
+
+## Grundprinzip
+
+- **App:** statische Web-App, ausgeliefert über GitHub Pages aus diesem Repo. Installation über „Zum Home-Bildschirm“.
+- **Daten:** Jede Sammlung ist ein eigenes privates GitHub-Repo (z.B. `rezeptkiste-familie`). Die App hält eine Kopie auf dem Gerät und gleicht ab, sobald Netz da ist.
+- **Zugang:** pro Sammlung ein Fine-grained Personal Access Token, beschränkt auf genau dieses Repo. Er wird per Einladung (QR-Code/Link) verteilt, Familienmitglieder brauchen kein GitHub-Konto.
+- **Format:** ein Ordner pro Rezept mit `recipe.md` (YAML-Kopfdaten + Markdown-Schritte), siehe [FORMAT.md](FORMAT.md).
+- **Konflikte:** Eine Datei pro Rezept bzw. pro Planwoche. Lehnt GitHub ein Update wegen einer zwischenzeitlichen Änderung ab, führt die App beide Stände zusammen oder fragt nach.
+- **Später:** Der Abgleich ist austauschbar gebaut, damit die Repos auf einen eigenen Forgejo/Gitea-Server (Raspberry Pi) umziehen können.
+
+## Version 1
+
+### Sammlungen & Teilen
+- Mehrere Sammlungen. Standard-Sammlung ist **Familie** (`rezeptkiste-familie`), neue Rezepte landen dort.
+- Ein Rezept in eine andere Sammlung **kopieren**. Die Kopien sind danach unabhängig.
+- Teilen pro Sammlung per QR-Code oder Link, wahlweise **„kann bearbeiten“** oder **„kann nur ansehen“**.
+- Rezepte liegen **unverschlüsselt** im privaten Repo, damit sie auf GitHub lesbar und für KI-Assistenten bearbeitbar sind.
+
+### Rezepte ansehen & finden
+- **Galerie** der Rezepte einer Sammlung: Kacheln mit Bild, Name, Zeit und Ernährungs-Badges.
+- **Badge-Filter** durch Antippen, mehrere Badges müssen alle zutreffen:
+  - Tags, Kategorie, Ernährung (vegan, vegetarisch …), Schwierigkeit, Zeit (≤ 30 / ≤ 60 min)
+  - Allergene als Ausschluss („ohne Nüsse“)
+- **Textsuche** in Name, Beschreibung, Zutaten und Tags.
+- **Sortierung:** A–Z, neueste, kürzeste Zeit, Schwierigkeit, zuletzt gekocht, „Überrasch mich“ (zufällig).
+
+### Rezept
+- Anzeige mit Zutaten (inkl. Abschnitten), Schritten, Nährwerten pro Portion, Allergenen, Quelle.
+- **Portionen umrechnen.** Zutaten ohne Menge („n.B.“, „etwas“) bleiben unverändert.
+- **Kochmodus:** große Schrift, Schritt für Schritt, Bildschirm bleibt an.
+- **Bearbeiten** auf dem Handy: alle Felder, Zutaten und Schritte inkl. Abschnitten, Umsortieren.
+- **Bilder:** hochladen oder mit der Kamera aufnehmen, automatisch verkleinert.
+
+### Wochenplaner (eigener Tab)
+- Gehört zu einer Sammlung, der Plan in „Familie“ ist für alle gleich.
+- Pro Tag standardmäßig Abendessen, weitere Mahlzeiten per „+“. Auch Freitext-Einträge („Reste“, „Auswärts“).
+- Portionen pro Eintrag.
+
+### Einkaufsliste
+- Aus einzelnen Rezepten oder der ganzen Planwoche, gleiche Zutaten werden zusammengefasst.
+- Abhaken durch Wischen, eigene Einträge möglich.
+- Bring!-Anbindung: siehe „Offen“.
+
+### KI-Anbindung (ChatGPT / Claude)
+- **Über das Repo:** KI-Assistenten mit GitHub-Zugriff (Claude Code, ChatGPT/Codex) bearbeiten und ergänzen Rezepte direkt im Sammlungs-Repo. Jedes Sammlungs-Repo enthält dafür eine `FORMAT.md`.
+- **KI-Brücke in der App:** Ein Knopf kopiert eine Anweisung plus Rezept in die Zwischenablage (z.B. „Mach das vegetarisch“, „Rezept aus diesem Text erstellen“). Die Antwort wird in die App eingefügt, und vor dem Speichern zeigt die App die Änderungen an.
+- **Bild per KI:** Ein Knopf kopiert eine fertige Bild-Anweisung. Das Bild wird in ChatGPT erzeugt und dann hochgeladen oder direkt von ChatGPT ins Repo gelegt (`recipes/<rezept>/image.jpg`).
+
+### Import
+- Einmaliger Import des Exports `rezepte-stand-neu.json` (69 Rezepte) in die Sammlung Familie.
+- Bilder aus dem Export werden später ergänzt (im Export sind nur Dateinamen enthalten).
+
+## Offen
+
+- **Bring!:** Rezepte mit Quell-Link können direkt per offiziellem Bring!-Import übernommen werden. Für eigene Rezepte und die Wochen-Einkaufsliste braucht Bring! eine öffentlich erreichbare Seite, das ist ohne Server nicht sauber lösbar. Ein direkter Abgleich ginge nur über die inoffizielle Bring!-API und einen eigenen Server.
+
+## Später
+
+- Import per Link von Rezeptseiten (schema.org-Rezeptdaten).
+- Direkter ChatGPT/Claude-Connector über den Raspberry Pi.
+- Umzug der Sammlungen auf einen eigenen Git-Server (Forgejo/Gitea).
+- Native App-Hülle (Capacitor), falls die Web-App nicht reicht.
