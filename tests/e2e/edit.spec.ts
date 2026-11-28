@@ -196,3 +196,76 @@ async function connect(page: Page, github: MockGitHub, mode: 'write' | 'read' = 
   await page.getByRole('button', { name: 'Verbinden', exact: true }).click()
   await expect(cards(page)).toHaveCount(4)
 }
+
+test.describe('Neues Rezept', () => {
+  test('über den Plus-Knopf anlegen; Zurück führt danach zur Galerie', async ({ app }) => {
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Neues Rezept' })).toBeVisible()
+    await expect(app.getByText('in 🔒 Privat')).toBeVisible()
+    await expect(app.getByLabel('Name')).toBeFocused()
+
+    await app.getByLabel('Name').fill('Rührei')
+    await app.getByLabel('Portionen').fill('2')
+    const ing = app.locator('.edit-ing')
+    await ing.getByLabel('Menge').fill('4')
+    await ing.getByLabel('Zutat', { exact: true }).fill('Eier')
+    await ing.getByLabel('Zutat', { exact: true }).press('Enter')
+    await ing.getByLabel('Menge').last().fill('1')
+    await ing.getByLabel('Einheit').last().fill('Prise')
+    await ing.getByLabel('Zutat', { exact: true }).last().fill('Salz')
+    await app.getByLabel('Schritt 1', { exact: true }).fill('Eier verquirlen und stocken lassen.')
+    await app.getByRole('button', { name: 'Speichern' }).click()
+
+    await expect(app.getByRole('heading', { level: 1, name: 'Rührei' })).toBeVisible()
+    await expect(app.locator('.servings')).toContainText('2')
+    await expect(app.locator('.ingredients li')).toHaveCount(2)
+    await expect(app.locator('.steps li')).toHaveText(['Eier verquirlen und stocken lassen.'])
+
+    await app.getByRole('button', { name: 'Zurück' }).click()
+    await expect(cards(app)).toHaveCount(5)
+    await app.reload()
+    await expect(cards(app)).toHaveCount(5)
+  })
+
+  test('ohne Namen wird nichts angelegt; Abbrechen ohne Eingaben fragt nicht', async ({ app }) => {
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByRole('button', { name: 'Speichern' }).click()
+    await expect(app.getByText('Bitte einen Namen eingeben')).toBeVisible()
+    await app.getByRole('button', { name: 'Abbrechen' }).last().click()
+    await expect(cards(app)).toHaveCount(4)
+  })
+
+  test('leere Sammlung: „Rezept anlegen“', async ({ blank }) => {
+    await expect(blank.getByRole('link', { name: 'Neues Rezept' })).toHaveCount(0)
+    await blank.getByRole('button', { name: 'Rezept anlegen' }).click()
+    await blank.getByLabel('Name').fill('Erstes Rezept')
+    await blank.getByRole('button', { name: 'Speichern' }).click()
+    await expect(blank.getByRole('heading', { level: 1, name: 'Erstes Rezept' })).toBeVisible()
+  })
+
+  test('Plus-Knopf verdeckt nicht die letzte Kachel', async ({ app }) => {
+    await app.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    const fab = await app.getByRole('link', { name: 'Neues Rezept' }).boundingBox()
+    const last = await cards(app).last().boundingBox()
+    expect(fab && last && last.y + last.height <= fab.y).toBe(true)
+  })
+})
+
+test.describe('Neues Rezept und Abgleich', () => {
+  test.beforeEach(async ({ github }) => {
+    github.write(fixtureRepoFiles())
+  })
+
+  test('wird als eigener Ordner ins Repo hochgeladen', async ({ blank, github }) => {
+    await connect(blank, github)
+    await blank.getByRole('link', { name: 'Neues Rezept' }).click()
+    await blank.getByLabel('Name').fill('Grüne Soße')
+    await blank.getByRole('button', { name: 'Speichern' }).click()
+    await expect.poll(() => github.text('recipes/gruene-sosse/recipe.md') ?? '', { timeout: 15_000 }).toContain('name: Grüne Soße')
+  })
+
+  test('nur ansehen: kein Plus-Knopf', async ({ blank, github }) => {
+    await connect(blank, github, 'read')
+    await expect(blank.getByRole('link', { name: 'Neues Rezept' })).toHaveCount(0)
+  })
+})

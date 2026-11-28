@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { activeCollection, activeData, getState, isReadOnly, saveRecipe, toggleIn, useStore } from '../lib/store.ts'
+import { activeCollection, activeData, addRecipes, getState, isReadOnly, saveRecipe, toggleIn, useStore } from '../lib/store.ts'
 import {
-  applyEdit, changedFields, draftKey, emptyIngredient, emptyStep, fromDraft, move, toDraft,
+  applyEdit, blankRecipe, changedFields, draftKey, emptyIngredient, emptyStep, fromDraft, move, toDraft,
   type DraftErrors, type IngredientDraft, type RecipeDraft, type StepDraft,
 } from '../lib/edit.ts'
-import { ALLERGENS, DIETS, type Difficulty } from '../lib/model.ts'
+import { ALLERGENS, DIETS, slugify, today, type Difficulty, type Recipe } from '../lib/model.ts'
 import { ALLERGEN_LABELS, DIET_LABELS, DIFFICULTY_LABELS } from '../lib/labels.ts'
-import { back } from '../lib/router.ts'
+import { back, replace } from '../lib/router.ts'
 import { Chip, Empty, Icon, Sheet, toast } from '../components/ui.tsx'
 
 /** Nicht gespeicherte Entwürfe, solange die App offen ist (z.B. nach Zurück-Geste) */
-const drafts = new Map<string, { draft: RecipeDraft; initial: RecipeDraft }>()
+const drafts = new Map<string, { draft: RecipeDraft; initial: RecipeDraft; base?: Recipe }>()
+const NEW_DRAFT = 'neu'
 
 type Menu =
   | { kind: 'ing'; si: number; i: number }
@@ -33,18 +34,23 @@ function moveAcross<S, T>(secs: S[], get: (s: S) => T[], put: (s: S, l: T[]) => 
   })
 }
 
-export function RecipeEditor({ id }: { id: string }) {
-  const recipe = useStore((s) => activeData(s).recipes.find((r) => r.id === id))
+/** ohne id: neues Rezept in der geöffneten Sammlung anlegen */
+export function RecipeEditor({ id }: { id?: string }) {
+  const isNew = !id
+  const draftId = id ?? NEW_DRAFT
+  const stored = useStore((s) => (id ? activeData(s).recipes.find((r) => r.id === id) : undefined))
   const readOnly = useStore((s) => isReadOnly(s))
   const collection = useStore(activeCollection)
   const recipes = useStore((s) => activeData(s).recipes)
 
   const [state] = useState(() => {
-    const kept = drafts.get(id)
+    const kept = drafts.get(draftId)
     if (kept) return { ...kept, restored: true }
-    const initial = recipe ? toDraft(recipe) : undefined
-    return { draft: initial, initial, restored: false }
+    const base = id ? stored : blankRecipe()
+    const initial = base ? toDraft(base) : undefined
+    return { draft: initial, initial, base, restored: false }
   })
+  const recipe = isNew ? state.base : stored
   const initial = state.initial
   const [draft, setDraft] = useState(state.draft)
   const [errors, setErrors] = useState<DraftErrors>({})
@@ -65,8 +71,8 @@ export function RecipeEditor({ id }: { id: string }) {
   latest.current = { draft, dirty }
   useEffect(() => () => {
     if (done.current || !initial) return
-    if (latest.current.dirty) drafts.set(id, { draft: latest.current.draft!, initial })
-    else drafts.delete(id)
+    if (latest.current.dirty) drafts.set(draftId, { draft: latest.current.draft!, initial, base: state.base })
+    else drafts.delete(draftId)
   }, [])
 
   useEffect(() => {
@@ -102,16 +108,18 @@ export function RecipeEditor({ id }: { id: string }) {
       <div className="page">
         <Empty icon="👁" title="Nur zum Ansehen">
           <p>Diese Sammlung ist nur zum Ansehen freigegeben, Rezepte lassen sich hier nicht bearbeiten.</p>
-          <button className="btn" onClick={() => back(`/r/${id}`)}>Zurück</button>
+          <button className="btn" onClick={() => back(isNew ? '/' : `/r/${id}`)}>Zurück</button>
         </Empty>
       </div>
     )
   }
 
-  const leave = () => {
+  /** ohne Ziel: zurück, wo man herkam; mit Ziel: Editor im Verlauf ersetzen */
+  const leave = (to?: string) => {
     done.current = true
-    drafts.delete(id)
-    back(`/r/${id}`)
+    drafts.delete(draftId)
+    if (to) replace(to)
+    else back(isNew ? '/' : `/r/${id}`)
   }
 
   const clearError = (...keys: string[]) => {
@@ -169,6 +177,13 @@ export function RecipeEditor({ id }: { id: string }) {
       })
       return
     }
+    if (isNew) {
+      const d = today()
+      const r: Recipe = { ...recipe, ...res.fields, slug: slugify(res.fields.name), created: d, updated: d }
+      addRecipes([r])
+      toast('Rezept angelegt')
+      return leave(`/r/${r.id}`)
+    }
     const before = fromDraft(initial).fields
     const current = activeData(getState()).recipes.find((r) => r.id === id) ?? recipe
     if (before && changedFields(before, res.fields).length === 0) return leave()
@@ -187,14 +202,15 @@ export function RecipeEditor({ id }: { id: string }) {
     <div className="page editor-page">
       <header className="topbar">
         <button className="icon-btn" onClick={cancel} aria-label="Abbrechen"><Icon name="close" /></button>
-        <h1 className="page-title grow">Bearbeiten</h1>
+        <h1 className="page-title grow">{isNew ? 'Neues Rezept' : 'Bearbeiten'}</h1>
       </header>
+      {isNew && <p className="hint editor-where">in {collection.icon} {collection.name}</p>}
 
       <form className="editor" noValidate onSubmit={(e) => { e.preventDefault(); save() }}>
         <section className="panel">
           <label className="field">
             <span>Name</span>
-            <input value={draft.name} onChange={(e) => set('name', e.target.value)} {...inv('name')} enterKeyHint="next" />
+            <input value={draft.name} onChange={(e) => set('name', e.target.value)} {...inv('name')} enterKeyHint="next" autoFocus={isNew} />
             {err('name')}
           </label>
           <label className="field">
@@ -389,7 +405,7 @@ export function RecipeEditor({ id }: { id: string }) {
         <p className="muted">Die Änderungen an diesem Rezept wurden noch nicht gespeichert.</p>
         <div className="row gap">
           <button className="btn grow" onClick={() => setConfirmDiscard(false)}>Weiter bearbeiten</button>
-          <button className="btn danger grow" onClick={leave}>Verwerfen</button>
+          <button className="btn danger grow" onClick={() => leave()}>Verwerfen</button>
         </div>
       </Sheet>
     </div>

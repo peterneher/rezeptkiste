@@ -31,11 +31,12 @@ export function App() {
   if (!ready) return <div className="splash" aria-busy="true" />
 
   const cooking = route[0] === 'r' && route[2] === 'kochen'
-  const editing = route[0] === 'r' && route[2] === 'bearbeiten'
+  const editing = (route[0] === 'r' && route[2] === 'bearbeiten') || route[0] === 'neu'
   let page
   if (route[0] === 'r' && route[1]) {
     page = cooking ? <CookMode id={route[1]} /> : editing ? <RecipeEditor key={route[1]} id={route[1]} /> : <RecipeView id={route[1]} />
   }
+  else if (route[0] === 'neu') page = <RecipeEditor key="neu" />
   else if (route[0] === 'plan') page = <Planner />
   else if (route[0] === 'einkauf') page = <Shopping />
   else if (route[0] === 'mehr') page = <More />

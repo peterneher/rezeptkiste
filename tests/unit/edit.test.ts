@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountText, applyEdit, changedFields, fromDraft, move, normalizeUrl, parseAmount, toDraft, type RecipeDraft } from '../../src/lib/edit.ts'
+import { amountText, applyEdit, blankRecipe, changedFields, fromDraft, move, normalizeUrl, parseAmount, toDraft, type RecipeDraft } from '../../src/lib/edit.ts'
 import type { Recipe } from '../../src/lib/model.ts'
 
 const recipe = (): Recipe => ({
@@ -185,5 +185,20 @@ describe('move', () => {
     const l = [1, 2]
     expect(move(l, 0, -1)).toBe(l)
     expect(move(l, 1, 2)).toBe(l)
+  })
+})
+
+describe('blankRecipe', () => {
+  it('neues Rezept: je eine leere Zutat und ein leerer Schritt, nur der Name fehlt', () => {
+    const r = blankRecipe()
+    expect(r.id).toMatch(/^r-/)
+    expect(blankRecipe().id).not.toBe(r.id)
+    const d = toDraft(r)
+    expect(d.ingredients[0].items).toHaveLength(1)
+    expect(d.steps[0].steps).toHaveLength(1)
+    expect(d.servingsAmount).toBe('4')
+    expect(fromDraft(d).errors).toEqual({ name: expect.any(String) })
+    d.name = 'Toast'
+    expect(fromDraft(d).fields).toMatchObject({ name: 'Toast', ingredients: [], steps: [], servings: { amount: 4, unit: 'Portionen' } })
   })
 })

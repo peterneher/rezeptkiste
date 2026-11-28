@@ -1,5 +1,6 @@
 // Bearbeiten von Rezepten: Formular-Entwurf (nur Texte) <-> Rezept, inkl. Prüfung der Eingaben.
 import type { Allergen, Diet, Difficulty, Ingredient, IngredientSection, Nutrition, Recipe, StepSection } from './model.ts'
+import { newId, today } from './model.ts'
 
 export interface IngredientDraft {
   key: string
@@ -91,6 +92,15 @@ const numText = (n?: number) => (n == null ? '' : String(n).replace('.', ','))
 
 // ---------- Rezept -> Entwurf ----------
 
+/** leeres Rezept als Grundlage für „Neues Rezept“ (wird erst beim Speichern angelegt) */
+export function blankRecipe(): Recipe {
+  const d = today()
+  return {
+    id: newId('r'), slug: '', name: '', servings: { amount: 4, unit: 'Portionen' },
+    tags: [], diet: [], allergens: [], created: d, updated: d, ingredients: [], steps: [], images: [],
+  }
+}
+
 export const emptyIngredient = (): IngredientDraft => ({ key: draftKey(), amount: '', unit: '', text: '' })
 export const emptyStep = (): StepDraft => ({ key: draftKey(), text: '' })
 
@@ -114,8 +124,8 @@ export function toDraft(r: Recipe): RecipeDraft {
     key: draftKey(), title: s.title, steps: s.steps.map((text) => ({ key: draftKey(), text })),
   }))
   // immer mindestens ein Abschnitt mit einer leeren Zeile zum Losschreiben
-  if (!ingredients.length) ingredients.push({ key: draftKey(), title: '', items: [] })
-  if (!steps.length) steps.push({ key: draftKey(), title: '', steps: [] })
+  if (!ingredients.length) ingredients.push({ key: draftKey(), title: '', items: [emptyIngredient()] })
+  if (!steps.length) steps.push({ key: draftKey(), title: '', steps: [emptyStep()] })
   return {
     name: r.name,
     description: r.description ?? '',

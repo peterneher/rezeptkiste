@@ -814,3 +814,13 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
   border-top: 1px solid var(--line);
 }
 .list-row:disabled { opacity: .4; }
+.editor-where { margin: -4px var(--gutter) 10px; }
+.fab {
+  position: fixed; z-index: 15; right: max(var(--gutter), calc((100vw - 1100px) / 2 + var(--gutter)));
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 16px);
+  display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px;
+  background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow);
+}
+.fab:active { transform: scale(.94); }
+/* Platz, damit die letzte Kachel nicht unter dem Plus-Knopf liegt */
+.page.has-fab { padding-bottom: 72px; }
