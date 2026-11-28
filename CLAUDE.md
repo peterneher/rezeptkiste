@@ -30,7 +30,22 @@ npm run screens    # Screenshots erzeugen (@screens)
 npm run icons      # App-Icons neu erzeugen (scripts/make-icons.mjs)
 ```
 
-Vor dem Merge-Vorschlag mindestens `npm run build` und `npm test` laufen lassen; bei UI-Änderungen auch `npm run test:e2e`.
+### Welche Tests wann
+
+Die UI-Tests sind langsam (Build + jeder Test auf zwei Geräten) – deshalb gezielt testen:
+
+- **Während der Arbeit:** nur die betroffenen Specs, nur Android:
+  `npm run test:e2e -- tests/e2e/<bereich>.spec.ts --project=android` (Argumente gehen an Playwright).
+  Unit-Tests (`npm test`, wenige Sekunden) dürfen immer komplett laufen.
+- **Vor dem Merge-Vorschlag:** `npm run build`, `npm test` und die betroffenen Specs auf beiden Geräten
+  (`npm run test:e2e -- tests/e2e/<bereich>.spec.ts`). Die volle Suite (`npm run test:e2e`) nur bei
+  übergreifenden Änderungen: `store.ts`, `router.ts`, `App.tsx`, `styles.css`, Test-Fixtures, Vite-/PWA-/Playwright-Konfiguration.
+- **Sicherheitsnetz:** Auf `main` laufen in GitHub Actions immer alle Tests; veröffentlicht wird nur, wenn alle grün sind.
+
+Zuordnung Bereich → Spec: Galerie/Suche/Rezept/Kochmodus/Plan/Einkauf/Darstellung → `app.spec.ts`, Abgleich/Einladungen → `sync.spec.ts`,
+Bring! → `bring.spec.ts`, Bildsuche → `imageSearch.spec.ts`, App-Version → `version.spec.ts`.
+
+Playwright startet den Preview-Server pro Worktree auf einem eigenen Port (aus dem Ordnerpfad berechnet, `PW_PORT` überschreibt ihn) und übernimmt nie einen schon laufenden Server – so testen parallele Chats nicht versehentlich den Stand eines anderen Worktrees. Ist der Port belegt, schlägt der Lauf mit einer Meldung fehl.
 
 ## Struktur
 
