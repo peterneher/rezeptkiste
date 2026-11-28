@@ -17,7 +17,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 
 ### Sammlungen & Teilen
 - Mehrere Sammlungen. Jede neue Installation startet mit **Privat**: nur auf dem Gerät, sichtbar markiert mit „keine Sicherung“. Optional später mit einem eigenen Repo verbindbar.
-- Jede Sammlung lässt sich **als Standard festlegen**. Die Standard-Sammlung öffnet sich beim Start und nimmt neue Rezepte auf.
+- Jede Sammlung lässt sich **als Standard festlegen**. Die Standard-Sammlung öffnet sich beim Start. Neue Rezepte landen in der gerade geöffneten Sammlung.
 - Ein Rezept in eine andere Sammlung **kopieren**. Die Kopien sind danach unabhängig.
 - Teilen pro Sammlung per QR-Code oder Link, wahlweise **„kann bearbeiten“** oder **„kann nur ansehen“**.
 - Rezepte liegen **unverschlüsselt** im privaten Repo, damit sie auf GitHub lesbar und für KI-Assistenten bearbeitbar sind.
@@ -34,8 +34,13 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Anzeige mit Zutaten (inkl. Abschnitten), Schritten, Nährwerten pro Portion, Allergenen, Quelle. Jede Zutat mit Piktogramm (siehe Einkaufsliste), auch im Kochmodus.
 - **Portionen umrechnen.** Zutaten ohne Menge („n.B.“, „etwas“) bleiben unverändert.
 - **Kochmodus:** große Schrift, Schritt für Schritt, Bildschirm bleibt an.
-- **Bearbeiten** auf dem Handy: alle Felder, Zutaten und Schritte inkl. Abschnitten, Umsortieren.
+- **Bearbeiten** auf dem Handy (Stift im Rezept oder Menü): alle Felder, Zutaten und Schritte inkl. Abschnitten. Umsortieren, Einfügen und Entfernen über das ⋮-Menü jeder Zeile, auch über Abschnittsgrenzen hinweg.
+  - Mengen als `200`, `1,5`, `½`, `1 ½` oder `3/4`. Ein Hinweis zur Zutat folgt nach einem Komma: „Mehl, gesiebt“.
+  - Ungültige Eingaben werden markiert. Beim Abbrechen mit Änderungen fragt die App nach. Nach der Zurück-Geste bleibt der Entwurf erhalten, solange die App offen ist.
+  - Gespeichert werden nur die geänderten Felder, damit Änderungen aus einem zwischenzeitlichen Abgleich erhalten bleiben. Beim Umbenennen bleibt der Ordner im Repo gleich.
+- **Neues Rezept:** Plus-Knopf in der Galerie (bzw. „Rezept anlegen“ in einer leeren Sammlung), gleiches Formular, nur der Name ist Pflicht. Der Ordner im Repo entsteht aus dem Namen. Nicht in Nur-Ansehen-Sammlungen.
 - **Bilder:** hochladen oder mit der Kamera aufnehmen, automatisch verkleinert (JPEG, höchstens 1600 px). Bilder, die direkt ins Repo gelegt werden (z. B. PNG aus ChatGPT), wandelt der Abgleich ebenso um und ersetzt sie im Repo.
+- **Bild online suchen:** Suche nach frei lizenzierten Bildern bei Openverse und Wikimedia Commons, vorbelegt mit dem Rezeptnamen. Bild antippen, „Übernehmen“: Es wird zum Hauptbild. Urheber, Lizenz und Quelle werden als Bildnachweis im Rezept gespeichert (`image_credit`) und klein im Bild angezeigt. Ein eigenes Foto oder „Foto entfernen“ löscht den Nachweis. Kein Schlüssel, kein eigener Server nötig.
 
 ### Wochenplaner (eigener Tab)
 - Gehört zu einer Sammlung, in einer geteilten Sammlung ist der Plan für alle gleich.
@@ -44,9 +49,16 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 
 ### Einkaufsliste
 - Aus einzelnen Rezepten oder der ganzen Planwoche, gleiche Zutaten werden zusammengefasst.
+- Einzelne Zutaten per Einkaufswagen-Knopf in der Zutatenliste (auch im Kochmodus), in der gewählten Portionsmenge. Ein Haken zeigt, was schon auf der Liste steht; nochmal tippen nimmt die Zutat wieder herunter.
 - Abhaken durch Wischen, eigene Einträge möglich.
 - Piktogramm pro Eintrag, automatisch aus dem Namen erkannt (z.B. Kirschtomaten → 🍅). Unbekanntes bekommt den Anfangsbuchstaben.
-- Bring!-Anbindung: siehe „Offen“.
+- **An Bring! senden** (optional): Ein Knopf schickt alle offenen Einträge in eine feste Bring-Liste und hakt sie danach ab. Die Menge steht in Bring als Freitext unter dem Artikel („600 g“).
+  - Namen werden dem Bring-Artikelkatalog zugeordnet, damit Bild und Kategorie erscheinen (Ei → Eier, Kirschtomaten → Tomaten mit „Kirschtomaten“ in der Beschreibung).
+  - Steht ein Artikel schon auf der Bring-Liste, werden die Mengen zusammengeführt („1 l“ + „250 ml“ = „1,25 l“) statt überschrieben.
+  - Läuft über einen kleinen, eigenen Cloudflare Worker (`bring-proxy/`), weil Bring keine Anfragen direkt aus dem Browser zulässt. Einrichtung: [BRING.md](BRING.md).
+  - Ein Worker pro Haushalt: Er ist mit einem Bring-Konto verbunden, alle schreiben in dessen geteilte Liste.
+  - Einrichten unter **Mehr → Bring!**. Weitergeben per eigenem QR-Code/Link oder gleich mit der Sammlungs-Einladung („Bring-Verbindung mitgeben“).
+  - Gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen.
 
 ### KI-Anbindung (ChatGPT / Claude)
 - **Über das Repo:** KI-Assistenten mit GitHub-Zugriff (Claude Code, ChatGPT/Codex) bearbeiten und ergänzen Rezepte direkt im Sammlungs-Repo. Jedes Sammlungs-Repo enthält dafür eine `FORMAT.md`.
@@ -65,6 +77,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Unter **Mehr → Darstellung**: Hell, Dunkel oder Automatisch (folgt dem Gerät).
 - Sechs Farbthemen: Terrakotta (Standard), Basilikum, Minze, Zitrone, Himbeere, Blaubeere – jeweils mit heller und dunkler Variante, Kontraste nach WCAG AA.
 - Die Wahl gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen.
+- Das App-Icon (Browser-Tab, Home-Bildschirm) trägt die Farben des Themas. Auf dem Home-Bildschirm gilt das Thema, das beim Installieren aktiv war; danach das Thema zu wechseln, ändert das installierte Icon nicht zuverlässig (das entscheidet das Betriebssystem). Die Icons erzeugt `npm run icons` aus den Farben in `src/styles.css`.
 
 ### Altbestand
 - Ein JSON-Export der alten Rezept-App lässt sich mit `scripts/export-to-collection.ts` in ein Sammlungs-Repo umwandeln. Einen JSON-Import in der App gibt es nicht mehr.
@@ -72,7 +85,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 
 ## Offen
 
-- **Bring!:** Rezepte mit Quell-Link können direkt per offiziellem Bring!-Import übernommen werden. Für eigene Rezepte und die Wochen-Einkaufsliste braucht Bring! eine öffentlich erreichbare Seite, das ist ohne Server nicht sauber lösbar. Ein direkter Abgleich ginge nur über die inoffizielle Bring!-API und einen eigenen Server.
+- **Bring!:** Die Anbindung nutzt die inoffizielle Bring-Schnittstelle (die der Bring-Web-App). Ändert Bring sie, muss `bring-proxy/worker.js` angepasst werden. Eine offizielle Schnittstelle mit Listenauswahl gibt es derzeit nicht.
 
 ## Später
 

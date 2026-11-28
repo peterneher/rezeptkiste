@@ -57,10 +57,9 @@ export function recipeEmoji(r: { tags: string[]; category?: string; name: string
   return map.find(([re]) => re.test(hay))?.[1] ?? '🍽️'
 }
 
-/** stabile, warme Hintergrundfarbe pro Rezept (für Platzhalter) */
-export function recipeHue(id: string) {
+/** stabile Farbton-Verschiebung pro Rezept (−30…30°) um den Grundton des Farbthemas (für Platzhalter) */
+export function recipeHueShift(id: string) {
   let h = 0
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360
-  // nur warme bis grüne Töne
-  return 10 + (h % 110)
+  return (h % 61) - 30
 }

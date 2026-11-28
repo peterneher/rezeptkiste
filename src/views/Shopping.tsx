@@ -4,6 +4,7 @@ import { activeData, addToShopping, clearDoneShopping, isReadOnly, removeShoppin
 import { formatAmount } from '../lib/scale.ts'
 import type { ShoppingItem } from '../lib/model.ts'
 import { Empty, Icon } from '../components/ui.tsx'
+import { BringSendButton } from '../components/bring.tsx'
 
 export function Shopping() {
   const items = useStore((s) => activeData(s).shopping)
@@ -47,6 +48,7 @@ export function Shopping() {
             {open.map((i) => <ShopRow key={i.id} item={i} hint={i.recipes?.map(nameOf).filter(Boolean).join(', ')} />)}
           </ul>
           {open.length > 0 && <p className="hint center">Nach rechts wischen zum Abhaken, nach links zum Löschen.</p>}
+          <BringSendButton items={open} />
           {done.length > 0 && (
             <section className="shop-done">
               <div className="row between">

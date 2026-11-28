@@ -146,7 +146,8 @@ function updateData(id: string, fn: (d: CollectionData) => CollectionData, opts:
   update((s) => ({ ...s, data: { ...s.data, [id]: fn(s.data[id] ?? emptyData()) } }), opts.persist)
   if (!opts.local) scheduleSync(id)
 }
-const updateActive = (fn: (d: CollectionData) => CollectionData, opts?: { local?: boolean }) => updateData(state.active, fn, opts)
+const updateActive = (fn: (d: CollectionData) => CollectionData, opts?: { local?: boolean; persist?: 'debounced' | 'now' }) =>
+  updateData(state.active, fn, opts)
 
 export function useStore<T>(selector: (s: State) => T): T {
   return useSyncExternalStore(
@@ -171,10 +172,13 @@ export function addRecipes(recipes: Recipe[], collectionId = state.active) {
 
 export function saveRecipe(recipe: Recipe) {
   const r = { ...recipe, updated: today() }
+  // Bildänderungen sofort sichern: sonst verweist der Zustand nach schnellem Neuladen nicht auf das schon gespeicherte Bild
+  const before = activeData(state).recipes.find((x) => x.id === r.id)
+  const imagesChanged = before?.images.join() !== r.images.join()
   updateActive((d) => {
     const exists = d.recipes.some((x) => x.id === r.id)
     return { ...d, recipes: exists ? d.recipes.map((x) => (x.id === r.id ? r : x)) : [...d.recipes, r] }
-  })
+  }, { persist: imagesChanged ? 'now' : 'debounced' })
 }
 
 export function deleteRecipe(id: string) {
@@ -490,6 +494,22 @@ export function addToShopping(items: Omit<ShoppingItem, 'id' | 'done'>[]) {
     return { ...d, shopping: list }
   })
 }
+/** Offener Eintrag, zu dem dieses Rezept die Zutat beigetragen hat */
+export function findShoppingFor(list: ShoppingItem[], name: string, recipeId: string) {
+  return list.find((x) => !x.done && norm(x.name) === norm(name) && (x.recipes ?? []).includes(recipeId))
+}
+
+/**
+ * Zutat eines Rezepts wieder von der Liste nehmen. Stammt der Eintrag auch aus anderen
+ * Rezepten, bleibt er stehen (die Mengen lassen sich nicht sauber auseinanderrechnen).
+ */
+export function unshopIngredient(name: string, recipeId: string): boolean {
+  const item = findShoppingFor(activeData(getState()).shopping, name, recipeId)
+  if (!item || (item.recipes ?? []).some((r) => r !== recipeId)) return false
+  removeShopping(item.id)
+  return true
+}
+
 export function toggleShopping(id: string) {
   updateActive((d) => ({ ...d, shopping: d.shopping.map((x) => (x.id === id ? { ...x, done: !x.done } : x)) }))
 }

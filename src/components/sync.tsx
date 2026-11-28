@@ -5,6 +5,7 @@ import {
   removeCollection, useStore, type SyncStatus,
 } from '../lib/store.ts'
 import { decodeInvite, inviteLink, normalizeRepo, type Invite } from '../lib/sync/invite.ts'
+import { getBring, setBring, useBring } from '../lib/bringSettings.ts'
 import { go } from '../lib/router.ts'
 import { Chip, Icon, Sheet, toast } from './ui.tsx'
 
@@ -151,10 +152,13 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
     setError(undefined)
     try {
       const id = await connectCollection({ ...inv, collectionId })
+      // mitgegebene Bring-Verbindung übernehmen, eine vorhandene aber nicht ersetzen
+      const withBring = !!inv.bring && !(await getBring())
+      if (withBring) await setBring(inv.bring!)
       setActiveCollection(id)
       onClose()
       go('/')
-      toast(`„${inv.name ?? target?.name ?? inv.repo}“ verbunden`)
+      toast(`„${inv.name ?? target?.name ?? inv.repo}“ verbunden${withBring ? ' – Bring! eingerichtet' : ''}`)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -183,6 +187,7 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
             {invite && (
               <p className="hint">
                 {invite.icon ?? '📚'} <strong>{invite.name ?? invite.repo}</strong> · {invite.mode === 'read' ? 'nur ansehen' : 'ansehen und bearbeiten'}
+                {invite.bring && <> · 🛒 mit Bring!{invite.bring.listName ? ` (${invite.bring.listName})` : ''}</>}
               </p>
             )}
             {error && <p className="hint warn-text">{error}</p>}
@@ -228,12 +233,15 @@ export function InviteSheet({ open, onClose, collectionId }: { open: boolean; on
   const [mode, setMode] = useState<'write' | 'read'>('write')
   const [token, setToken] = useState<string>()
   const [readToken, setReadToken] = useState('')
+  const bring = useBring()
+  const [withBring, setWithBring] = useState(true)
   useEffect(() => {
     if (open) void getToken(collectionId).then(setToken)
   }, [open, collectionId])
   if (!c?.repo) return null
   const t = mode === 'write' ? token : readToken.trim()
-  const link = t ? inviteLink({ repo: c.repo, token: t, mode, name: c.name, icon: c.icon, branch: c.branch }) : undefined
+  const shareBring = withBring && bring?.list ? bring : undefined
+  const link = t ? inviteLink({ repo: c.repo, token: t, mode, name: c.name, icon: c.icon, branch: c.branch, bring: shareBring }) : undefined
 
   return (
     <Sheet open={open} onClose={onClose} title={`Zu „${c.name}“ einladen`}>
@@ -241,6 +249,12 @@ export function InviteSheet({ open, onClose, collectionId }: { open: boolean; on
         <Chip active={mode === 'write'} onClick={() => setMode('write')}>kann bearbeiten</Chip>
         <Chip active={mode === 'read'} onClick={() => setMode('read')}>kann nur ansehen</Chip>
       </div>
+      {bring?.list && (
+        <label className="check-row">
+          <input type="checkbox" checked={withBring} onChange={(e) => setWithBring(e.target.checked)} />
+          <span>Bring-Verbindung mitgeben (Liste „{bring.listName}“)</span>
+        </label>
+      )}
       {mode === 'read' && (
         <label className="field">
           <span>Zugangsschlüssel nur zum Lesen (Contents: Read-only)</span>
@@ -261,7 +275,7 @@ export function InviteSheet({ open, onClose, collectionId }: { open: boolean; on
               </button>
             )}
           </div>
-          <p className="hint warn-text">Wer diesen Code hat, {mode === 'write' ? 'kann die Sammlung lesen und ändern' : 'kann die Sammlung lesen'}. Nur an Familie weitergeben.</p>
+          <p className="hint warn-text">Wer diesen Code hat, {mode === 'write' ? 'kann die Sammlung lesen und ändern' : 'kann die Sammlung lesen'}{shareBring ? ' und in die Bring-Liste schreiben' : ''}. Nur an Familie weitergeben.</p>
         </div>
       ) : mode === 'write' ? (
         <p className="hint">Lade Zugangsschlüssel …</p>

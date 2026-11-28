@@ -31,6 +31,7 @@
    Terrakotta ist über :where() zugleich der Rückfall ohne gültiges Thema. */
 :where(:root),
 [data-palette="terracotta"] {
+  --tint-hue: 35; /* Grundton der Bild-Platzhalter */
   --bg: #f7f1e6;
   --surface: #fffdf8;
   --surface-2: #efe6d6;
@@ -64,6 +65,7 @@
 }
 
 [data-palette="basil"] {
+  --tint-hue: 130; /* Grundton der Bild-Platzhalter */
   --bg: #f1f5ee;
   --surface: #fcfefb;
   --surface-2: #e2eadc;
@@ -96,6 +98,7 @@
 }
 
 [data-palette="mint"] {
+  --tint-hue: 170; /* Grundton der Bild-Platzhalter */
   --bg: #edf7f5;
   --surface: #fbfffe;
   --surface-2: #daeeea;
@@ -128,6 +131,7 @@
 }
 
 [data-palette="lemon"] {
+  --tint-hue: 55; /* Grundton der Bild-Platzhalter */
   --bg: #fbf8e8;
   --surface: #fffef6;
   --surface-2: #f2edcd;
@@ -160,6 +164,7 @@
 }
 
 [data-palette="raspberry"] {
+  --tint-hue: 340; /* Grundton der Bild-Platzhalter */
   --bg: #fbf2f5;
   --surface: #fffbfc;
   --surface-2: #f3e1e7;
@@ -192,6 +197,7 @@
 }
 
 [data-palette="blueberry"] {
+  --tint-hue: 230; /* Grundton der Bild-Platzhalter */
   --bg: #f2f4fa;
   --surface: #fdfdff;
   --surface-2: #e2e6f3;
@@ -420,6 +426,8 @@ button.chip:active { transform: scale(.96); }
 
 /* Bild / Platzhalter */
 .recipe-img {
+  /* Grundton des Farbthemas, pro Rezept leicht verschoben (--hue-shift aus RecipeImage) */
+  --hue: calc(var(--tint-hue, 35) + var(--hue-shift, 0));
   position: relative; display: grid; place-items: center; overflow: hidden;
   background:
     radial-gradient(circle at 30% 25%, hsl(var(--hue) 70% 92%), transparent 60%),
@@ -446,6 +454,12 @@ button.chip:active { transform: scale(.96); }
   position: absolute; left: 0; right: 0; top: 0;
   display: flex; justify-content: space-between;
   padding: calc(var(--safe-top) + 10px) 12px 0;
+}
+.hero-credit {
+  position: absolute; right: 10px; bottom: 30px; max-width: calc(100% - 20px);
+  padding: 2px 8px; border-radius: 999px;
+  background: rgb(0 0 0 / 45%); color: #fff; font-size: .7rem; text-decoration: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .recipe {
   position: relative; margin-top: -22px;
@@ -486,6 +500,9 @@ button.chip:active { transform: scale(.96); }
 .ingredients li:last-child { border-bottom: 0; }
 .ing-amount { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ing-note { color: var(--ink-2); }
+.ingredients.can-shop li { grid-template-columns: auto minmax(5.2em, max-content) 1fr auto; padding: 5px 0; }
+.ing-shop { color: var(--ink-3); margin-right: -6px; }
+.ing-shop.is-on { color: var(--accent-ink); background: var(--accent); }
 
 .steps { list-style: none; margin: 0; padding: 0; }
 .steps li { position: relative; padding: 0 0 16px 44px; }
@@ -824,3 +841,30 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 .fab:active { transform: scale(.94); }
 /* Platz, damit die letzte Kachel nicht unter dem Plus-Knopf liegt */
 .page.has-fab { padding-bottom: 72px; }
+
+/* ---------- Bring! ---------- */
+.bring-send { padding: 4px var(--gutter) 0; }
+.bring-lists { margin: 4px 0 14px; }
+.check-row { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; font-size: .9rem; color: var(--ink-2); }
+.check-row input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+
+/* ---------- Online-Bildsuche ---------- */
+.img-search-form { padding: 4px 0 0; }
+.img-grid { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.img-tile {
+  position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; overflow: hidden;
+  border: 0; border-radius: var(--radius-s); background: var(--surface-2); cursor: pointer;
+}
+.img-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.img-tile.selected { outline: 3px solid var(--accent); outline-offset: -3px; }
+.img-tile-check {
+  position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 999px;
+  display: grid; place-items: center; background: var(--accent); color: var(--accent-ink);
+}
+.img-more { margin-bottom: 8px; }
+.img-pick { display: flex; align-items: center; gap: 12px; }
+.img-pick .btn { flex: none; }
+.img-pick-credit { flex: 1; min-width: 0; display: grid; gap: 2px; margin: 0; }
+.img-pick-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.img-pick-credit small { color: var(--ink-2); overflow-wrap: anywhere; }
+.img-pick-credit a { color: var(--accent-text); text-decoration: underline; }
