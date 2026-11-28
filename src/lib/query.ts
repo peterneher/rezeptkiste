@@ -45,14 +45,8 @@ export function sortRecipes(list: Recipe[], sort: SortKey, seed: number) {
   return [...list].sort(cmp[sort])
 }
 
-export const SORT_LABELS: Record<SortKey, string> = {
-  name: 'A–Z',
-  newest: 'Neueste',
-  time: 'Schnellste',
-  difficulty: 'Einfachste',
-  cooked: 'Zuletzt gekocht',
-  random: 'Überrasch mich',
-}
+/** Reihenfolge im Sortier-Menü; Namen: messages (labels.sort) */
+export const SORT_KEYS: SortKey[] = ['name', 'newest', 'time', 'difficulty', 'cooked', 'random']
 
 /** alle Tags einer Rezeptliste, nach Häufigkeit */
 export function tagCounts(recipes: Recipe[]) {

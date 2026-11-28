@@ -7,6 +7,7 @@ import { emptyMeta, rebase, syncCollection, type CollectionData, type ImageStore
 import { GitHubBackend } from './sync/github.ts'
 import { SyncError } from './sync/backend.ts'
 import { THEME_KEY } from './theme.ts'
+import { t } from './i18n.ts'
 import { mergeShopping, norm, type NewShoppingItem } from './shop.ts'
 
 export type { CollectionData }
@@ -58,11 +59,12 @@ const emptyFilters = (): Filters => ({ tags: [], diet: [], without: [] })
 const emptyData = (): CollectionData => ({ recipes: [], plan: {}, shopping: [] })
 
 /** Startsammlung jeder neuen Installation: nur auf dem Gerät, ohne Sicherung */
+// Name und Kategorien in der Sprache beim ersten Start (danach normale Daten)
 const DEFAULT_COLLECTION: Collection = {
   id: 'privat',
-  name: 'Privat',
+  name: t().defaultCollection.name,
   icon: '🔒',
-  categories: ['Kochen & Braten', 'Backen & Süßspeisen', 'Saucen & Dips', 'Snacks'],
+  categories: [...t().defaultCollection.categories],
 }
 
 let state: State = {
@@ -256,7 +258,7 @@ function toJpeg(bmp: ImageBitmap, max: number): Promise<Blob> {
   canvas.height = Math.round(bmp.height * f)
   canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
   bmp.close()
-  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Bild konnte nicht umgewandelt werden'))), 'image/jpeg', 0.82))
+  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error(t().errors.imageConvert))), 'image/jpeg', 0.82))
 }
 
 const imageStore: ImageStore = {
@@ -370,7 +372,7 @@ export async function connectCollection(o: ConnectOptions): Promise<string> {
   patchCollection(id, { repo: info.fullName, branch: info.branch, mode: o.mode })
   await syncNow(id)
   const st = state.sync[id]
-  if (st?.state === 'error') throw new SyncError(st.message ?? 'Abgleich fehlgeschlagen', 'other')
+  if (st?.state === 'error') throw new SyncError(st.message ?? t().sync.failed, 'other')
   return id
 }
 
@@ -419,7 +421,7 @@ async function runSync(id: string) {
   if (!c?.repo) return
   const token = await getToken(id)
   const prev = state.sync[id]
-  if (!token) return setSyncStatus(id, { state: 'error', message: 'Zugangsschlüssel fehlt – bitte neu verbinden' })
+  if (!token) return setSyncStatus(id, { state: 'error', message: t().errors.tokenMissing })
   const meta = ((await get(metaKey(id))) as SyncMeta | undefined) ?? emptyMeta()
   setSyncStatus(id, { ...prev, state: 'syncing', lastSync: prev?.lastSync ?? meta.lastSync })
   const snapshot = state.data[id] ?? emptyData()

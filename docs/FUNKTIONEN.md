@@ -80,6 +80,12 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Die Wahl gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen.
 - Das App-Icon (Browser-Tab, Home-Bildschirm) trägt die Farben des Themas. Auf dem Home-Bildschirm gilt das Thema, das beim Installieren aktiv war; danach das Thema zu wechseln, ändert das installierte Icon nicht zuverlässig (das entscheidet das Betriebssystem). Die Icons erzeugt `npm run icons` aus den Farben in `src/styles.css`.
 
+### Sprache
+- Unter **Mehr → Sprache**: Deutsch, English oder Automatisch (Standard). Automatisch folgt der Sprache des Geräts: Deutsch, wenn das Gerät Deutsch bevorzugt, sonst Englisch.
+- Übersetzt wird die Oberfläche samt Datums- und Zahlenformat (`1,5 kg` / `1.5 kg`, „KW 48“ / „Week 48“). Rezepte, Kategorien, Tags und Einkaufslisten bleiben, wie sie in der Sammlung stehen.
+- Die Wahl gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen. Mahlzeiten im Wochenplan werden immer mit deutschem Namen gespeichert (siehe [FORMAT.md](FORMAT.md)) und nur in der Anzeige übersetzt.
+- Texte liegen in `src/lib/messages/de.ts` und `en.ts`; fehlt eine englische Übersetzung, schlägt `npm run build` fehl.
+
 ### Alle Daten löschen
 - Unter **Mehr → Über**: „Alle Daten auf diesem Gerät löschen“ öffnet eine Rückfrage mit „Abbrechen“.
 - Die Rückfrage nennt, was verloren geht: Rezepte in Sammlungen ohne Repo (unwiederbringlich) und verbundene Sammlungen, die zuletzt nicht abgeglichen wurden. Verbundene Sammlungen bleiben im Repo erhalten.

@@ -1,6 +1,7 @@
 // Welche Version läuft, gibt es eine neuere? Vergleicht den eingebauten Stand
 // mit version.json auf dem Server (wird nie vom Service Worker zwischengespeichert).
 import { useSyncExternalStore } from 'react'
+import { locale } from './i18n.ts'
 
 export interface BuildInfo {
   /** Version aus package.json */
@@ -46,11 +47,11 @@ export function sameBuild(a: BuildInfo, b: BuildInfo) {
 export function formatStamp(iso: string | number) {
   const d = new Date(iso)
   if (isNaN(d.getTime())) return ''
-  return d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return d.toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 /** „14:32“ */
-export const formatTime = (t: number) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+export const formatTime = (t: number) => new Date(t).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 
 export const commitUrl =(commit: string) => `${REPO_URL}/commit/${commit}`
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { detectPlatform, INSTALL_STEPS } from '../../src/lib/install.ts'
+import { detectPlatform } from '../../src/lib/install.ts'
+import { de } from '../../src/lib/messages/de.ts'
+import { en } from '../../src/lib/messages/en.ts'
 
 const UA = {
   iphoneSafari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
@@ -31,6 +33,6 @@ describe('detectPlatform', () => {
   })
 
   it('hat für jede Plattform eine Anleitung', () => {
-    for (const text of Object.values(INSTALL_STEPS)) expect(text.length).toBeGreaterThan(20)
+    for (const m of [de, en]) for (const text of Object.values(m.install)) expect(text.length).toBeGreaterThan(20)
   })
 })

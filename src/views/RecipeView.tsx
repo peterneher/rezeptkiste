@@ -4,8 +4,9 @@ import {
   saveRecipe, setFilters, storeImage, unshopIngredient, useStore,
 } from '../lib/store.ts'
 import { useSentToBring, useShop } from '../components/bring.tsx'
-import { ALLERGEN_LABELS, DIET_LABELS, DIFFICULTY_LABELS, formatTime } from '../lib/labels.ts'
+import { ALLERGEN_LABELS, DIET_LABELS, difficultyLabel, formatTime, mealLabel, MEALS } from '../lib/labels.ts'
 import { formatAmount, scaleFactor } from '../lib/scale.ts'
+import { locale, messages, useT } from '../lib/i18n.ts'
 import { Picto } from '../components/Picto.tsx'
 import type { ImageCredit, Recipe } from '../lib/model.ts'
 import { creditLabel } from '../lib/imageSearch.ts'
@@ -18,6 +19,7 @@ import { Chip, Empty, Icon, RecipeImage, Sheet, Stepper, toast } from '../compon
 export const servingsMemory = new Map<string, number>()
 
 export function RecipeView({ id }: { id: string }) {
+  const t = useT()
   const recipe = useStore((s) => activeData(s).recipes.find((r) => r.id === id))
   const collections = useStore((s) => s.collections)
   const active = useStore((s) => s.active)
@@ -37,8 +39,8 @@ export function RecipeView({ id }: { id: string }) {
   if (!recipe) {
     return (
       <div className="page">
-        <Empty icon="🤷" title="Rezept nicht gefunden">
-          <button className="btn" onClick={() => go('/')}>Zur Übersicht</button>
+        <Empty icon="🤷" title={t.recipe.notFound}>
+          <button className="btn" onClick={() => go('/')}>{t.recipe.toOverview}</button>
         </Empty>
       </div>
     )
@@ -62,7 +64,7 @@ export function RecipeView({ id }: { id: string }) {
       unit: i.unit,
       recipes: [recipe.id],
     }))
-    void shop(items, `${items.length} Zutaten`)
+    void shop(items, t.shop.items(items.length))
   }
 
   /** neues Hauptbild; der Bildnachweis gilt immer nur für das Hauptbild */
@@ -76,9 +78,9 @@ export function RecipeView({ id }: { id: string }) {
     if (!file) return
     try {
       await addMainImage(file)
-      toast('Foto gespeichert')
+      toast(t.recipe.photoSaved)
     } catch {
-      toast('Foto konnte nicht gelesen werden')
+      toast(t.recipe.photoFailed)
     }
   }
 
@@ -86,9 +88,9 @@ export function RecipeView({ id }: { id: string }) {
     try {
       await addMainImage(blob, credit)
     } catch {
-      throw new Error('Bild konnte nicht gelesen werden')
+      throw new Error(messages().imageSearch.readFailed)
     }
-    toast('Bild übernommen')
+    toast(messages().imageSearch.taken)
   }
 
   const removePhoto = async () => {
@@ -115,12 +117,12 @@ export function RecipeView({ id }: { id: string }) {
           ? <a className="hero-credit" href={credit.url} target="_blank" rel="noreferrer">{creditLabel(credit)}</a>
           : <span className="hero-credit">{creditLabel(credit)}</span>)}
         <div className="hero-bar">
-          <button className="icon-btn float" onClick={() => back('/')} aria-label="Zurück"><Icon name="back" /></button>
+          <button className="icon-btn float" onClick={() => back('/')} aria-label={t.common.back}><Icon name="back" /></button>
           <div className="row gap-s">
-            {!readOnly && <button className="icon-btn float" onClick={() => go(`/r/${recipe.id}/bearbeiten`)} aria-label="Bearbeiten"><Icon name="edit" /></button>}
-            {!readOnly && <button className="icon-btn float" onClick={() => setSearchOpen(true)} aria-label="Bild online suchen"><Icon name="imageSearch" /></button>}
-            {!readOnly && <button className="icon-btn float" onClick={() => fileRef.current?.click()} aria-label="Foto hinzufügen"><Icon name="camera" /></button>}
-            <button className="icon-btn float" onClick={() => setMenuOpen(true)} aria-label="Weitere Aktionen"><Icon name="more" /></button>
+            {!readOnly && <button className="icon-btn float" onClick={() => go(`/r/${recipe.id}/bearbeiten`)} aria-label={t.recipe.edit}><Icon name="edit" /></button>}
+            {!readOnly && <button className="icon-btn float" onClick={() => setSearchOpen(true)} aria-label={t.imageSearch.title}><Icon name="imageSearch" /></button>}
+            {!readOnly && <button className="icon-btn float" onClick={() => fileRef.current?.click()} aria-label={t.recipe.addPhoto}><Icon name="camera" /></button>}
+            <button className="icon-btn float" onClick={() => setMenuOpen(true)} aria-label={t.recipe.moreActions}><Icon name="more" /></button>
           </div>
         </div>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = '' }} />
@@ -132,8 +134,8 @@ export function RecipeView({ id }: { id: string }) {
 
         <div className="facts">
           {recipe.time_min ? <span><Icon name="clock" size={18} /> {formatTime(recipe.time_min)}</span> : null}
-          {recipe.difficulty ? <span><Icon name="flame" size={18} /> {DIFFICULTY_LABELS[recipe.difficulty]}</span> : null}
-          {recipe.nutrition_per_serving?.kcal ? <span>{recipe.nutrition_per_serving.kcal} kcal/Portion</span> : null}
+          {recipe.difficulty ? <span><Icon name="flame" size={18} /> {difficultyLabel(recipe.difficulty)}</span> : null}
+          {recipe.nutrition_per_serving?.kcal ? <span>{t.recipe.kcalPerServing(recipe.nutrition_per_serving.kcal)}</span> : null}
         </div>
 
         <div className="chips badges">
@@ -141,37 +143,37 @@ export function RecipeView({ id }: { id: string }) {
           {recipe.diet.map((d) => (
             <Chip key={d} tone="green" onClick={() => filterBy((f) => ({ ...f, diet: [d] }))}>{DIET_LABELS[d].icon} {DIET_LABELS[d].name}</Chip>
           ))}
-          {recipe.tags.map((t) => <Chip key={t} onClick={() => filterBy((f) => ({ ...f, tags: [t] }))}>{t}</Chip>)}
+          {recipe.tags.map((tag) => <Chip key={tag} onClick={() => filterBy((f) => ({ ...f, tags: [tag] }))}>{tag}</Chip>)}
         </div>
 
         <div className="actions">
-          <button className="btn primary" onClick={() => go(`/r/${recipe.id}/kochen`)}><Icon name="play" size={18} /> Kochen</button>
+          <button className="btn primary" onClick={() => go(`/r/${recipe.id}/kochen`)}><Icon name="play" size={18} /> {t.recipe.cook}</button>
           <button className="btn" onClick={toShopping} disabled={!canShop || shopping} aria-busy={shopping}
-            title={direct ? 'Zutaten direkt an Bring! senden' : 'Zutaten auf die Einkaufsliste'}>
-            {shopping ? <span className="spinner" aria-hidden /> : <Icon name="cart" size={18} />} Einkaufen
+            title={direct ? t.shop.directTitle : t.shop.listTitle}>
+            {shopping ? <span className="spinner" aria-hidden /> : <Icon name="cart" size={18} />} {t.recipe.shop}
           </button>
-          <button className="btn" onClick={() => setPlanOpen(true)} disabled={readOnly}><Icon name="calendar" size={18} /> Planen</button>
+          <button className="btn" onClick={() => setPlanOpen(true)} disabled={readOnly}><Icon name="calendar" size={18} /> {t.recipe.plan}</button>
         </div>
 
         <section className="block">
           <div className="block-head">
-            <h2>Zutaten</h2>
+            <h2>{t.recipe.ingredients}</h2>
             <div className="servings">
-              <Stepper value={servings} onChange={setServings} label="Portionen" />
+              <Stepper value={servings} onChange={setServings} label={t.common.servings} />
               <span className="servings-unit">{recipe.servings.unit}</span>
             </div>
           </div>
           {factor !== 1 && (
             <p className="hint">
-              Umgerechnet von {recipe.servings.amount} auf {servings} {recipe.servings.unit}.{' '}
-              <button className="link" onClick={() => setServings(recipe.servings.amount)}>Original</button>
+              {t.recipe.scaled(recipe.servings.amount, servings, recipe.servings.unit)}{' '}
+              <button className="link" onClick={() => setServings(recipe.servings.amount)}>{t.recipe.original}</button>
             </p>
           )}
           <IngredientList recipe={recipe} factor={factor} />
         </section>
 
         <section className="block">
-          <h2>Zubereitung</h2>
+          <h2>{t.recipe.steps}</h2>
           {recipe.steps.map((sec, si) => (
             <div key={si} className="step-section">
               {sec.title && <h3 className="section-title">{sec.title}</h3>}
@@ -187,14 +189,14 @@ export function RecipeView({ id }: { id: string }) {
 
         {recipe.tips && (
           <section className="block tips">
-            <h2>Tipps</h2>
+            <h2>{t.recipe.tips}</h2>
             <p>{recipe.tips}</p>
           </section>
         )}
 
         {(recipe.allergens.length > 0 || recipe.nutrition_per_serving) && (
           <section className="block">
-            <h2>Nährwerte & Allergene</h2>
+            <h2>{t.recipe.nutritionAllergens}</h2>
             {recipe.nutrition_per_serving && <Nutrition recipe={recipe} />}
             {recipe.allergens.length > 0 && (
               <div className="chips">
@@ -208,7 +210,7 @@ export function RecipeView({ id }: { id: string }) {
 
         {recipe.source && (
           <p className="source">
-            Quelle: <a href={recipe.source} target="_blank" rel="noreferrer">{new URL(recipe.source).hostname.replace(/^www\./, '')}</a>
+            {t.recipe.source} <a href={recipe.source} target="_blank" rel="noreferrer">{new URL(recipe.source).hostname.replace(/^www\./, '')}</a>
           </p>
         )}
       </article>
@@ -221,52 +223,52 @@ export function RecipeView({ id }: { id: string }) {
           {bringUrl && (
             <li>
               <a className="list-row" href={bringUrl} target="_blank" rel="noreferrer">
-                <span className="bring-dot">B!</span><span className="grow">An Bring! senden ({servings} {recipe.servings.unit})</span><Icon name="link" size={18} />
+                <span className="bring-dot">B!</span><span className="grow">{t.recipe.sendToBring(servings, recipe.servings.unit)}</span><Icon name="link" size={18} />
               </a>
             </li>
           )}
           {!readOnly && <li>
             <button className="list-row" onClick={() => { setMenuOpen(false); fileRef.current?.click() }}>
-              <Icon name="camera" /><span className="grow">Foto hinzufügen</span>
+              <Icon name="camera" /><span className="grow">{t.recipe.addPhoto}</span>
             </button>
           </li>}
           {!readOnly && <li>
             <button className="list-row" onClick={() => { setMenuOpen(false); setSearchOpen(true) }}>
-              <Icon name="imageSearch" /><span className="grow">Bild online suchen</span>
+              <Icon name="imageSearch" /><span className="grow">{t.imageSearch.title}</span>
             </button>
           </li>}
           {!readOnly && recipe.images.length > 0 && (
             <li>
               <button className="list-row" onClick={() => { removePhoto(); setMenuOpen(false) }}>
-                <Icon name="close" /><span className="grow">Foto entfernen</span>
+                <Icon name="close" /><span className="grow">{t.recipe.removePhoto}</span>
               </button>
             </li>
           )}
           {otherCollections.filter((c) => c.mode !== 'read').map((c) => (
             <li key={c.id}>
-              <button className="list-row" onClick={() => { copyRecipeTo(recipe.id, c.id); setMenuOpen(false); toast(`In „${c.name}“ kopiert`) }}>
-                <Icon name="copy" /><span className="grow">In {c.icon} {c.name} kopieren</span>
+              <button className="list-row" onClick={() => { copyRecipeTo(recipe.id, c.id); setMenuOpen(false); toast(t.recipe.copiedTo(c.name)) }}>
+                <Icon name="copy" /><span className="grow">{t.recipe.copyTo(`${c.icon} ${c.name}`)}</span>
               </button>
             </li>
           ))}
           {!readOnly && <li>
             <button className="list-row" onClick={() => { setMenuOpen(false); go(`/r/${recipe.id}/bearbeiten`) }}>
-              <Icon name="edit" /><span className="grow">Bearbeiten</span>
+              <Icon name="edit" /><span className="grow">{t.recipe.edit}</span>
             </button>
           </li>}
           <li>
             <button className="list-row disabled" disabled>
-              <Icon name="sparkle" /><span className="grow">Mit KI ändern <small>(nächster Schritt)</small></span>
+              <Icon name="sparkle" /><span className="grow">{t.recipe.editAi} <small>{t.recipe.comingSoon}</small></span>
             </button>
           </li>
           {!readOnly && <li>
             {confirmDelete ? (
-              <button className="list-row danger" onClick={() => { deleteRecipe(recipe.id); go('/'); toast('Rezept gelöscht') }}>
-                <Icon name="trash" /><span className="grow">Wirklich löschen? Tippen zum Bestätigen</span>
+              <button className="list-row danger" onClick={() => { deleteRecipe(recipe.id); go('/'); toast(t.recipe.deleted) }}>
+                <Icon name="trash" /><span className="grow">{t.recipe.confirmDelete}</span>
               </button>
             ) : (
               <button className="list-row danger" onClick={() => setConfirmDelete(true)}>
-                <Icon name="trash" /><span className="grow">Rezept löschen</span>
+                <Icon name="trash" /><span className="grow">{t.recipe.delete}</span>
               </button>
             )}
           </li>}
@@ -277,6 +279,7 @@ export function RecipeView({ id }: { id: string }) {
 }
 
 export function IngredientList({ recipe, factor }: { recipe: Recipe; factor: number }) {
+  const t = useT()
   const shopping = useStore((s) => activeData(s).shopping)
   const readOnly = useStore((s) => isReadOnly(s))
   const { shop, canShop, direct } = useShop()
@@ -285,11 +288,11 @@ export function IngredientList({ recipe, factor }: { recipe: Recipe; factor: num
 
   const toggleShop = async (ing: Recipe['ingredients'][number]['items'][number], onList: boolean, sent: boolean) => {
     if (onList) {
-      if (unshopIngredient(ing.name, recipe.id)) toast(`${ing.name} von der Einkaufsliste genommen`)
-      else toast(`${ing.name} steht auch für andere Rezepte auf der Liste`)
+      if (unshopIngredient(ing.name, recipe.id)) toast(t.recipe.unshopped(ing.name))
+      else toast(t.recipe.neededElsewhere(ing.name))
       return
     }
-    if (sent) return toast(`${ing.name} ist schon an Bring! gesendet`)
+    if (sent) return toast(t.shop.alreadySent(ing.name))
     setPending(ing.name)
     try {
       await shop([{
@@ -326,7 +329,7 @@ export function IngredientList({ recipe, factor }: { recipe: Recipe; factor: num
                     <button
                       className={`icon-btn small ing-shop ${on ? 'is-on' : ''}`}
                       aria-pressed={on}
-                      aria-label={onList ? `${ing.name} von der Einkaufsliste nehmen` : sent ? `${ing.name} ist an Bring! gesendet` : direct ? `${ing.name} an Bring! senden` : `${ing.name} auf die Einkaufsliste`}
+                      aria-label={onList ? t.recipe.unshopAria(ing.name) : sent ? t.shop.sentAria(ing.name) : direct ? t.shop.sendAria(ing.name) : t.recipe.shopAria(ing.name)}
                       disabled={pending === ing.name}
                       aria-busy={pending === ing.name}
                       onClick={() => void toggleShop(ing, onList, sent)}
@@ -345,36 +348,37 @@ export function IngredientList({ recipe, factor }: { recipe: Recipe; factor: num
 }
 
 function Nutrition({ recipe }: { recipe: Recipe }) {
+  const t = useT()
   const n = recipe.nutrition_per_serving!
+  const l = t.labels.nutrition
   const items: [string, number | undefined, string][] = [
-    ['Kalorien', n.kcal, 'kcal'], ['Eiweiß', n.protein, 'g'], ['Kohlenhydrate', n.carbs, 'g'], ['Fett', n.fat, 'g'],
+    [l.kcal, n.kcal, 'kcal'], [l.protein, n.protein, 'g'], [l.carbs, n.carbs, 'g'], [l.fat, n.fat, 'g'],
   ]
   return (
     <dl className="nutrition">
-      {items.filter(([, v]) => v != null).map(([l, v, u]) => (
-        <div key={l}><dt>{l}</dt><dd>{v} {u}</dd></div>
+      {items.filter(([, v]) => v != null).map(([label, v, u]) => (
+        <div key={label}><dt>{label}</dt><dd>{v} {u}</dd></div>
       ))}
-      <p className="hint">pro Portion</p>
+      <p className="hint">{t.recipe.perServing}</p>
     </dl>
   )
 }
 
-const MEALS = ['Frühstück', 'Mittagessen', 'Abendessen', 'Snack']
-
 function PlanSheet({ open, onClose, recipe, servings }: { open: boolean; onClose: () => void; recipe: Recipe; servings: number }) {
+  const t = useT()
   const [meal, setMeal] = useState('Abendessen')
   const [weekOffset, setWeekOffset] = useState(0)
   const monday = addDays(mondayOf(new Date()), weekOffset * 7)
   const todayIso = isoDate(new Date())
   return (
-    <Sheet open={open} onClose={onClose} title="In den Wochenplan">
+    <Sheet open={open} onClose={onClose} title={t.recipe.planTitle}>
       <div className="chips">
-        {MEALS.map((m) => <Chip key={m} active={meal === m} onClick={() => setMeal(m)}>{m}</Chip>)}
+        {MEALS.map((m) => <Chip key={m} active={meal === m} onClick={() => setMeal(m)}>{mealLabel(m)}</Chip>)}
       </div>
       <div className="row between week-switch">
-        <button className="icon-btn" disabled={weekOffset === 0} onClick={() => setWeekOffset((w) => w - 1)} aria-label="Vorherige Woche"><Icon name="back" /></button>
-        <span>{weekOffset === 0 ? 'Diese Woche' : weekOffset === 1 ? 'Nächste Woche' : `in ${weekOffset} Wochen`}</span>
-        <button className="icon-btn" onClick={() => setWeekOffset((w) => w + 1)} aria-label="Nächste Woche"><Icon name="next" /></button>
+        <button className="icon-btn" disabled={weekOffset === 0} onClick={() => setWeekOffset((w) => w - 1)} aria-label={t.recipe.prevWeek}><Icon name="back" /></button>
+        <span>{weekOffset === 0 ? t.recipe.thisWeek : weekOffset === 1 ? t.recipe.nextWeek : t.recipe.inWeeks(weekOffset)}</span>
+        <button className="icon-btn" onClick={() => setWeekOffset((w) => w + 1)} aria-label={t.recipe.nextWeek}><Icon name="next" /></button>
       </div>
       <div className="day-grid">
         {Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((d) => {
@@ -392,7 +396,7 @@ function PlanSheet({ open, onClose, recipe, servings }: { open: boolean; onClose
               }}
             >
               <span className="day-pick-wd">{weekdayShort(d)}</span>
-              <span className="day-pick-d">{d.getDate()}.</span>
+              <span className="day-pick-d">{d.toLocaleDateString(locale(), { day: 'numeric' })}</span>
             </button>
           )
         })}

@@ -5,7 +5,8 @@ import {
   type DraftErrors, type IngredientDraft, type RecipeDraft, type StepDraft,
 } from '../lib/edit.ts'
 import { ALLERGENS, DIETS, slugify, today, type Difficulty, type Recipe } from '../lib/model.ts'
-import { ALLERGEN_LABELS, DIET_LABELS, DIFFICULTY_LABELS } from '../lib/labels.ts'
+import { ALLERGEN_LABELS, DIET_LABELS, difficultyLabel } from '../lib/labels.ts'
+import { messages, useT } from '../lib/i18n.ts'
 import { back, replace } from '../lib/router.ts'
 import { Chip, Empty, Icon, Sheet, toast } from '../components/ui.tsx'
 
@@ -36,6 +37,7 @@ function moveAcross<S, T>(secs: S[], get: (s: S) => T[], put: (s: S, l: T[]) => 
 
 /** ohne id: neues Rezept in der geöffneten Sammlung anlegen */
 export function RecipeEditor({ id }: { id?: string }) {
+  const t = useT()
   const isNew = !id
   const draftId = id ?? NEW_DRAFT
   const stored = useStore((s) => (id ? activeData(s).recipes.find((r) => r.id === id) : undefined))
@@ -63,7 +65,7 @@ export function RecipeEditor({ id }: { id?: string }) {
 
   useEffect(() => {
     window.scrollTo(0, 0)
-    if (state.restored) toast('Nicht gespeicherte Änderungen wiederhergestellt')
+    if (state.restored) toast(messages().editor.restored)
   }, [])
 
   // Entwurf merken, falls die Seite ohne Speichern verlassen wird
@@ -97,8 +99,8 @@ export function RecipeEditor({ id }: { id?: string }) {
   if (!recipe || !draft || !initial) {
     return (
       <div className="page">
-        <Empty icon="🤷" title="Rezept nicht gefunden">
-          <button className="btn" onClick={() => back('/')}>Zurück</button>
+        <Empty icon="🤷" title={t.recipe.notFound}>
+          <button className="btn" onClick={() => back('/')}>{t.common.back}</button>
         </Empty>
       </div>
     )
@@ -106,9 +108,9 @@ export function RecipeEditor({ id }: { id?: string }) {
   if (readOnly) {
     return (
       <div className="page">
-        <Empty icon="👁" title="Nur zum Ansehen">
-          <p>Diese Sammlung ist nur zum Ansehen freigegeben, Rezepte lassen sich hier nicht bearbeiten.</p>
-          <button className="btn" onClick={() => back(isNew ? '/' : `/r/${id}`)}>Zurück</button>
+        <Empty icon="👁" title={t.editor.readOnlyTitle}>
+          <p>{t.editor.readOnlyText}</p>
+          <button className="btn" onClick={() => back(isNew ? '/' : `/r/${id}`)}>{t.common.back}</button>
         </Empty>
       </div>
     )
@@ -169,7 +171,7 @@ export function RecipeEditor({ id }: { id?: string }) {
     const res = fromDraft(draft)
     if (res.errors) {
       setErrors(res.errors)
-      toast('Bitte die markierten Felder prüfen')
+      toast(t.editor.checkFields)
       requestAnimationFrame(() => {
         const el = document.querySelector<HTMLElement>('[aria-invalid="true"]')
         el?.scrollIntoView({ block: 'center' })
@@ -181,14 +183,14 @@ export function RecipeEditor({ id }: { id?: string }) {
       const d = today()
       const r: Recipe = { ...recipe, ...res.fields, slug: slugify(res.fields.name), created: d, updated: d }
       addRecipes([r])
-      toast('Rezept angelegt')
+      toast(t.editor.created)
       return leave(`/r/${r.id}`)
     }
     const before = fromDraft(initial).fields
     const current = activeData(getState()).recipes.find((r) => r.id === id) ?? recipe
     if (before && changedFields(before, res.fields).length === 0) return leave()
     saveRecipe(before ? applyEdit(current, before, res.fields) : { ...current, ...res.fields })
-    toast('Rezept gespeichert')
+    toast(t.editor.saved)
     leave()
   }
 
@@ -201,49 +203,49 @@ export function RecipeEditor({ id }: { id?: string }) {
   return (
     <div className="page editor-page">
       <header className="topbar">
-        <button className="icon-btn" onClick={cancel} aria-label="Abbrechen"><Icon name="close" /></button>
-        <h1 className="page-title grow">{isNew ? 'Neues Rezept' : 'Bearbeiten'}</h1>
+        <button className="icon-btn" onClick={cancel} aria-label={t.common.cancel}><Icon name="close" /></button>
+        <h1 className="page-title grow">{isNew ? t.editor.newTitle : t.recipe.edit}</h1>
       </header>
-      {isNew && <p className="hint editor-where">in {collection.icon} {collection.name}</p>}
+      {isNew && <p className="hint editor-where">{t.editor.inCollection(`${collection.icon} ${collection.name}`)}</p>}
 
       <form className="editor" noValidate onSubmit={(e) => { e.preventDefault(); save() }}>
         <section className="panel">
           <label className="field">
-            <span>Name</span>
+            <span>{t.editor.name}</span>
             <input value={draft.name} onChange={(e) => set('name', e.target.value)} {...inv('name')} enterKeyHint="next" autoFocus={isNew} />
             {err('name')}
           </label>
           <label className="field">
-            <span>Beschreibung</span>
+            <span>{t.editor.description}</span>
             <textarea rows={2} value={draft.description} onChange={(e) => set('description', e.target.value)} />
           </label>
           <label className="field">
-            <span>Kategorie</span>
-            <input value={draft.category} onChange={(e) => set('category', e.target.value)} list="edit-categories" placeholder="z.B. Kochen & Braten" />
+            <span>{t.editor.category}</span>
+            <input value={draft.category} onChange={(e) => set('category', e.target.value)} list="edit-categories" placeholder={t.editor.categoryPlaceholder} />
             <datalist id="edit-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
           </label>
           <div className="field-row">
             <label className="field">
-              <span>Portionen</span>
+              <span>{t.editor.servings}</span>
               <input inputMode="numeric" value={draft.servingsAmount} onChange={(e) => set('servingsAmount', e.target.value, 'servings')} {...inv('servings')} />
               {err('servings')}
             </label>
             <label className="field">
-              <span>Einheit</span>
-              <input value={draft.servingsUnit} onChange={(e) => set('servingsUnit', e.target.value)} placeholder="Portionen" />
+              <span>{t.editor.unit}</span>
+              <input value={draft.servingsUnit} onChange={(e) => set('servingsUnit', e.target.value)} placeholder={t.editor.servingsUnit} />
             </label>
             <label className="field">
-              <span>Zeit (min)</span>
+              <span>{t.editor.time}</span>
               <input inputMode="numeric" value={draft.time} onChange={(e) => set('time', e.target.value)} {...inv('time')} />
               {err('time')}
             </label>
           </div>
           <div className="field">
-            <span>Schwierigkeit</span>
+            <span>{t.editor.difficulty}</span>
             <div className="chips">
               {([1, 2, 3, 4] as Difficulty[]).map((d) => (
                 <Chip key={d} active={draft.difficulty === d} onClick={() => set('difficulty', draft.difficulty === d ? undefined : d)}>
-                  {DIFFICULTY_LABELS[d]}
+                  {difficultyLabel(d)}
                 </Chip>
               ))}
             </div>
@@ -251,8 +253,8 @@ export function RecipeEditor({ id }: { id?: string }) {
         </section>
 
         <section className="panel">
-          <h2>Zutaten</h2>
-          <p className="hint">Menge, Einheit und Zutat. Ein Hinweis folgt nach einem Komma: „Mehl, gesiebt“.</p>
+          <h2>{t.recipe.ingredients}</h2>
+          <p className="hint">{t.editor.ingredientsHint}</p>
           {ingSecs.map((sec, si) => (
             <div key={sec.key} className="edit-section">
               {(ingSecs.length > 1 || sec.title) && (
@@ -266,34 +268,34 @@ export function RecipeEditor({ id }: { id?: string }) {
               <ul className="edit-list">
                 {sec.items.map((it, i) => (
                   <li key={it.key} className="edit-ing">
-                    <input className="ing-in-amount" aria-label="Menge" placeholder="Menge" inputMode="decimal" enterKeyHint="next"
+                    <input className="ing-in-amount" aria-label={t.editor.amount} placeholder={t.editor.amount} inputMode="decimal" enterKeyHint="next"
                       data-focus={`${it.key}:amount`} value={it.amount} onChange={(e) => updIng(si, i, { amount: e.target.value })}
                       onKeyDown={ingKeys(si, i, 'amount')} {...inv(`ing:${it.key}`)} />
-                    <input className="ing-in-unit" aria-label="Einheit" placeholder="Einheit" enterKeyHint="next"
+                    <input className="ing-in-unit" aria-label={t.editor.unit} placeholder={t.editor.unit} enterKeyHint="next"
                       data-focus={`${it.key}:unit`} value={it.unit} onChange={(e) => updIng(si, i, { unit: e.target.value })}
                       onKeyDown={ingKeys(si, i, 'unit')} />
-                    <input className="ing-in-text" aria-label="Zutat" placeholder="Zutat" enterKeyHint="next"
+                    <input className="ing-in-text" aria-label={t.editor.ingredient} placeholder={t.editor.ingredient} enterKeyHint="next"
                       data-focus={`${it.key}:text`} value={it.text} onChange={(e) => updIng(si, i, { text: e.target.value })}
                       onKeyDown={ingKeys(si, i, 'text')} />
-                    <button type="button" className="icon-btn small" aria-label={`Zutat ${it.text || i + 1}: Aktionen`} onClick={() => setMenu({ kind: 'ing', si, i })}>
+                    <button type="button" className="icon-btn small" aria-label={t.editor.ingredientActions(it.text || String(i + 1))} onClick={() => setMenu({ kind: 'ing', si, i })}>
                       <Icon name="more" size={18} />
                     </button>
                     {err(`ing:${it.key}`)}
                   </li>
                 ))}
               </ul>
-              <button type="button" className="btn ghost small" onClick={() => addIng(si)}><Icon name="plus" size={16} /> Zutat</button>
+              <button type="button" className="btn ghost small" onClick={() => addIng(si)}><Icon name="plus" size={16} /> {t.editor.ingredient}</button>
             </div>
           ))}
           <button type="button" className="btn small" onClick={() => {
             const key = draftKey()
             setIngSecs((secs) => [...secs, { key, title: '', items: [emptyIngredient()] }])
             setFocus(`${key}:title`)
-          }}><Icon name="plus" size={16} /> Abschnitt</button>
+          }}><Icon name="plus" size={16} /> {t.editor.section}</button>
         </section>
 
         <section className="panel">
-          <h2>Zubereitung</h2>
+          <h2>{t.recipe.steps}</h2>
           {stepSecs.map((sec, si) => (
             <div key={sec.key} className="edit-section">
               {(stepSecs.length > 1 || sec.title) && (
@@ -310,36 +312,36 @@ export function RecipeEditor({ id }: { id?: string }) {
                   return (
                     <li key={st.key} className="edit-step">
                       <span className="edit-step-no" aria-hidden="true">{stepNo}</span>
-                      <textarea aria-label={`Schritt ${stepNo}`} rows={3} data-focus={`${st.key}:text`} value={st.text}
+                      <textarea aria-label={t.editor.stepLabel(stepNo)} rows={3} data-focus={`${st.key}:text`} value={st.text}
                         onChange={(e) => updStep(si, i, e.target.value)} />
-                      <button type="button" className="icon-btn small" aria-label={`Schritt ${stepNo}: Aktionen`} onClick={() => setMenu({ kind: 'step', si, i })}>
+                      <button type="button" className="icon-btn small" aria-label={t.editor.stepActions(stepNo)} onClick={() => setMenu({ kind: 'step', si, i })}>
                         <Icon name="more" size={18} />
                       </button>
                     </li>
                   )
                 })}
               </ol>
-              <button type="button" className="btn ghost small" onClick={() => addStep(si)}><Icon name="plus" size={16} /> Schritt</button>
+              <button type="button" className="btn ghost small" onClick={() => addStep(si)}><Icon name="plus" size={16} /> {t.editor.step}</button>
             </div>
           ))}
           <button type="button" className="btn small" onClick={() => {
             const key = draftKey()
             setStepSecs((secs) => [...secs, { key, title: '', steps: [emptyStep()] }])
             setFocus(`${key}:title`)
-          }}><Icon name="plus" size={16} /> Abschnitt</button>
+          }}><Icon name="plus" size={16} /> {t.editor.section}</button>
         </section>
 
         <section className="panel">
           <label className="field">
-            <span>Tipps</span>
+            <span>{t.editor.tips}</span>
             <textarea rows={3} value={draft.tips} onChange={(e) => set('tips', e.target.value)} />
           </label>
         </section>
 
         <section className="panel">
-          <h2>Ernährung & Allergene</h2>
+          <h2>{t.editor.dietAllergens}</h2>
           <div className="field">
-            <span>Ernährung</span>
+            <span>{t.editor.diet}</span>
             <div className="chips">
               {DIETS.map((d) => (
                 <Chip key={d} tone="green" active={draft.diet.includes(d)} onClick={() => set('diet', toggleIn(draft.diet, d))}>
@@ -349,7 +351,7 @@ export function RecipeEditor({ id }: { id?: string }) {
             </div>
           </div>
           <div className="field">
-            <span>Enthält</span>
+            <span>{t.editor.contains}</span>
             <div className="chips">
               {ALLERGENS.map((a) => (
                 <Chip key={a} tone="warn" active={draft.allergens.includes(a)} onClick={() => set('allergens', toggleIn(draft.allergens, a))}>
@@ -359,11 +361,11 @@ export function RecipeEditor({ id }: { id?: string }) {
             </div>
           </div>
           <div className="field">
-            <span>Nährwerte pro Portion</span>
+            <span>{t.editor.nutrition}</span>
             <div className="field-row nutrition-row">
-              {([['kcal', 'Kalorien (kcal)'], ['protein', 'Eiweiß (g)'], ['carbs', 'Kohlenhydrate (g)'], ['fat', 'Fett (g)']] as const).map(([k, l]) => (
+              {(['kcal', 'protein', 'carbs', 'fat'] as const).map((k) => (
                 <label key={k} className="field">
-                  <small>{l}</small>
+                  <small>{t.editor.nutritionFields[k]}</small>
                   <input inputMode="decimal" value={draft[k]} onChange={(e) => set(k, e.target.value)} {...inv(k)} />
                   {err(k)}
                 </label>
@@ -374,11 +376,11 @@ export function RecipeEditor({ id }: { id?: string }) {
 
         <section className="panel">
           <label className="field">
-            <span>Tags</span>
-            <input value={draft.tags} onChange={(e) => set('tags', e.target.value)} placeholder="durch Komma getrennt, z.B. Schnell, Party" />
+            <span>{t.editor.tags}</span>
+            <input value={draft.tags} onChange={(e) => set('tags', e.target.value)} placeholder={t.editor.tagsPlaceholder} />
           </label>
           <label className="field">
-            <span>Quelle</span>
+            <span>{t.editor.source}</span>
             <input type="url" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={draft.source}
               onChange={(e) => set('source', e.target.value)} placeholder="https://…" {...inv('source')} />
             {err('source')}
@@ -386,8 +388,8 @@ export function RecipeEditor({ id }: { id?: string }) {
         </section>
 
         <div className="editor-bar">
-          <button type="button" className="btn" onClick={cancel}>Abbrechen</button>
-          <button type="submit" className="btn primary grow">Speichern</button>
+          <button type="button" className="btn" onClick={cancel}>{t.common.cancel}</button>
+          <button type="submit" className="btn primary grow">{t.editor.save}</button>
         </div>
       </form>
 
@@ -401,11 +403,11 @@ export function RecipeEditor({ id }: { id?: string }) {
         addStep={addStep}
       />
 
-      <Sheet open={confirmDiscard} onClose={() => setConfirmDiscard(false)} title="Änderungen verwerfen?">
-        <p className="muted">Die Änderungen an diesem Rezept wurden noch nicht gespeichert.</p>
+      <Sheet open={confirmDiscard} onClose={() => setConfirmDiscard(false)} title={t.editor.discardTitle}>
+        <p className="muted">{t.editor.discardText}</p>
         <div className="row gap">
-          <button className="btn grow" onClick={() => setConfirmDiscard(false)}>Weiter bearbeiten</button>
-          <button className="btn danger grow" onClick={() => leave()}>Verwerfen</button>
+          <button className="btn grow" onClick={() => setConfirmDiscard(false)}>{t.editor.keepEditing}</button>
+          <button className="btn danger grow" onClick={() => leave()}>{t.editor.discard}</button>
         </div>
       </Sheet>
     </div>
@@ -413,10 +415,11 @@ export function RecipeEditor({ id }: { id?: string }) {
 }
 
 function SectionHead({ value, focusKey, onChange, onMenu }: { value: string; focusKey: string; onChange: (v: string) => void; onMenu: () => void }) {
+  const t = useT()
   return (
     <div className="edit-section-head">
-      <input aria-label="Abschnitt" placeholder="Abschnitt, z.B. Teig" data-focus={focusKey} value={value} onChange={(e) => onChange(e.target.value)} />
-      <button type="button" className="icon-btn small" aria-label={value ? `Abschnitt „${value}“: Aktionen` : 'Abschnitt: Aktionen'} onClick={onMenu}>
+      <input aria-label={t.editor.section} placeholder={t.editor.sectionPlaceholder} data-focus={focusKey} value={value} onChange={(e) => onChange(e.target.value)} />
+      <button type="button" className="icon-btn small" aria-label={t.editor.sectionActions(value)} onClick={onMenu}>
         <Icon name="more" size={18} />
       </button>
     </div>
@@ -434,6 +437,7 @@ function RowMenu({ menu, onClose, draft, setIngSecs, setStepSecs, addIng, addSte
   addIng: (si: number, at?: number) => void
   addStep: (si: number, at?: number) => void
 }) {
+  const t = useT()
   if (!menu) return null
   const act = (fn: () => void) => () => {
     fn()
@@ -452,11 +456,11 @@ function RowMenu({ menu, onClose, draft, setIngSecs, setStepSecs, addIng, addSte
       ? setIngSecs((s) => moveAcross(s, (x) => x.items, (x, items: IngredientDraft[]) => ({ ...x, items }), si, i, dir))
       : setStepSecs((s) => moveAcross(s, (x) => x.steps, (x, steps: StepDraft[]) => ({ ...x, steps }), si, i, dir))
     items.push(
-      { label: 'Nach oben', icon: 'arrowUp', run: () => mv(-1), disabled: first },
-      { label: 'Nach unten', icon: 'arrowDown', run: () => mv(1), disabled: last },
-      { label: isIng ? 'Zutat darunter einfügen' : 'Schritt darunter einfügen', icon: 'plus', run: () => (isIng ? addIng(si, i + 1) : addStep(si, i + 1)) },
+      { label: t.editor.moveUp, icon: 'arrowUp', run: () => mv(-1), disabled: first },
+      { label: t.editor.moveDown, icon: 'arrowDown', run: () => mv(1), disabled: last },
+      { label: isIng ? t.editor.insertIngredient : t.editor.insertStep, icon: 'plus', run: () => (isIng ? addIng(si, i + 1) : addStep(si, i + 1)) },
       {
-        label: isIng ? 'Zutat entfernen' : 'Schritt entfernen', icon: 'trash', danger: true,
+        label: isIng ? t.editor.removeIngredient : t.editor.removeStep, icon: 'trash', danger: true,
         run: () => isIng
           ? setIngSecs((s) => s.map((x, k) => (k === si ? { ...x, items: x.items.filter((_, j) => j !== i) } : x)))
           : setStepSecs((s) => s.map((x, k) => (k === si ? { ...x, steps: x.steps.filter((_, j) => j !== i) } : x))),
@@ -468,16 +472,16 @@ function RowMenu({ menu, onClose, draft, setIngSecs, setStepSecs, addIng, addSte
     const n = isIng ? draft.ingredients.length : draft.steps.length
     const mv = (to: number) => (isIng ? setIngSecs((s) => move(s, si, to)) : setStepSecs((s) => move(s, si, to)))
     items.push(
-      { label: 'Abschnitt nach oben', icon: 'arrowUp', run: () => mv(si - 1), disabled: si === 0 },
-      { label: 'Abschnitt nach unten', icon: 'arrowDown', run: () => mv(si + 1), disabled: si === n - 1 },
+      { label: t.editor.sectionUp, icon: 'arrowUp', run: () => mv(si - 1), disabled: si === 0 },
+      { label: t.editor.sectionDown, icon: 'arrowDown', run: () => mv(si + 1), disabled: si === n - 1 },
       {
-        label: 'Abschnitt mit Inhalt entfernen', icon: 'trash', danger: true, disabled: n <= 1,
+        label: t.editor.removeSection, icon: 'trash', danger: true, disabled: n <= 1,
         run: () => (isIng ? setIngSecs((s) => s.filter((_, k) => k !== si)) : setStepSecs((s) => s.filter((_, k) => k !== si))),
       },
     )
   }
 
-  const title = menu.kind === 'ing' ? 'Zutat' : menu.kind === 'step' ? 'Schritt' : 'Abschnitt'
+  const title = menu.kind === 'ing' ? t.editor.ingredient : menu.kind === 'step' ? t.editor.step : t.editor.section
   return (
     <Sheet open onClose={onClose} title={title}>
       <ul className="list">

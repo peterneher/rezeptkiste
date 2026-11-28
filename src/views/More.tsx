@@ -1,16 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { applyUpdate, checkForUpdate, commitUrl, CURRENT, formatStamp, formatTime, useUpdateState } from '../lib/appVersion.ts'
 import { addCollection, resetAll, setActiveCollection, useStore } from '../lib/store.ts'
-import { detectPlatform, INSTALL_STEPS, isStandalone, promptInstall, useInstallPrompt } from '../lib/install.ts'
+import { detectPlatform, isStandalone, promptInstall, useInstallPrompt } from '../lib/install.ts'
 import { go } from '../lib/router.ts'
 import { PALETTES, setTheme, useTheme } from '../lib/theme.ts'
-import { Icon, Sheet, toast } from '../components/ui.tsx'
+import { getLang, LANG_NAMES, setLanguage, useLanguageSetting, useT, type LangSetting } from '../lib/i18n.ts'
+import { Icon, Rich, Sheet, toast } from '../components/ui.tsx'
 import { CollectionSheet, ConnectSheet, statusText } from '../components/sync.tsx'
 import { BringPanel } from '../components/bring.tsx'
 
 const ICONS = ['🏠', '❤️', '🎄', '🔥', '🥗', '🍰', '🌶️', '👵', '🧑‍🍳', '🏕️']
 
 export function More() {
+  const t = useT()
   const collections = useStore((s) => s.collections)
   const active = useStore((s) => s.active)
   const defaultId = useStore((s) => s.defaultCollection)
@@ -27,22 +29,22 @@ export function More() {
   return (
     <div className="page">
       <header className="topbar">
-        <h1 className="page-title">Mehr</h1>
+        <h1 className="page-title">{t.more.title}</h1>
       </header>
 
       {!isStandalone() && (
         <section className="panel install">
-          <h2>📲 Als App installieren</h2>
+          <h2>{t.more.install}</h2>
           {canPrompt ? (
-            <button className="btn primary" onClick={() => promptInstall()}>Jetzt installieren</button>
+            <button className="btn primary" onClick={() => promptInstall()}>{t.more.installNow}</button>
           ) : (
-            <p><Rich text={INSTALL_STEPS[detectPlatform()]} /></p>
+            <p><Rich text={t.install[detectPlatform()]} /></p>
           )}
         </section>
       )}
 
       <section className="panel">
-        <h2>Sammlungen</h2>
+        <h2>{t.more.collections}</h2>
         <ul className="list">
           {collections.map((c) => (
             <li key={c.id} className="collection-row">
@@ -51,53 +53,55 @@ export function More() {
                 <span className="grow col">
                   <span>
                     {c.name}
-                    {c.id === defaultId && <span className="tag-default">Standard</span>}
+                    {c.id === defaultId && <span className="tag-default">{t.common.default}</span>}
                   </span>
                   <small>
-                    {data[c.id]?.recipes.length ?? 0} Rezepte ·{' '}
+                    {t.common.recipes(data[c.id]?.recipes.length ?? 0)} ·{' '}
                     {c.repo ? (
                       <span className={sync[c.id]?.state === 'error' ? 'warn-text' : ''}>
-                        {c.mode === 'read' ? 'nur ansehen · ' : ''}{statusText(sync[c.id])}
+                        {c.mode === 'read' ? t.more.readOnlyPrefix : ''}{statusText(sync[c.id])}
                       </span>
                     ) : (
-                      <span className="warn-text">nur auf diesem Gerät, keine Sicherung</span>
+                      <span className="warn-text">{t.more.localOnly}</span>
                     )}
                   </small>
                 </span>
                 {c.id === active && <Icon name="check" />}
               </button>
-              <button className="icon-btn" onClick={() => setOptions(c.id)} aria-label={`Optionen für ${c.name}`}>
+              <button className="icon-btn" onClick={() => setOptions(c.id)} aria-label={t.more.optionsFor(c.name)}>
                 <Icon name="more" />
               </button>
             </li>
           ))}
         </ul>
-        <button className="btn wide add-collection" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> Sammlung hinzufügen</button>
+        <button className="btn wide add-collection" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> {t.more.addCollection}</button>
       </section>
 
       <BringPanel />
 
       <Appearance />
 
+      <Language />
+
       <section className="panel">
-        <h2>Über</h2>
+        <h2>{t.more.about}</h2>
         <AppVersion />
         <p className="muted">
-          <a className="link" href="https://github.com/peterneher/rezeptkiste#readme" target="_blank" rel="noreferrer">Anleitung &amp; Quellcode</a>
+          <a className="link" href="https://github.com/peterneher/rezeptkiste#readme" target="_blank" rel="noreferrer">{t.more.guideAndSource}</a>
         </p>
-        <button className="btn ghost" onClick={() => setResetting(true)}>Alle Daten auf diesem Gerät löschen</button>
+        <button className="btn ghost" onClick={() => setResetting(true)}>{t.more.reset}</button>
       </section>
 
       <ResetSheet open={resetting} onClose={() => setResetting(false)} />
 
       <CollectionSheet collectionId={options} onClose={() => setOptions(null)} />
 
-      <Sheet open={adding} onClose={() => setAdding(false)} title="Sammlung hinzufügen">
+      <Sheet open={adding} onClose={() => setAdding(false)} title={t.more.addCollection}>
         <button className="list-row" onClick={() => { setAdding(false); setConnecting(true) }}>
           <span className="collection-icon">🔗</span>
           <span className="grow col">
-            <span>Einladung annehmen oder Repo verbinden</span>
-            <small>QR-Code, Einladungslink oder eigenes GitHub-Repo</small>
+            <span>{t.more.acceptInvite}</span>
+            <small>{t.more.acceptInviteSub}</small>
           </span>
           <Icon name="next" size={18} />
         </button>
@@ -110,18 +114,18 @@ export function More() {
             setNewName('')
             setAdding(false)
             setActiveCollection(id)
-            toast('Sammlung angelegt')
+            toast(t.more.created)
           }}
         >
-          <h3 className="section-title">Neue Sammlung nur auf diesem Gerät</h3>
-          <div className="icon-pick" role="radiogroup" aria-label="Symbol">
+          <h3 className="section-title">{t.more.newLocal}</h3>
+          <div className="icon-pick" role="radiogroup" aria-label={t.more.iconAria}>
             {ICONS.map((i) => (
               <button type="button" key={i} role="radio" aria-checked={newIcon === i} className={newIcon === i ? 'is-active' : ''} onClick={() => setNewIcon(i)}>{i}</button>
             ))}
           </div>
           <div className="add-row">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Name, z.B. Weihnachten" />
-            <button className="btn" type="submit" disabled={!newName.trim()}>Anlegen</button>
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t.more.namePlaceholder} />
+            <button className="btn" type="submit" disabled={!newName.trim()}>{t.more.create}</button>
           </div>
         </form>
       </Sheet>
@@ -136,6 +140,7 @@ const RESET_ARM_MS = 800
 
 /** Rückfrage vor dem Löschen aller Daten: zeigt, was dabei verloren geht */
 function ResetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT()
   const collections = useStore((s) => s.collections)
   const data = useStore((s) => s.data)
   const sync = useStore((s) => s.sync)
@@ -145,8 +150,8 @@ function ResetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   useEffect(() => {
     setArmed(false)
     if (!open) return
-    const t = setTimeout(() => setArmed(true), RESET_ARM_MS)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setArmed(true), RESET_ARM_MS)
+    return () => clearTimeout(timer)
   }, [open])
 
   const local = collections.filter((c) => !c.repo)
@@ -159,35 +164,34 @@ function ResetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     <Sheet
       open={open}
       onClose={onClose}
-      title="Alle Daten löschen?"
+      title={t.more.resetTitle}
       footer={
         <div className="row gap">
-          <button className="btn grow" onClick={onClose}>Abbrechen</button>
+          <button className="btn grow" onClick={onClose}>{t.common.cancel}</button>
           <button
             className="btn danger grow"
             disabled={!armed || busy}
             onClick={() => { setBusy(true); void resetAll() }}
           >
-            Alles löschen
+            {t.more.resetConfirm}
           </button>
         </div>
       }
     >
-      <p>Alle Sammlungen, Einkaufsliste, Wochenplan, Zugangsschlüssel, Bring!-Verbindung und Einstellungen werden von diesem Gerät entfernt. Die App startet danach neu.</p>
+      <p>{t.more.resetText}</p>
       {localRecipes > 0 && (
         <p className="warn-text">
-          <strong>Unwiederbringlich verloren:</strong> {localRecipes} {localRecipes === 1 ? 'Rezept' : 'Rezepte'} in{' '}
-          {local.map((c) => `${c.icon} ${c.name}`).join(', ')} – nur auf diesem Gerät gespeichert, ohne Sicherung.
+          <Rich text={t.more.resetLost(t.common.recipes(localRecipes), local.map((c) => `${c.icon} ${c.name}`).join(', '))} />
         </p>
       )}
       {connected.length > 0 && (
         <p className="muted">
-          Verbundene Sammlungen ({connected.map((c) => c.name).join(', ')}) bleiben im Repo erhalten und lassen sich per Einladung wieder hinzufügen.
+          {t.more.resetConnected(connected.map((c) => c.name).join(', '))}
         </p>
       )}
       {unsynced.length > 0 && (
         <p className="warn-text">
-          Noch nicht abgeglichen: {unsynced.map((c) => c.name).join(', ')}. Änderungen seit dem letzten Abgleich gehen verloren.
+          {t.more.resetUnsynced(unsynced.map((c) => c.name).join(', '))}
         </p>
       )}
     </Sheet>
@@ -195,35 +199,36 @@ function ResetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 }
 
 const SCHEMES = [
-  { id: 'auto', label: 'Automatisch', icon: 'auto' },
-  { id: 'light', label: 'Hell', icon: 'sun' },
-  { id: 'dark', label: 'Dunkel', icon: 'moon' },
+  { id: 'auto', icon: 'auto' },
+  { id: 'light', icon: 'sun' },
+  { id: 'dark', icon: 'moon' },
 ] as const
 
 function Appearance() {
+  const t = useT()
   const theme = useTheme()
   return (
     <section className="panel">
-      <h2>Darstellung</h2>
-      <div className="segmented" role="radiogroup" aria-label="Hell oder dunkel">
+      <h2>{t.more.appearance}</h2>
+      <div className="segmented" role="radiogroup" aria-label={t.more.schemeAria}>
         {SCHEMES.map((s) => (
           <button key={s.id} role="radio" aria-checked={theme.scheme === s.id} className={theme.scheme === s.id ? 'is-active' : ''} onClick={() => setTheme({ scheme: s.id })}>
-            <Icon name={s.icon} size={18} /> {s.label}
+            <Icon name={s.icon} size={18} /> {t.more.schemes[s.id]}
           </button>
         ))}
       </div>
-      {theme.scheme === 'auto' && <p className="hint">Folgt der Einstellung des Geräts.</p>}
-      <div className="theme-grid" role="radiogroup" aria-label="Farbthema">
+      {theme.scheme === 'auto' && <p className="hint">{t.more.followsDevice}</p>}
+      <div className="theme-grid" role="radiogroup" aria-label={t.more.paletteAria}>
         {PALETTES.map((p) => (
-          <button key={p.id} role="radio" aria-checked={theme.palette === p.id} data-palette={p.id}
-            className={`theme-swatch${theme.palette === p.id ? ' is-active' : ''}`} onClick={() => setTheme({ palette: p.id })}>
+          <button key={p} role="radio" aria-checked={theme.palette === p} data-palette={p}
+            className={`theme-swatch${theme.palette === p ? ' is-active' : ''}`} onClick={() => setTheme({ palette: p })}>
             <span className="swatch-card" aria-hidden="true">
               <span className="swatch-line" />
               <span className="swatch-line short" />
               <span className="swatch-pills"><span className="swatch-pill" /><span className="swatch-pill soft" /></span>
             </span>
-            <span>{p.name}</span>
-            {theme.palette === p.id && <span className="swatch-check"><Icon name="check" size={14} /></span>}
+            <span>{t.labels.palettes[p]}</span>
+            {theme.palette === p && <span className="swatch-check"><Icon name="check" size={14} /></span>}
           </button>
         ))}
       </div>
@@ -231,8 +236,32 @@ function Appearance() {
   )
 }
 
+function Language() {
+  const t = useT()
+  const setting = useLanguageSetting()
+  const options: { id: LangSetting; label: string }[] = [
+    { id: 'auto', label: t.more.languageAuto },
+    { id: 'de', label: LANG_NAMES.de },
+    { id: 'en', label: LANG_NAMES.en },
+  ]
+  return (
+    <section className="panel">
+      <h2>{t.more.language}</h2>
+      <div className="segmented" role="radiogroup" aria-label={t.more.language}>
+        {options.map((o) => (
+          <button key={o.id} role="radio" aria-checked={setting === o.id} className={setting === o.id ? 'is-active' : ''} onClick={() => setLanguage(o.id)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {setting === 'auto' && <p className="hint">{t.more.languageFollows(LANG_NAMES[getLang()])}</p>}
+    </section>
+  )
+}
+
 /** Laufende Version und ob es eine neuere gibt */
 function AppVersion() {
+  const t = useT()
   const update = useUpdateState()
   useEffect(() => {
     void checkForUpdate()
@@ -243,48 +272,43 @@ function AppVersion() {
   switch (update.status) {
     case 'idle':
     case 'checking':
-      status = <span className="muted">Suche nach neuer Version …</span>
+      status = <span className="muted">{t.more.checking}</span>
       break
     case 'current':
-      status = <span><Icon name="check" size={16} /> Neueste Version · geprüft um {formatTime(update.checkedAt)} Uhr</span>
+      status = <span><Icon name="check" size={16} /> {t.more.upToDate(formatTime(update.checkedAt))}</span>
       break
     case 'available':
-      status = <strong>Neue Version verfügbar{formatStamp(update.latest.date) && ` (Stand ${formatStamp(update.latest.date)})`}</strong>
+      status = <strong>{t.more.updateAvailable(formatStamp(update.latest.date))}</strong>
       break
     case 'updating':
-      status = <span>Neue Version wird geladen …</span>
+      status = <span>{t.more.updating}</span>
       break
     case 'offline':
-      status = <span className="warn-text">Offline – keine Prüfung möglich</span>
+      status = <span className="warn-text">{t.more.updateOffline}</span>
       break
     case 'error':
-      status = <span className="warn-text">Prüfung fehlgeschlagen</span>
+      status = <span className="warn-text">{t.more.updateFailed}</span>
       break
   }
 
   return (
-    <div className="app-version" aria-label="App-Version">
+    <div className="app-version" aria-label={t.more.versionAria}>
       <p>
         <strong>Rezeptkiste {CURRENT.version}</strong>
         <br />
         <small className="muted">
-          {stamp && <>Stand {stamp}</>}
+          {stamp && <>{t.more.stamp(stamp)}</>}
           {CURRENT.commit && <> · <a className="link" href={commitUrl(CURRENT.commit)} target="_blank" rel="noreferrer">{CURRENT.commit}</a></>}
         </small>
       </p>
       <p className="update-status" role="status">{status}</p>
       {update.status === 'available' ? (
-        <button className="btn primary" onClick={() => applyUpdate()}>Jetzt aktualisieren</button>
+        <button className="btn primary" onClick={() => applyUpdate()}>{t.more.updateNow}</button>
       ) : (
         <button className="btn small" disabled={update.status === 'checking' || update.status === 'updating'} onClick={() => checkForUpdate(true)}>
-          Nach Updates suchen
+          {t.more.checkUpdates}
         </button>
       )}
     </div>
   )
-}
-
-/** **fett** im Text hervorheben */
-function Rich({ text }: { text: string }) {
-  return <>{text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}</>
 }

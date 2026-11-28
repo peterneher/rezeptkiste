@@ -1,5 +1,6 @@
 // GitHub-REST-API direkt aus dem Browser (CORS wird von api.github.com unterstützt)
 import { ConflictError, fromBase64, fromUtf8, SyncError, toBase64, type Change, type RepoBackend, type RepoInfo, type TreeEntry } from './backend.ts'
+import { t } from '../i18n.ts'
 
 const API = 'https://api.github.com'
 
@@ -30,21 +31,21 @@ export class GitHubBackend implements RepoBackend {
         body: body ? JSON.stringify(body) : undefined,
       })
     } catch {
-      throw new SyncError('Keine Verbindung zu GitHub', 'offline')
+      throw new SyncError(t().errors.offline, 'offline')
     }
     if (res.ok || okStatus.includes(res.status)) {
       const text = await res.text()
       return { status: res.status, data: (text ? JSON.parse(text) : null) as T }
     }
     const msg = await res.json().then((j: { message?: string }) => j.message ?? '').catch(() => '')
-    if (res.status === 401) throw new SyncError('Zugangsschlüssel ungültig oder abgelaufen', 'auth')
+    if (res.status === 401) throw new SyncError(t().errors.auth, 'auth')
     if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') {
-      throw new SyncError('Zu viele Anfragen an GitHub – bitte später erneut', 'ratelimit')
+      throw new SyncError(t().errors.rateLimit, 'ratelimit')
     }
-    if (res.status === 403) throw new SyncError('Keine Berechtigung für dieses Repo (Schlüssel nur zum Ansehen?)', 'forbidden')
-    if (res.status === 404) throw new SyncError(`Repo „${this.repo}“ nicht gefunden oder kein Zugriff`, 'notfound')
+    if (res.status === 403) throw new SyncError(t().errors.forbidden, 'forbidden')
+    if (res.status === 404) throw new SyncError(t().errors.repoNotFound(this.repo), 'notfound')
     if (res.status === 422 && /fast forward/i.test(msg)) throw new ConflictError()
-    throw new SyncError(`GitHub-Fehler ${res.status}${msg ? `: ${msg}` : ''}`, 'other')
+    throw new SyncError(t().errors.github(res.status, msg), 'other')
   }
 
   async info(): Promise<RepoInfo> {
@@ -67,7 +68,7 @@ export class GitHubBackend implements RepoBackend {
 
   async tree(commit: string): Promise<TreeEntry[]> {
     const { data } = await this.req<{ tree: { path: string; type: string; sha: string }[]; truncated: boolean }>('GET', `/git/trees/${commit}?recursive=1`)
-    if (data.truncated) throw new SyncError('Repo ist zu groß für den Abgleich', 'other')
+    if (data.truncated) throw new SyncError(t().errors.repoTooLarge, 'other')
     return data.tree.filter((e) => e.type === 'blob').map((e) => ({ path: e.path, sha: e.sha }))
   }
 
@@ -85,7 +86,7 @@ export class GitHubBackend implements RepoBackend {
     if (!base) {
       // Git-Daten-API funktioniert in leeren Repos nicht: erste Datei über die Contents-API anlegen
       const first = changes.find((c): c is { path: string; text: string } => 'text' in c)
-      if (!first) throw new SyncError('Leeres Repo: nichts zum Anlegen', 'other')
+      if (!first) throw new SyncError(t().errors.emptyRepo, 'other')
       await this.req('PUT', `/contents/${first.path.split('/').map(encodeURIComponent).join('/')}`, {
         message: 'Rezeptkiste: Sammlung angelegt', content: toBase64(new TextEncoder().encode(first.text)), branch,
       })

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { creditLabel, downloadImage, ImageSearchError, searchImages, type WebImage } from '../lib/imageSearch.ts'
 import type { ImageCredit } from '../lib/model.ts'
+import { messages, useT } from '../lib/i18n.ts'
 import { Icon, Sheet, toast } from './ui.tsx'
 
 export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
@@ -11,6 +12,7 @@ export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
   /** übernimmt das geladene Bild; Fehler werden als Meldung angezeigt */
   onPick: (blob: Blob, credit: ImageCredit) => Promise<void>
 }) {
+  const t = useT()
   const [query, setQuery] = useState(initialQuery)
   const [searched, setSearched] = useState('')
   const [images, setImages] = useState<WebImage[]>([])
@@ -43,7 +45,7 @@ export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
       setSearched(q)
     } catch (e) {
       if (ctrl.signal.aborted) return
-      setError(e instanceof ImageSearchError ? e.message : 'Bildsuche fehlgeschlagen')
+      setError(e instanceof ImageSearchError ? e.message : messages().imageSearch.failed)
     } finally {
       if (abort.current === ctrl) setLoading(false)
     }
@@ -68,7 +70,7 @@ export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
       await onPick(blob, selected.credit)
       onClose()
     } catch (e) {
-      toast(e instanceof Error && e.message ? e.message : 'Bild konnte nicht übernommen werden')
+      toast(e instanceof Error && e.message ? e.message : messages().imageSearch.takeFailed)
     } finally {
       setSaving(false)
     }
@@ -77,32 +79,32 @@ export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
   const footer = selected ? (
     <div className="img-pick">
       <p className="img-pick-credit">
-        <span className="img-pick-title">{selected.title || 'Ohne Titel'}</span>
-        <small>{creditLabel(selected.credit)}{selected.credit.url && <> · <a href={selected.credit.url} target="_blank" rel="noreferrer">Quelle</a></>}</small>
+        <span className="img-pick-title">{selected.title || t.imageSearch.untitled}</span>
+        <small>{creditLabel(selected.credit)}{selected.credit.url && <> · <a href={selected.credit.url} target="_blank" rel="noreferrer">{t.imageSearch.source}</a></>}</small>
       </p>
       <button className="btn primary" onClick={take} disabled={saving} aria-busy={saving}>
-        {saving ? <><span className="spinner" aria-hidden /> Lade …</> : 'Übernehmen'}
+        {saving ? <><span className="spinner" aria-hidden /> {t.imageSearch.loading}</> : t.imageSearch.take}
       </button>
     </div>
   ) : undefined
 
   return (
-    <Sheet open={open} onClose={onClose} title="Bild online suchen" footer={footer}>
+    <Sheet open={open} onClose={onClose} title={t.imageSearch.title} footer={footer}>
       <form className="add-row img-search-form" onSubmit={(e) => { e.preventDefault(); if (query.trim()) void run(query, 1) }}>
         <input
           type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-          placeholder="z.B. Linsensuppe" aria-label="Suchbegriff" enterKeyHint="search"
+          placeholder={t.imageSearch.placeholder} aria-label={t.imageSearch.queryAria} enterKeyHint="search"
         />
-        <button className="btn primary square" type="submit" aria-label="Suchen" disabled={!query.trim() || loading}><Icon name="search" /></button>
+        <button className="btn primary square" type="submit" aria-label={t.imageSearch.search} disabled={!query.trim() || loading}><Icon name="search" /></button>
       </form>
-      <p className="hint">Frei lizenzierte Bilder von Openverse und Wikimedia Commons. Englische Begriffe finden oft mehr („lentil soup“).</p>
+      <p className="hint">{t.imageSearch.hint}</p>
 
       {error && <p className="hint warn-text">{error}</p>}
-      {partial && !error && <p className="hint">Eine der Quellen antwortet gerade nicht, die Treffer sind unvollständig.</p>}
-      {!loading && !error && searched && images.length === 0 && <p className="hint center">Keine Bilder zu „{searched}“ gefunden.</p>}
+      {partial && !error && <p className="hint">{t.imageSearch.partial}</p>}
+      {!loading && !error && searched && images.length === 0 && <p className="hint center">{t.imageSearch.none(searched)}</p>}
 
       {images.length > 0 && (
-        <ul className="img-grid" aria-label="Suchergebnisse">
+        <ul className="img-grid" aria-label={t.imageSearch.results}>
           {images.map((img) => (
             <li key={img.id}>
               <button
@@ -110,7 +112,7 @@ export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
                 className={`img-tile${selected?.id === img.id ? ' selected' : ''}`}
                 onClick={() => setSelected(selected?.id === img.id ? undefined : img)}
                 aria-pressed={selected?.id === img.id}
-                aria-label={img.title || 'Bild'}
+                aria-label={img.title || t.imageSearch.image}
               >
                 <img src={img.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" />
                 {selected?.id === img.id && <span className="img-tile-check"><Icon name="check" size={18} /></span>}
@@ -120,9 +122,9 @@ export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
         </ul>
       )}
 
-      {loading && <p className="hint center"><span className="spinner" aria-hidden /> Suche …</p>}
+      {loading && <p className="hint center"><span className="spinner" aria-hidden /> {t.imageSearch.searching}</p>}
       {!loading && more && images.length > 0 && (
-        <button className="btn wide img-more" onClick={() => void run(searched, page + 1)}>Mehr Bilder</button>
+        <button className="btn wide img-more" onClick={() => void run(searched, page + 1)}>{t.imageSearch.more}</button>
       )}
     </Sheet>
   )

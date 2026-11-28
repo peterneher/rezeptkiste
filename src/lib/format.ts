@@ -3,6 +3,7 @@
 import YAML, { isSeq, visit } from 'yaml'
 import type { Allergen, Collection, Diet, Difficulty, Ingredient, IngredientSection, Recipe, StepSection } from './model.ts'
 import { ALLERGENS, DIETS, slugify, today } from './model.ts'
+import { t } from './i18n.ts'
 
 export const FORMAT_VERSION = 1
 const TIPS_HEADING = 'Tipps'
@@ -159,17 +160,17 @@ function parseBody(body: string): { steps: StepSection[]; tips?: string } {
 export function markdownToRecipe(text: string, slug: string): Recipe {
   const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
   const m = clean.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
-  if (!m) throw new FormatError(`${slug}: Kopfdaten (---) fehlen`)
+  if (!m) throw new FormatError(t().errors.missingFrontmatter(slug))
   let fm: Record<string, unknown>
   try {
     fm = (YAML.parse(m[1]) ?? {}) as Record<string, unknown>
   } catch (e) {
-    throw new FormatError(`${slug}: YAML-Fehler – ${(e as Error).message}`)
+    throw new FormatError(t().errors.yaml(slug, (e as Error).message))
   }
   const id = str(fm.id)
   const name = str(fm.name)
-  if (!id) throw new FormatError(`${slug}: Feld "id" fehlt`)
-  if (!name) throw new FormatError(`${slug}: Feld "name" fehlt`)
+  if (!id) throw new FormatError(t().errors.missingField(slug, 'id'))
+  if (!name) throw new FormatError(t().errors.missingField(slug, 'name'))
 
   const servings = (fm.servings ?? {}) as Record<string, unknown>
   const nutrition = fm.nutrition_per_serving as Record<string, unknown> | undefined

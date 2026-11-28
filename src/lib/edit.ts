@@ -1,6 +1,7 @@
 // Bearbeiten von Rezepten: Formular-Entwurf (nur Texte) <-> Rezept, inkl. Prüfung der Eingaben.
 import type { Allergen, Diet, Difficulty, Ingredient, IngredientSection, Nutrition, Recipe, StepSection } from './model.ts'
 import { newId, today } from './model.ts'
+import { getLang, t } from './i18n.ts'
 
 export interface IngredientDraft {
   key: string
@@ -88,7 +89,7 @@ function parseNumber(text: string): number | null | undefined {
   return Number.isFinite(n) && n >= 0 ? n : undefined
 }
 
-const numText = (n?: number) => (n == null ? '' : String(n).replace('.', ','))
+const numText = (n?: number) => (n == null ? '' : getLang() === 'de' ? String(n).replace('.', ',') : String(n))
 
 // ---------- Rezept -> Entwurf ----------
 
@@ -96,7 +97,7 @@ const numText = (n?: number) => (n == null ? '' : String(n).replace('.', ','))
 export function blankRecipe(): Recipe {
   const d = today()
   return {
-    id: newId('r'), slug: '', name: '', servings: { amount: 4, unit: 'Portionen' },
+    id: newId('r'), slug: '', name: '', servings: { amount: 4, unit: t().editor.servingsUnit },
     tags: [], diet: [], allergens: [], created: d, updated: d, ingredients: [], steps: [], images: [],
   }
 }
@@ -176,23 +177,23 @@ export function fromDraft(d: RecipeDraft): { fields: EditableFields; errors?: un
   const errors: DraftErrors = {}
 
   const name = d.name.trim()
-  if (!name) errors.name = 'Bitte einen Namen eingeben'
+  if (!name) errors.name = t().editor.errors.name
 
   const servings = parseNumber(d.servingsAmount)
-  if (servings == null || !Number.isInteger(servings) || servings < 1) errors.servings = 'Ganze Zahl ab 1'
+  if (servings == null || !Number.isInteger(servings) || servings < 1) errors.servings = t().editor.errors.servings
 
   const time = parseNumber(d.time)
-  if (time === undefined || (time != null && !Number.isInteger(time))) errors.time = 'Minuten als ganze Zahl'
+  if (time === undefined || (time != null && !Number.isInteger(time))) errors.time = t().editor.errors.time
 
   const nutrition: Nutrition = {}
   for (const k of ['kcal', 'protein', 'carbs', 'fat'] as const) {
     const v = parseNumber(d[k])
-    if (v === undefined) errors[k] = 'Zahl ab 0'
+    if (v === undefined) errors[k] = t().editor.errors.number
     else if (v != null) nutrition[k] = v
   }
 
   const source = normalizeUrl(d.source)
-  if (source === undefined) errors.source = 'Keine gültige Adresse (https://…)'
+  if (source === undefined) errors.source = t().editor.errors.source
 
   const ingredients: IngredientSection[] = []
   for (const s of d.ingredients) {
@@ -203,7 +204,7 @@ export function fromDraft(d: RecipeDraft): { fields: EditableFields; errors?: un
       if (!text && !unit && !it.amount.trim()) continue // leere Zeile
       const amount = it.raw && it.raw.text === it.amount.trim() ? it.raw.value : parseAmount(it.amount)
       if (amount === undefined) {
-        errors[`ing:${it.key}`] = 'Menge nicht lesbar, z.B. 200, 1,5 oder ½'
+        errors[`ing:${it.key}`] = t().editor.errors.amount
         continue
       }
       // "Name, Hinweis": am ersten Komma trennen
@@ -211,7 +212,7 @@ export function fromDraft(d: RecipeDraft): { fields: EditableFields; errors?: un
       const nm = (comma >= 0 ? text.slice(0, comma) : text).trim()
       const note = comma >= 0 ? text.slice(comma + 1).trim() : ''
       if (!nm) {
-        errors[`ing:${it.key}`] = 'Welche Zutat?'
+        errors[`ing:${it.key}`] = t().editor.errors.ingredient
         continue
       }
       const ing: Ingredient = { name: nm }

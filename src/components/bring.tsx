@@ -12,7 +12,8 @@ import {
 import type { ShoppingItem } from '../lib/model.ts'
 import { isStandalone } from '../lib/install.ts'
 import { go } from '../lib/router.ts'
-import { Chip, Empty, Icon, Sheet, toast } from './ui.tsx'
+import { messages, useT } from '../lib/i18n.ts'
+import { Chip, Empty, Icon, Rich, Sheet, toast } from './ui.tsx'
 import { QrCode, QrScanner } from './sync.tsx'
 
 const HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/BRING.md'
@@ -21,6 +22,7 @@ const HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/BRING.md'
 
 /** sendet die offenen Einträge an die gewählte Bring-Liste und hakt sie danach ab */
 export function BringSendButton({ items }: { items: ShoppingItem[] }) {
+  const t = useT()
   const bring = useBring()
   const [busy, setBusy] = useState(false)
   if (!bring?.list || items.length === 0) return null
@@ -29,9 +31,9 @@ export function BringSendButton({ items }: { items: ShoppingItem[] }) {
     try {
       const n = await sendToBring(bring, toBringItems(items))
       items.forEach((i) => toggleShopping(i.id))
-      toast(`${n} ${n === 1 ? 'Eintrag' : 'Einträge'} an „${bring.listName ?? 'Bring!'}“ gesendet`)
+      toast(messages().bring.sent(n, bring.listName ?? 'Bring!'))
     } catch (e) {
-      toast(e instanceof BringError ? e.message : 'Senden an Bring! fehlgeschlagen')
+      toast(e instanceof BringError ? e.message : messages().bring.sendFailed)
     } finally {
       setBusy(false)
     }
@@ -39,7 +41,7 @@ export function BringSendButton({ items }: { items: ShoppingItem[] }) {
   return (
     <div className="bring-send">
       <button className="btn wide" onClick={send} disabled={busy} aria-busy={busy}>
-        {busy ? <><span className="spinner" aria-hidden /> Sende …</> : <><Icon name="upload" size={18} /> An Bring! senden{bring.listName ? ` (${bring.listName})` : ''}</>}
+        {busy ? <><span className="spinner" aria-hidden /> {t.bring.sending}</> : <><Icon name="upload" size={18} /> {t.bring.send}{bring.listName ? ` (${bring.listName})` : ''}</>}
       </button>
     </div>
   )
@@ -78,6 +80,7 @@ export function useSentToBring() {
 // ---------- Mehr: Abschnitt ----------
 
 export function BringPanel() {
+  const t = useT()
   const bring = useBring()
   const [open, setOpen] = useState(false)
   if (bring === undefined) return null
@@ -87,8 +90,8 @@ export function BringPanel() {
       <button className="list-row" onClick={() => setOpen(true)}>
         <span className="collection-icon">🛒</span>
         <span className="grow col">
-          <span>{bring ? `Liste „${bring.listName ?? '–'}“` : 'Einkaufsliste an Bring! senden'}</span>
-          <small>{bring ? (bring.list ? (bring.direct ? 'verbunden · Zutaten direkt an Bring!' : 'verbunden') : 'noch keine Liste gewählt') : 'Verbindung einrichten oder Code eines Haushaltsmitglieds einfügen'}</small>
+          <span>{bring ? t.bring.list(bring.listName ?? '–') : t.bring.sendShopping}</span>
+          <small>{bring ? (bring.list ? (bring.direct ? t.bring.connectedDirect : t.bring.connected) : t.bring.noList) : t.bring.setupHint}</small>
         </span>
         <Icon name="next" size={18} />
       </button>
@@ -100,6 +103,7 @@ export function BringPanel() {
 // ---------- Einrichten / Verwalten ----------
 
 export function BringSheet({ open, onClose, initialCode }: { open: boolean; onClose: () => void; initialCode?: string }) {
+  const t = useT()
   const bring = useBring()
   const [view, setView] = useState<'main' | 'share'>('main')
   const [confirm, setConfirm] = useState(false)
@@ -109,38 +113,38 @@ export function BringSheet({ open, onClose, initialCode }: { open: boolean; onCl
   const editing = !bring || !!initialCode
 
   return (
-    <Sheet open={open} onClose={onClose} title={view === 'share' ? 'Bring-Verbindung weitergeben' : 'Bring!'}>
+    <Sheet open={open} onClose={onClose} title={view === 'share' ? t.bring.shareTitle : 'Bring!'}>
       {editing ? (
         <BringSetup initialCode={initialCode} onDone={onClose} />
       ) : view === 'share' ? (
         <BringShare link={bring} onBack={() => setView('main')} />
       ) : (
         <>
-          <p className="hint">Verbunden über <strong>{new URL(bring.url).host}</strong></p>
-          <h3 className="section-title">Zielliste</h3>
+          <p className="hint"><Rich text={t.bring.connectedVia(new URL(bring.url).host)} /></p>
+          <h3 className="section-title">{t.bring.targetList}</h3>
           <ListPicker link={bring} onPick={(l) => void setBring({ ...bring, list: l.uuid, listName: l.name })} />
           <label className="check-row">
             <input type="checkbox" checked={!!bring.direct} disabled={!bring.list}
               onChange={(e) => void setBring({ ...bring, direct: e.target.checked })} />
-            <span>Zutaten aus Rezepten direkt an Bring! senden</span>
+            <span>{t.bring.directOption}</span>
           </label>
           <p className="hint">
             {bring.direct
-              ? '„Einkaufen“ im Rezept und im Wochenplan schickt die Zutaten gleich in die Bring-Liste statt auf die Einkaufsliste der Rezeptkiste. Ist Bring! nicht erreichbar, landen sie wie gewohnt dort.'
-              : 'Sonst landen die Zutaten erst auf der Einkaufsliste der Rezeptkiste und gehen von dort gesammelt an Bring!.'}
-            {' '}Gilt nur auf diesem Gerät.
+              ? t.bring.directOn
+              : t.bring.directOff}
+            {' '}{t.bring.deviceOnly}
           </p>
           <ul className="list">
             <li><button className="list-row" onClick={() => setView('share')}>
-              <Icon name="share" /><span className="grow">An Haushaltsmitglieder weitergeben</span>
+              <Icon name="share" /><span className="grow">{t.bring.shareHousehold}</span>
             </button></li>
             <li>{confirm ? (
-              <button className="list-row danger" onClick={() => { void setBring(null); onClose(); toast('Bring-Verbindung entfernt') }}>
-                <Icon name="close" /><span className="grow">Wirklich von diesem Gerät entfernen?</span>
+              <button className="list-row danger" onClick={() => { void setBring(null); onClose(); toast(t.bring.removed) }}>
+                <Icon name="close" /><span className="grow">{t.bring.confirmRemove}</span>
               </button>
             ) : (
               <button className="list-row" onClick={() => setConfirm(true)}>
-                <Icon name="close" /><span className="grow">Verbindung trennen</span>
+                <Icon name="close" /><span className="grow">{t.common.disconnect}</span>
               </button>
             )}</li>
           </ul>
@@ -152,6 +156,7 @@ export function BringSheet({ open, onClose, initialCode }: { open: boolean; onCl
 
 /** Listen des Bring-Kontos laden und eine auswählen */
 function ListPicker({ link, onPick }: { link: BringLink; onPick: (l: BringList) => void }) {
+  const t = useT()
   const [lists, setLists] = useState<BringList[]>()
   const [error, setError] = useState<string>()
   useEffect(() => {
@@ -162,10 +167,10 @@ function ListPicker({ link, onPick }: { link: BringLink; onPick: (l: BringList) 
     return () => { live = false }
   }, [link.url, link.token])
   if (error) return <p className="hint warn-text">{error}</p>
-  if (!lists) return <p className="hint"><span className="spinner" aria-hidden /> Lade Bring-Listen …</p>
-  if (!lists.length) return <p className="hint">Im Bring-Konto gibt es keine Listen.</p>
+  if (!lists) return <p className="hint"><span className="spinner" aria-hidden /> {t.bring.loadingLists}</p>
+  if (!lists.length) return <p className="hint">{t.bring.noLists}</p>
   return (
-    <div className="chips bring-lists" role="radiogroup" aria-label="Bring-Liste">
+    <div className="chips bring-lists" role="radiogroup" aria-label={t.bring.listAria}>
       {lists.map((l) => (
         <Chip key={l.uuid} active={link.list === l.uuid} onClick={() => onPick(l)}>{l.name}</Chip>
       ))}
@@ -174,6 +179,7 @@ function ListPicker({ link, onPick }: { link: BringLink; onPick: (l: BringList) 
 }
 
 function BringSetup({ initialCode, onDone }: { initialCode?: string; onDone: () => void }) {
+  const t = useT()
   const [tab, setTab] = useState<'code' | 'own'>('code')
   const [code, setCode] = useState(initialCode ?? '')
   const [scanning, setScanning] = useState(false)
@@ -188,7 +194,7 @@ function BringSetup({ initialCode, onDone }: { initialCode?: string; onDone: () 
   const finish = async (b: BringLink) => {
     await setBring(b)
     onDone()
-    toast(`Bring! verbunden – Liste „${b.listName}“`)
+    toast(messages().bring.connectedToast(b.listName ?? ''))
   }
 
   const connect = async (b: BringLink) => {
@@ -210,7 +216,7 @@ function BringSetup({ initialCode, onDone }: { initialCode?: string; onDone: () 
   if (pending) {
     return (
       <div className="form">
-        <p className="hint">Verbindung steht. In welche Bring-Liste sollen die Einkäufe?</p>
+        <p className="hint">{t.bring.pickList}</p>
         <ListPicker link={pending} onPick={(l) => void finish({ ...pending, list: l.uuid, listName: l.name })} />
       </div>
     )
@@ -219,25 +225,25 @@ function BringSetup({ initialCode, onDone }: { initialCode?: string; onDone: () 
   return (
     <>
       <div className="chips tabs" role="tablist">
-        <Chip active={tab === 'code'} onClick={() => setTab('code')}>Code aus dem Haushalt</Chip>
-        <Chip active={tab === 'own'} onClick={() => setTab('own')}>Eigener Worker</Chip>
+        <Chip active={tab === 'code'} onClick={() => setTab('code')}>{t.bring.tabCode}</Chip>
+        <Chip active={tab === 'own'} onClick={() => setTab('own')}>{t.bring.tabOwn}</Chip>
       </div>
       {tab === 'code' ? (
         scanning ? (
-          <QrScanner onClose={() => setScanning(false)} onResult={(t) => { setScanning(false); setCode(t) }} />
+          <QrScanner onClose={() => setScanning(false)} onResult={(text) => { setScanning(false); setCode(text) }} />
         ) : (
           <div className="form">
-            <p className="hint">Wer im Haushalt Bring! schon verbunden hat, findet den Code unter <strong>Mehr → Bring! → Weitergeben</strong>.</p>
-            <button className="btn wide" onClick={() => setScanning(true)}><Icon name="camera" size={18} /> QR-Code scannen</button>
+            <p className="hint"><Rich text={t.bring.codeHint} /></p>
+            <button className="btn wide" onClick={() => setScanning(true)}><Icon name="camera" size={18} /> {t.sync.scanQr}</button>
             <label className="field">
-              <span>oder Link/Code einfügen</span>
+              <span>{t.bring.pasteCode}</span>
               <textarea rows={3} value={code} onChange={(e) => setCode(e.target.value)} placeholder="https://…#/bring/rkb1.…" spellCheck={false} />
             </label>
-            {code.trim() && !fromCode && <p className="hint warn-text">Das ist kein gültiger Bring-Code.</p>}
-            {fromCode?.listName && <p className="hint">🛒 Liste <strong>{fromCode.listName}</strong></p>}
+            {code.trim() && !fromCode && <p className="hint warn-text">{t.bring.invalidCode}</p>}
+            {fromCode?.listName && <p className="hint"><Rich text={t.bring.listInfo(fromCode.listName)} /></p>}
             {error && <p className="hint warn-text">{error}</p>}
             <button className="btn primary wide" disabled={!fromCode || busy} aria-busy={busy} onClick={() => fromCode && connect(fromCode)}>
-              {busy ? <><span className="spinner" aria-hidden /> Verbinde …</> : 'Verbinden'}
+              {busy ? <><span className="spinner" aria-hidden /> {t.common.connecting}</> : t.common.connect}
             </button>
           </div>
         )
@@ -245,21 +251,21 @@ function BringSetup({ initialCode, onDone }: { initialCode?: string; onDone: () 
         <form className="form" onSubmit={(e) => {
           e.preventDefault()
           const u = normalizeWorkerUrl(url)
-          if (!u) return setError('Adresse bitte als https://…workers.dev angeben')
+          if (!u) return setError(t.bring.urlFormat)
           void connect({ url: u, token: token.trim() })
         }}>
           <label className="field">
-            <span>Adresse des Workers</span>
+            <span>{t.bring.workerUrl}</span>
             <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://rezeptkiste-bring.name.workers.dev" autoCapitalize="off" autoCorrect="off" spellCheck={false} inputMode="url" />
           </label>
           <label className="field">
-            <span>App-Schlüssel (APP_TOKEN)</span>
+            <span>{t.bring.appToken}</span>
             <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />
           </label>
-          <p className="hint">So richtest du den Worker ein: <a href={HELP} target="_blank" rel="noreferrer">Anleitung</a></p>
+          <p className="hint">{t.bring.workerHelp} <a href={HELP} target="_blank" rel="noreferrer">{t.common.guide}</a></p>
           {error && <p className="hint warn-text">{error}</p>}
           <button className="btn primary wide" type="submit" disabled={!url.trim() || !token.trim() || busy} aria-busy={busy}>
-            {busy ? <><span className="spinner" aria-hidden /> Verbinde …</> : 'Verbinden'}
+            {busy ? <><span className="spinner" aria-hidden /> {t.common.connecting}</> : t.common.connect}
           </button>
         </form>
       )}
@@ -268,23 +274,24 @@ function BringSetup({ initialCode, onDone }: { initialCode?: string; onDone: () 
 }
 
 function BringShare({ link, onBack }: { link: BringLink; onBack: () => void }) {
+  const t = useT()
   const url = bringLink(link)
   return (
     <div className="invite">
       <QrCode text={url} />
-      <p className="hint center">In der Rezeptkiste unter <strong>Mehr → Bring!</strong> scannen.</p>
+      <p className="hint center"><Rich text={t.bring.shareScanHint} /></p>
       <div className="row gap wrap center-row">
-        <button className="btn" onClick={() => navigator.clipboard.writeText(url).then(() => toast('Link kopiert'), () => toast('Kopieren nicht möglich'))}>
-          <Icon name="copy" size={18} /> Link kopieren
+        <button className="btn" onClick={() => navigator.clipboard.writeText(url).then(() => toast(t.common.linkCopied), () => toast(t.common.copyFailed))}>
+          <Icon name="copy" size={18} /> {t.common.copyLink}
         </button>
         {'share' in navigator && (
-          <button className="btn" onClick={() => navigator.share({ title: 'Rezeptkiste: Bring!', text: 'Bring-Verbindung für die Rezeptkiste', url }).catch(() => {})}>
-            <Icon name="share" size={18} /> Teilen
+          <button className="btn" onClick={() => navigator.share({ title: 'Rezeptkiste: Bring!', text: t.bring.shareText, url }).catch(() => {})}>
+            <Icon name="share" size={18} /> {t.common.share}
           </button>
         )}
       </div>
-      <p className="hint warn-text">Wer diesen Code hat, kann Einträge in die Bring-Liste schreiben. Nur an den Haushalt weitergeben.</p>
-      <button className="btn ghost" onClick={onBack}>Zurück</button>
+      <p className="hint warn-text">{t.bring.shareWarning}</p>
+      <button className="btn ghost" onClick={onBack}>{t.common.back}</button>
     </div>
   )
 }
@@ -292,15 +299,16 @@ function BringShare({ link, onBack }: { link: BringLink; onBack: () => void }) {
 // ---------- Geöffneter Link: #/bring/<code> ----------
 
 export function BringInvitePage({ code }: { code: string }) {
+  const t = useT()
   const link = decodeBring(code)
   const [open, setOpen] = useState(false)
   const mobileBrowser = !isStandalone() && /android|iphone|ipad|ipod/i.test(navigator.userAgent)
   if (!link) {
     return (
       <div className="page">
-        <Empty icon="🤔" title="Ungültiger Bring-Link">
-          <p>Der Link ist unvollständig. Bitte den ganzen Link kopieren oder den QR-Code scannen.</p>
-          <button className="btn" onClick={() => go('/')}>Zur Rezeptkiste</button>
+        <Empty icon="🤔" title={t.bring.invalidLink}>
+          <p>{t.common.incompleteLink}</p>
+          <button className="btn" onClick={() => go('/')}>{t.common.toApp}</button>
         </Empty>
       </div>
     )
@@ -308,17 +316,17 @@ export function BringInvitePage({ code }: { code: string }) {
   return (
     <div className="page">
       <Empty icon="🛒" title={`Bring!${link.listName ? `: ${link.listName}` : ''}`}>
-        <p>Damit kannst du die Einkaufsliste mit einem Tipp an Bring! senden.</p>
+        <p>{t.bring.pageText}</p>
         {mobileBrowser ? (
           <>
-            <p className="hint">Hast du die Rezeptkiste schon installiert? Dann den Link kopieren, die App öffnen und unter <strong>Mehr → Bring!</strong> einfügen.</p>
-            <button className="btn primary" onClick={() => navigator.clipboard.writeText(location.href).then(() => toast('Link kopiert'), () => toast('Kopieren nicht möglich'))}>
-              <Icon name="copy" size={18} /> Link kopieren
+            <p className="hint"><Rich text={t.common.alreadyInstalled(t.bring.where)} /></p>
+            <button className="btn primary" onClick={() => navigator.clipboard.writeText(location.href).then(() => toast(t.common.linkCopied), () => toast(t.common.copyFailed))}>
+              <Icon name="copy" size={18} /> {t.common.copyLink}
             </button>
-            <button className="btn ghost" onClick={() => setOpen(true)}>Stattdessen hier im Browser verwenden</button>
+            <button className="btn ghost" onClick={() => setOpen(true)}>{t.common.useInBrowser}</button>
           </>
         ) : (
-          <button className="btn primary" onClick={() => setOpen(true)}>Bring! verbinden</button>
+          <button className="btn primary" onClick={() => setOpen(true)}>{t.bring.connectBring}</button>
         )}
       </Empty>
       <BringSheet open={open} onClose={() => { setOpen(false); void getBring().then((b) => b?.list && go('/einkauf')) }} initialCode={code} />

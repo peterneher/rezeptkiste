@@ -79,7 +79,7 @@ test.describe('Suche, Filter, Sortierung', () => {
     await sheet.getByRole('button', { name: /Vegan/ }).click()
     await expect(sheet.getByRole('button', { name: '2 Rezepte anzeigen' })).toBeVisible()
     await sheet.getByRole('button', { name: /Nüsse/ }).click()
-    await sheet.getByRole('button', { name: '1 Rezepte anzeigen' }).click()
+    await sheet.getByRole('button', { name: '1 Rezept anzeigen' }).click()
     await expect(cards(app)).toHaveText([/Linsencurry/])
     await expect(app.locator('.chip-row .chip', { hasText: 'ohne Nüsse' })).toBeVisible()
   })
@@ -307,5 +307,38 @@ test.describe('Darstellung', () => {
     await expect(html).toHaveAttribute('data-palette', 'basil')
     await expect(html).toHaveAttribute('data-scheme', 'light')
     await expect(app.getByRole('radio', { name: 'Basilikum' })).toHaveAttribute('aria-checked', 'true')
+  })
+})
+
+test.describe('Sprache', () => {
+  test('auf Englisch umstellen und nach Neuladen behalten', async ({ app }) => {
+    await app.goto('#/mehr')
+    await expect(app.locator('html')).toHaveAttribute('lang', 'de')
+    await app.getByRole('radio', { name: 'English' }).click()
+    await expect(app.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(app.getByRole('heading', { name: 'More' })).toBeVisible()
+    await expect(app.getByRole('link', { name: 'Recipes' })).toBeVisible()
+
+    await app.reload()
+    await expect(app.getByRole('radio', { name: 'English' })).toHaveAttribute('aria-checked', 'true')
+    await app.goto('#/plan')
+    await expect(app.getByRole('heading', { name: 'Meal plan' })).toBeVisible()
+    await expect(app.locator('.week-label strong')).toHaveText(/^Week \d+$/)
+
+    await app.goto('#/mehr')
+    await app.getByRole('radio', { name: 'Deutsch' }).click()
+    await expect(app.getByRole('heading', { name: 'Mehr' })).toBeVisible()
+  })
+})
+
+test.describe('Sprache des Geräts', () => {
+  test.use({ locale: 'en-US' })
+
+  test('englisches Gerät: App startet auf Englisch („Automatisch“)', async ({ app }) => {
+    await expect(app.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(app.getByRole('link', { name: 'Shopping' })).toBeVisible()
+    await app.goto('#/mehr')
+    await expect(app.getByRole('radio', { name: 'Automatic' }).last()).toHaveAttribute('aria-checked', 'true')
+    await expect(app.getByText('Follows the device language – currently English.')).toBeVisible()
   })
 })

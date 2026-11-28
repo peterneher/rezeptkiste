@@ -1,38 +1,29 @@
 import type { Allergen, Diet, Difficulty } from './model.ts'
+import { t } from './i18n.ts'
 
-export const DIET_LABELS: Record<Diet, { name: string; icon: string }> = {
-  vegan: { name: 'Vegan', icon: '🌱' },
-  vegetarian: { name: 'Vegetarisch', icon: '🥗' },
-  pescetarian: { name: 'Pescetarisch', icon: '🐟' },
-  'gluten-free': { name: 'Glutenfrei', icon: '🌾' },
-  'lactose-free': { name: 'Laktosefrei', icon: '🥛' },
-  'sugar-free': { name: 'Zuckerfrei', icon: '🍭' },
-  'low-carb': { name: 'Low Carb', icon: '🥦' },
+const DIET_ICONS: Record<Diet, string> = {
+  vegan: '🌱', vegetarian: '🥗', pescetarian: '🐟', 'gluten-free': '🌾', 'lactose-free': '🥛', 'sugar-free': '🍭', 'low-carb': '🥦',
 }
 
-export const ALLERGEN_LABELS: Record<Allergen, { name: string; icon: string }> = {
-  gluten: { name: 'Gluten', icon: '🌾' },
-  crustaceans: { name: 'Krebstiere', icon: '🦐' },
-  egg: { name: 'Eier', icon: '🥚' },
-  fish: { name: 'Fisch', icon: '🐟' },
-  peanuts: { name: 'Erdnüsse', icon: '🥜' },
-  soy: { name: 'Soja', icon: '🫘' },
-  milk: { name: 'Milch', icon: '🥛' },
-  nuts: { name: 'Nüsse', icon: '🌰' },
-  celery: { name: 'Sellerie', icon: '🥬' },
-  mustard: { name: 'Senf', icon: '🟡' },
-  sesame: { name: 'Sesam', icon: '🟤' },
-  sulphites: { name: 'Sulfite', icon: '🍷' },
-  lupin: { name: 'Lupinen', icon: '🌼' },
-  molluscs: { name: 'Weichtiere', icon: '🐚' },
+const ALLERGEN_ICONS: Record<Allergen, string> = {
+  gluten: '🌾', crustaceans: '🦐', egg: '🥚', fish: '🐟', peanuts: '🥜', soy: '🫘', milk: '🥛',
+  nuts: '🌰', celery: '🥬', mustard: '🟡', sesame: '🟤', sulphites: '🍷', lupin: '🌼', molluscs: '🐚',
 }
 
-export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
-  1: 'sehr leicht',
-  2: 'leicht',
-  3: 'mittel',
-  4: 'schwer',
-}
+/** Symbol und Name; der Name als Getter, damit er der aktuellen Sprache folgt */
+const labelled = <K extends string>(icons: Record<K, string>, names: () => Record<K, string>) =>
+  Object.fromEntries(
+    (Object.keys(icons) as K[]).map((k) => [k, { icon: icons[k], get name() { return names()[k] } }]),
+  ) as Record<K, { readonly name: string; readonly icon: string }>
+
+export const DIET_LABELS = labelled(DIET_ICONS, () => t().labels.diets)
+export const ALLERGEN_LABELS = labelled(ALLERGEN_ICONS, () => t().labels.allergens)
+
+export const difficultyLabel = (d: Difficulty) => t().labels.difficulty[d]
+
+/** Name einer Mahlzeit im Wochenplan; gespeichert wird der deutsche Name (siehe docs/FORMAT.md) */
+export const mealLabel = (meal: string) => t().labels.meals[meal] ?? meal
+export const MEALS = ['Frühstück', 'Mittagessen', 'Abendessen', 'Snack']
 
 export function formatTime(min?: number) {
   if (!min) return ''

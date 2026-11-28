@@ -3,6 +3,7 @@
 import { fromBase64, fromUtf8, toBase64, utf8 } from './sync/backend.ts'
 import { formatAmount } from './scale.ts'
 import type { ShoppingItem } from './model.ts'
+import { t } from './i18n.ts'
 
 /** Verbindung zu einem Bring-Vermittler (Worker); gilt pro Gerät, weitergebbar per Code */
 export interface BringLink {
@@ -108,11 +109,11 @@ async function call<T>(b: BringLink, method: 'GET' | 'POST', path: string, body?
       body: body ? JSON.stringify(body) : undefined,
     })
   } catch {
-    throw new BringError('Bring-Vermittler nicht erreichbar – offline, Adresse falsch oder diese App ist im Worker nicht freigegeben (ALLOWED_ORIGINS)')
+    throw new BringError(t().bring.unreachable)
   }
   const data = (await res.json().catch(() => ({}))) as { error?: string }
-  if (res.status === 401) throw new BringError('App-Schlüssel falsch')
-  if (!res.ok) throw new BringError(data.error ?? `Bring-Vermittler: Fehler ${res.status}`)
+  if (res.status === 401) throw new BringError(t().bring.wrongToken)
+  if (!res.ok) throw new BringError(data.error ?? t().bring.workerError(res.status))
   return data as T
 }
 
@@ -122,7 +123,7 @@ export async function fetchBringLists(b: BringLink): Promise<{ lists: BringList[
 }
 
 export async function sendToBring(b: BringLink, items: BringItem[]): Promise<number> {
-  if (!b.list) throw new BringError('Keine Bring-Liste gewählt')
+  if (!b.list) throw new BringError(t().bring.noListChosen)
   const d = await call<{ added?: number }>(b, 'POST', '/items', { list: b.list, items })
   return d.added ?? items.length
 }

@@ -1,6 +1,7 @@
 // Online-Bildsuche: frei lizenzierte Bilder aus Openverse und Wikimedia Commons.
 // Beide Dienste brauchen keinen Schlüssel und erlauben Anfragen direkt aus dem Browser (CORS).
 import type { ImageCredit } from './model.ts'
+import { getLang, t } from './i18n.ts'
 
 export const OPENVERSE_API = 'https://api.openverse.org/v1/images/'
 export const COMMONS_API = 'https://commons.wikimedia.org/w/api.php'
@@ -127,7 +128,7 @@ export function wikimediaUrl(q: string, page: number) {
     generator: 'search', gsrsearch: `filetype:bitmap ${q}`, gsrnamespace: '6',
     gsrlimit: String(PAGE_SIZE), gsroffset: String((page - 1) * PAGE_SIZE),
     prop: 'imageinfo', iiprop: 'url|extmetadata|mime', iiurlwidth: '400',
-    iiextmetadatafilter: 'Artist|LicenseShortName|ObjectName', iiextmetadatalanguage: 'de',
+    iiextmetadatafilter: 'Artist|LicenseShortName|ObjectName', iiextmetadatalanguage: getLang(),
   })
   return `${COMMONS_API}?${p}`
 }
@@ -152,7 +153,7 @@ export async function searchImages(query: string, page = 1, signal?: AbortSignal
   ])
   if (signal?.aborted) throw new DOMException('abgebrochen', 'AbortError')
   if (ov.status === 'rejected' && wm.status === 'rejected') {
-    throw new ImageSearchError(navigator.onLine === false ? 'Keine Internetverbindung' : 'Bildsuche gerade nicht erreichbar')
+    throw new ImageSearchError(navigator.onLine === false ? t().imageSearch.offline : t().imageSearch.unreachable)
   }
   const a = ov.status === 'fulfilled' ? ov.value : { images: [], more: false }
   const b = wm.status === 'fulfilled' ? wm.value : { images: [], more: false }
@@ -174,7 +175,7 @@ async function fullUrl(img: WebImage): Promise<string> {
   const page = ((json.query as Json | undefined)?.pages as Json[] | undefined)?.[0]
   const info = (page?.imageinfo as Json[] | undefined)?.[0]
   const url = absUrl(s(info?.thumburl) ?? s(info?.url))
-  if (!url) throw new ImageSearchError('Bild nicht gefunden')
+  if (!url) throw new ImageSearchError(t().imageSearch.notFound)
   return url
 }
 
@@ -184,7 +185,7 @@ export async function downloadImage(img: WebImage): Promise<Blob> {
     const res = await fetch(url)
     if (!res.ok) throw new ImageSearchError(`HTTP ${res.status}`)
     const blob = await res.blob()
-    if (!blob.type.startsWith('image/') && blob.type !== '') throw new ImageSearchError('Kein Bild')
+    if (!blob.type.startsWith('image/') && blob.type !== '') throw new ImageSearchError(t().imageSearch.notImage)
     return blob
   }
   try {
@@ -193,12 +194,12 @@ export async function downloadImage(img: WebImage): Promise<Blob> {
     try {
       return await tryFetch(img.thumb)
     } catch {
-      throw new ImageSearchError('Bild konnte nicht geladen werden')
+      throw new ImageSearchError(t().imageSearch.loadFailed)
     }
   }
 }
 
 /** "Foto: Name · CC BY 2.0" */
 export function creditLabel(c: ImageCredit): string {
-  return ['Foto: ' + (c.author ?? 'unbekannt'), c.license].filter(Boolean).join(' · ')
+  return [t().imageSearch.photoBy(c.author ?? t().imageSearch.unknown), c.license].filter(Boolean).join(' · ')
 }

@@ -2,6 +2,7 @@
 // wenn unter Mehr → Bring! eingestellt – direkt an die Bring-Liste.
 import { BringError, sendToBring, toBringItems, type BringLink } from './bring.ts'
 import type { ShoppingItem } from './model.ts'
+import { t } from './i18n.ts'
 
 export type NewShoppingItem = Omit<ShoppingItem, 'id' | 'done'>
 
@@ -61,13 +62,13 @@ export async function shopIngredients(items: NewShoppingItem[], d: ShopDeps): Pr
       markSentToBring(items)
       return { to: 'bring', listName: d.bring.listName }
     } catch (e) {
-      const error = e instanceof BringError ? e.message : 'Senden an Bring! fehlgeschlagen'
+      const error = e instanceof BringError ? e.message : t().bring.sendFailed
       if (!d.canList) return { to: 'none', error }
       d.addToList(items)
       return { to: 'list', bringError: error }
     }
   }
-  if (!d.canList) return { to: 'none', error: 'Diese Sammlung ist nur zum Ansehen freigegeben' }
+  if (!d.canList) return { to: 'none', error: t().shop.readOnly }
   d.addToList(items)
   return { to: 'list' }
 }
@@ -102,8 +103,8 @@ export const getSentVersion = () => sentVersion
 
 /** Meldung für den Toast; what z.B. "5 Zutaten" oder "Mehl" */
 export function shopMessage(r: ShopResult, what: string): string {
-  if (r.to === 'bring') return `${what} an „${r.listName ?? 'Bring!'}“ gesendet`
+  if (r.to === 'bring') return t().shop.sentTo(what, r.listName ?? 'Bring!')
   if (r.to === 'none') return r.error
-  if (r.bringError) return `Bring! nicht erreichbar – ${what} auf der Einkaufsliste`
-  return `${what} auf der Einkaufsliste`
+  if (r.bringError) return t().shop.bringFallback(what)
+  return t().shop.added(what)
 }

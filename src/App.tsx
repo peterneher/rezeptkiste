@@ -11,15 +11,18 @@ import { Shopping } from './views/Shopping.tsx'
 import { More } from './views/More.tsx'
 import { InvitePage } from './views/InvitePage.tsx'
 import { BringInvitePage } from './components/bring.tsx'
+import { useT, type Messages } from './lib/i18n.ts'
 
-const TABS: { path: string; label: string; icon: IconName; match: (p: string[]) => boolean }[] = [
-  { path: '/', label: 'Rezepte', icon: 'book', match: (p) => p.length === 0 || p[0] === 'r' },
-  { path: '/plan', label: 'Woche', icon: 'calendar', match: (p) => p[0] === 'plan' },
-  { path: '/einkauf', label: 'Einkauf', icon: 'cart', match: (p) => p[0] === 'einkauf' },
-  { path: '/mehr', label: 'Mehr', icon: 'more', match: (p) => p[0] === 'mehr' },
+const TABS: { path: string; label: keyof Messages['nav']; icon: IconName; match: (p: string[]) => boolean }[] = [
+  { path: '/', label: 'recipes', icon: 'book', match: (p) => p.length === 0 || p[0] === 'r' },
+  { path: '/plan', label: 'week', icon: 'calendar', match: (p) => p[0] === 'plan' },
+  { path: '/einkauf', label: 'shopping', icon: 'cart', match: (p) => p[0] === 'einkauf' },
+  { path: '/mehr', label: 'more', icon: 'more', match: (p) => p[0] === 'mehr' },
 ]
 
 export function App() {
+  // abonniert die Sprache: ein Wechsel zeichnet die ganze App neu
+  const t = useT()
   const route = useRoute()
   const ready = useStore((s) => s.ready)
   const openItems = useStore((s) => activeData(s).shopping.filter((i) => !i.done).length)
@@ -49,16 +52,16 @@ export function App() {
     <>
       <div className={cooking ? 'app is-cooking' : editing ? 'app is-editing' : 'app'}>{page}</div>
       {!cooking && !editing && (
-        <nav className="tabbar" aria-label="Hauptnavigation">
-          {TABS.map((t) => {
-            const on = t.match(route)
+        <nav className="tabbar" aria-label={t.nav.label}>
+          {TABS.map((tab) => {
+            const on = tab.match(route)
             return (
-              <a key={t.path} href={`#${t.path}`} className={on ? 'tab is-active' : 'tab'} aria-current={on ? 'page' : undefined}>
+              <a key={tab.path} href={`#${tab.path}`} className={on ? 'tab is-active' : 'tab'} aria-current={on ? 'page' : undefined}>
                 <span className="tab-icon">
-                  <Icon name={t.icon} size={24} />
-                  {t.path === '/einkauf' && openItems > 0 && <span className="tab-badge">{openItems}</span>}
+                  <Icon name={tab.icon} size={24} />
+                  {tab.path === '/einkauf' && openItems > 0 && <span className="tab-badge">{openItems}</span>}
                 </span>
-                <span className="tab-label">{t.label}</span>
+                <span className="tab-label">{t.nav[tab.label]}</span>
               </a>
             )
           })}

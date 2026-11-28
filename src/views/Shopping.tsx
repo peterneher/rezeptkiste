@@ -5,8 +5,10 @@ import { formatAmount } from '../lib/scale.ts'
 import type { ShoppingItem } from '../lib/model.ts'
 import { Empty, Icon } from '../components/ui.tsx'
 import { BringSendButton } from '../components/bring.tsx'
+import { useT } from '../lib/i18n.ts'
 
 export function Shopping() {
+  const t = useT()
   const items = useStore((s) => activeData(s).shopping)
   const recipes = useStore((s) => activeData(s).recipes)
   const [text, setText] = useState('')
@@ -16,44 +18,44 @@ export function Shopping() {
   const nameOf = (id: string) => recipes.find((r) => r.id === id)?.name
 
   const add = () => {
-    const t = text.trim()
-    if (!t) return
+    const s = text.trim()
+    if (!s) return
     // "500 g Mehl" -> Menge, Einheit, Name
-    const m = t.match(/^(\d+(?:[.,]\d+)?)\s*([a-zA-ZäöüÄÖÜ.]{1,6})?\s+(.+)$/)
+    const m = s.match(/^(\d+(?:[.,]\d+)?)\s*([a-zA-ZäöüÄÖÜ.]{1,6})?\s+(.+)$/)
     if (m) addToShopping([{ amount: Number(m[1].replace(',', '.')), unit: m[2], name: m[3] }])
-    else addToShopping([{ name: t }])
+    else addToShopping([{ name: s }])
     setText('')
   }
 
   return (
     <div className="page">
       <header className="topbar">
-        <h1 className="page-title">Einkaufsliste</h1>
-        {open.length > 0 && <span className="topbar-count">{open.length} offen</span>}
+        <h1 className="page-title">{t.shopping.title}</h1>
+        {open.length > 0 && <span className="topbar-count">{t.shopping.open(open.length)}</span>}
       </header>
 
-      {readOnly && <p className="hint center">👁 Diese Sammlung ist nur zum Ansehen freigegeben.</p>}
+      {readOnly && <p className="hint center">{t.common.readOnlyHint}</p>}
       {!readOnly && <form className="add-row" onSubmit={(e) => { e.preventDefault(); add() }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Hinzufügen, z.B. 2 l Milch" enterKeyHint="done" />
-        <button className="btn primary square" type="submit" aria-label="Hinzufügen" disabled={!text.trim()}><Icon name="plus" /></button>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t.shopping.placeholder} enterKeyHint="done" />
+        <button className="btn primary square" type="submit" aria-label={t.shopping.add} disabled={!text.trim()}><Icon name="plus" /></button>
       </form>}
 
       {items.length === 0 ? (
-        <Empty icon="🧺" title="Die Liste ist leer">
-          <p>Im Rezept auf „Einkaufen“ tippen oder im Wochenplan die Zutaten der Woche übernehmen.</p>
+        <Empty icon="🧺" title={t.shopping.empty}>
+          <p>{t.shopping.emptyText}</p>
         </Empty>
       ) : (
         <>
           <ul className="shop-list">
             {open.map((i) => <ShopRow key={i.id} item={i} hint={i.recipes?.map(nameOf).filter(Boolean).join(', ')} />)}
           </ul>
-          {open.length > 0 && <p className="hint center">Nach rechts wischen zum Abhaken, nach links zum Löschen.</p>}
+          {open.length > 0 && <p className="hint center">{t.shopping.swipeHint}</p>}
           <BringSendButton items={open} />
           {done.length > 0 && (
             <section className="shop-done">
               <div className="row between">
-                <h2>Erledigt ({done.length})</h2>
-                <button className="btn small" onClick={clearDoneShopping}>Leeren</button>
+                <h2>{t.shopping.done(done.length)}</h2>
+                <button className="btn small" onClick={clearDoneShopping}>{t.shopping.clear}</button>
               </div>
               <ul className="shop-list">
                 {done.map((i) => <ShopRow key={i.id} item={i} />)}
@@ -67,6 +69,7 @@ export function Shopping() {
 }
 
 function ShopRow({ item, hint }: { item: ShoppingItem; hint?: string }) {
+  const t = useT()
   const [dx, setDx] = useState(0)
   const start = useRef<{ x: number; y: number; id: number } | null>(null)
   const swiping = useRef(false)
@@ -107,7 +110,7 @@ function ShopRow({ item, hint }: { item: ShoppingItem; hint?: string }) {
         onPointerUp={up}
         onPointerCancel={up}
       >
-        <button className="check" onClick={() => !swiping.current && toggleShopping(item.id)} aria-label={item.done ? 'Wieder offen' : 'Abhaken'}>
+        <button className="check" onClick={() => !swiping.current && toggleShopping(item.id)} aria-label={item.done ? t.shopping.reopen : t.shopping.check}>
           {item.done && <Icon name="check" size={16} />}
         </button>
         <Picto name={item.name} />
