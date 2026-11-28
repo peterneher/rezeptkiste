@@ -12,6 +12,10 @@ describe('Bring-Code', () => {
     expect(encodeBring(LINK)).toMatch(/^rkb1\.[A-Za-z0-9_-]+$/)
   })
 
+  it('Option „direkt an Bring“ gilt nur pro Gerät und reist nicht mit', () => {
+    expect(decodeBring(encodeBring({ ...LINK, direct: true }))).toEqual(LINK)
+  })
+
   it('akzeptiert den ganzen Link', () => {
     const link = bringLink(LINK, 'https://peterneher.github.io/rezeptkiste/')
     expect(link).toMatch(/#\/bring\/rkb1\./)

@@ -1,11 +1,14 @@
 // Bring!-Anbindung: Einrichtung (Mehr), Senden (Einkaufsliste), Weitergabe per Code/QR
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
   bringLink, BringError, decodeBring, fetchBringLists, normalizeWorkerUrl, sendToBring, toBringItems,
   type BringLink, type BringList,
 } from '../lib/bring.ts'
 import { getBring, setBring, useBring } from '../lib/bringSettings.ts'
-import { toggleShopping } from '../lib/store.ts'
+import { addToShopping, getState, isReadOnly, toggleShopping, useStore } from '../lib/store.ts'
+import {
+  bringDirect, getSentVersion, shopIngredients, shopMessage, subscribeSent, wasSentToBring, type NewShoppingItem, type ShopResult,
+} from '../lib/shop.ts'
 import type { ShoppingItem } from '../lib/model.ts'
 import { isStandalone } from '../lib/install.ts'
 import { go } from '../lib/router.ts'
@@ -42,6 +45,36 @@ export function BringSendButton({ items }: { items: ShoppingItem[] }) {
   )
 }
 
+// ---------- Rezept / Wochenplan: Zutaten einkaufen ----------
+
+/**
+ * Zutaten einkaufen – auf die eigene Einkaufsliste oder direkt an Bring!, je nach Einstellung.
+ * direct: Zutaten gehen an Bring (dann auch in Nur-Ansehen-Sammlungen möglich).
+ */
+export function useShop() {
+  const bring = useBring()
+  const readOnly = useStore((s) => isReadOnly(s))
+  const direct = bringDirect(bring)
+  const [busy, setBusy] = useState(false)
+  const shop = async (items: NewShoppingItem[], what: string): Promise<ShopResult> => {
+    setBusy(true)
+    try {
+      const r = await shopIngredients(items, { bring, canList: !isReadOnly(getState()), addToList: addToShopping })
+      toast(shopMessage(r, what))
+      return r
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { shop, busy, direct, canShop: direct || !readOnly }
+}
+
+/** Prüffunktion „Zutat dieses Rezepts schon an Bring gesendet?“, aktualisiert sich nach jedem Senden */
+export function useSentToBring() {
+  useSyncExternalStore(subscribeSent, getSentVersion)
+  return wasSentToBring
+}
+
 // ---------- Mehr: Abschnitt ----------
 
 export function BringPanel() {
@@ -55,7 +88,7 @@ export function BringPanel() {
         <span className="collection-icon">🛒</span>
         <span className="grow col">
           <span>{bring ? `Liste „${bring.listName ?? '–'}“` : 'Einkaufsliste an Bring! senden'}</span>
-          <small>{bring ? (bring.list ? 'verbunden' : 'noch keine Liste gewählt') : 'Verbindung einrichten oder Code eines Haushaltsmitglieds einfügen'}</small>
+          <small>{bring ? (bring.list ? (bring.direct ? 'verbunden · Zutaten direkt an Bring!' : 'verbunden') : 'noch keine Liste gewählt') : 'Verbindung einrichten oder Code eines Haushaltsmitglieds einfügen'}</small>
         </span>
         <Icon name="next" size={18} />
       </button>
@@ -86,6 +119,17 @@ export function BringSheet({ open, onClose, initialCode }: { open: boolean; onCl
           <p className="hint">Verbunden über <strong>{new URL(bring.url).host}</strong></p>
           <h3 className="section-title">Zielliste</h3>
           <ListPicker link={bring} onPick={(l) => void setBring({ ...bring, list: l.uuid, listName: l.name })} />
+          <label className="check-row">
+            <input type="checkbox" checked={!!bring.direct} disabled={!bring.list}
+              onChange={(e) => void setBring({ ...bring, direct: e.target.checked })} />
+            <span>Zutaten aus Rezepten direkt an Bring! senden</span>
+          </label>
+          <p className="hint">
+            {bring.direct
+              ? '„Einkaufen“ im Rezept und im Wochenplan schickt die Zutaten gleich in die Bring-Liste statt auf die Einkaufsliste der Rezeptkiste. Ist Bring! nicht erreichbar, landen sie wie gewohnt dort.'
+              : 'Sonst landen die Zutaten erst auf der Einkaufsliste der Rezeptkiste und gehen von dort gesammelt an Bring!.'}
+            {' '}Gilt nur auf diesem Gerät.
+          </p>
           <ul className="list">
             <li><button className="list-row" onClick={() => setView('share')}>
               <Icon name="share" /><span className="grow">An Haushaltsmitglieder weitergeben</span>
