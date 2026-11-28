@@ -76,7 +76,22 @@ Wer den Code hat, sieht die Namen der Bring-Listen und kann Einträge hinzufüge
 
 ## Fragen
 
-**Was kommt in Bring an?** Der Name als Artikel und die Menge als Beschreibung darunter, z.B. „Mehl“ mit „600 g“. Steht der Artikel schon auf der Liste, ersetzt Bring vermutlich nur die Beschreibung, statt die Mengen zu addieren.
+**Was kommt in Bring an?** Der Name als Artikel und die Menge als Beschreibung darunter, z.B. „Mehl“ mit „600 g“.
+
+**Warum heißt der Artikel in Bring manchmal anders?** Bring zeigt Bild und Kategorie nur für Namen aus seinem Artikelkatalog. Der Worker lädt diesen öffentlichen Katalog und ordnet die Namen zu:
+
+| Rezeptkiste | in Bring | Beschreibung |
+|---|---|---|
+| Ei, Zwiebel, Apfel | Eier, Zwiebeln, Äpfel | Menge |
+| Mehl Type 550, rote Zwiebeln | Mehl, Zwiebeln | „Type 550 · 500 g“, „rote · 2“ |
+| Kirschtomaten, Knoblauchzehen | Tomaten, Knoblauch | „Kirschtomaten · 200 g“ |
+
+Passt nichts, kommt der Name unverändert als freier Eintrag an, ohne Bild.
+
+**Steht der Artikel schon auf der Bring-Liste?** Dann führt der Worker die Mengen zusammen. Bring selbst würde die alte Angabe sonst einfach ersetzen.
+- Gleiche Einheit wird addiert: „1 l“ und „250 ml“ ergibt „1,25 l“.
+- Sonst werden die Angaben angehängt: „1 Packung + 250 ml“.
+- Ohne neue Menge bleibt die vorhandene Angabe stehen.
 
 **Was passiert in der Rezeptkiste?** Die gesendeten Einträge werden abgehakt. Mit **Leeren** verschwinden sie, mit dem Haken lassen sie sich wieder öffnen.
 

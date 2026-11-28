@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { bringLink, decodeBring, encodeBring, normalizeWorkerUrl, toBringItems, type BringLink } from '../../src/lib/bring.ts'
 import { decodeInvite, encodeInvite } from '../../src/lib/sync/invite.ts'
 // @ts-expect-error – reines JavaScript ohne Typen
-import { handle, _resetSession } from '../../bring-proxy/worker.js'
+import { buildCatalog, handle, matchArticle, mergeSpec, _resetSession } from '../../bring-proxy/worker.js'
 
 const LINK: BringLink = { url: 'https://rezeptkiste-bring.beispiel.workers.dev', token: 'geheim-123', list: 'list-uuid-1234', listName: 'Zuhause 🏠' }
 
@@ -66,13 +66,20 @@ describe('toBringItems', () => {
 const ENV = { APP_TOKEN: 'app-geheim', BRING_EMAIL: 'a@b.de', BRING_PASSWORD: 'pw', ALLOWED_ORIGINS: 'https://peterneher.github.io' }
 const ORIGIN = 'https://peterneher.github.io'
 
-function fakeBring() {
+/** Auszug aus dem Bring-Katalog (articles.de-DE.json): Artikel-ID -> Anzeigename */
+const ARTICLES = {
+  Milch: 'Milch', Mehl: 'Mehl', Eier: 'Eier', Glacé: 'Eis', Tomaten: 'Tomaten', Cherrytomaten: 'Cherrytomaten', Zwiebeln: 'Zwiebeln',
+  Knoblauch: 'Knoblauch', Peperoni: 'Paprika', Äpfel: 'Äpfel', Öl: 'Öl', Olivenöl: 'Olivenöl', 'Obst & Gemüse': 'Obst & Gemüse', Thymian: 'Thymian',
+}
+
+function fakeBring(onList: { itemId: string; specification: string; uuid: string }[] = []) {
   const calls: { method: string; url: string; body?: string; auth?: string | null }[] = []
   let token = 'tok-1'
   let logins = 0
   const fetchImpl = async (url: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers)
     calls.push({ method: init.method ?? 'GET', url, body: init.body?.toString(), auth: headers.get('Authorization') })
+    if (url === 'https://web.getbring.com/locale/articles.de-DE.json') return Response.json(ARTICLES)
     if (url.endsWith('/v2/bringauth')) {
       const p = new URLSearchParams(init.body as URLSearchParams)
       if (p.get('password') !== 'pw') return new Response('{}', { status: 401 })
@@ -82,6 +89,9 @@ function fakeBring() {
     if (headers.get('Authorization') !== `Bearer ${token}`) return new Response('', { status: 401 })
     if (url.endsWith('/bringusers/user-1/lists')) {
       return Response.json({ lists: [{ listUuid: 'list-default-1', name: 'Zuhause', theme: 'x' }, { listUuid: 'list-other-22', name: 'Party', theme: 'y' }] })
+    }
+    if (url.endsWith('/v2/bringlists/list-default-1') && (init.method ?? 'GET') === 'GET') {
+      return Response.json({ uuid: 'list-default-1', status: 'SHARED', items: { purchase: onList, recently: [{ itemId: 'Butter', specification: '250 g' }] } })
     }
     if (url.includes('/v2/bringlists/list-default-1/items') && init.method === 'PUT') return new Response(null, { status: 204 })
     return new Response('', { status: 404 })
@@ -137,6 +147,53 @@ describe('Bring-Worker', () => {
       ['Mehl', '600 g', 'TO_PURCHASE'],
       ['Eier', '', 'TO_PURCHASE'],
     ])
+    // Katalog nur einmal geladen
+    expect(bring.calls.filter((c) => c.url.includes('articles.de-DE'))).toHaveLength(1)
+  })
+
+  it('ordnet Katalogartikel zu und führt Mengen mit der Bring-Liste zusammen', async () => {
+    const bring = fakeBring([
+      { itemId: 'Milch', specification: '1 l', uuid: 'u-milch' },
+      { itemId: 'Tomaten', specification: '1 Dose', uuid: 'u-tom' },
+      { itemId: 'Knoblauch', specification: '', uuid: 'u-kn' },
+    ])
+    const items = [
+      { name: 'Milch', spec: '250 ml' }, // gleiche Einheit: addiert
+      { name: 'Tomate', spec: '3' }, // andere Einheit: angehängt
+      { name: 'Kirschtomaten', spec: '200 g' }, // Grundwort Tomaten, Sorte in die Beschreibung
+      { name: 'Knoblauchzehen', spec: '2' }, // vorher ohne Menge
+      { name: 'Paprika', spec: '1' }, // Anzeigename -> Artikel-ID
+      { name: 'Ei', spec: '2' }, // Eier, nicht Eis
+      { name: 'Butter', spec: '250 g' }, // nur unter „zuletzt verwendet“: neu
+      { name: 'Mehl', spec: '' }, // ohne Menge
+      { name: 'Gewürzmischung XY', spec: '1 TL' }, // unbekannt: freier Eintrag
+    ]
+    const res = await handle(req('POST', '/items', { list: 'list-default-1', items }), ENV, bring.fetchImpl)
+    expect(await res.json()).toEqual({ added: 9 })
+    const body = JSON.parse(bring.calls.find((c) => c.method === 'PUT')!.body!)
+    const got = Object.fromEntries(body.changes.map((c: { itemId: string; spec: string; uuid: string }) => [c.itemId, c.spec]))
+    expect(got).toEqual({
+      Milch: '1,25 l',
+      Tomaten: '1 Dose + 3 + Kirschtomaten · 200 g',
+      Knoblauch: 'Knoblauchzehen · 2',
+      Peperoni: '1',
+      Eier: '2',
+      Butter: '250 g',
+      Mehl: '',
+      'Gewürzmischung XY': '1 TL',
+    })
+    // vorhandene Einträge behalten ihre ID
+    expect(body.changes.find((c: { itemId: string }) => c.itemId === 'Milch').uuid).toBe('u-milch')
+  })
+
+  it('ohne Katalog (nicht erreichbar) gehen die Namen unverändert raus', async () => {
+    const bring = fakeBring()
+    const fetchImpl = (url: string, init?: RequestInit) =>
+      url.includes('articles.') ? Promise.reject(new Error('offline')) : bring.fetchImpl(url, init)
+    const res = await handle(req('POST', '/items', { list: 'list-default-1', items: [{ name: 'Tomate', spec: '3' }] }), ENV, fetchImpl)
+    expect(res.status).toBe(200)
+    const body = JSON.parse(bring.calls.find((c) => c.method === 'PUT')!.body!)
+    expect(body.changes[0].itemId).toBe('Tomate')
   })
 
   it('meldet sich bei abgelaufener Anmeldung neu an', async () => {
@@ -165,4 +222,43 @@ describe('Bring-Worker', () => {
     const res = await handle(req('GET', '/lists'), { ALLOWED_ORIGINS: '*' })
     expect(res.status).toBe(500)
   })
+})
+
+describe('Mengen zusammenführen (mergeSpec)', () => {
+  it.each([
+    ['', '200 g', '200 g'],
+    ['200 g', '', '200 g'],
+    ['500 g', '600 g', '1,1 kg'],
+    ['1 l', '250 ml', '1,25 l'],
+    ['1,5 kg', '500 g', '2 kg'],
+    ['2', '3', '5'],
+    ['½ TL', '1 ½ TL', '2 TL'],
+    ['1 EL', '2 el', '3 EL'],
+    ['1 Packung', '250 ml', '1 Packung + 250 ml'],
+    ['1 Packung + 250 ml', '500 ml', '1 Packung + 750 ml'],
+    ['Kirschtomaten · 200 g', 'Kirschtomaten · 100 g', 'Kirschtomaten · 300 g'],
+    ['200 g', 'Kirschtomaten · 100 g', '200 g + Kirschtomaten · 100 g'],
+  ])('%s + %s = %s', (a, b, out) => expect(mergeSpec(a, b)).toBe(out))
+})
+
+describe('Katalog-Zuordnung (matchArticle)', () => {
+  const catalog = buildCatalog(ARTICLES)
+  it.each([
+    ['Milch', 'Milch', ''],
+    ['milch', 'Milch', ''],
+    ['Ei', 'Eier', ''],
+    ['Zwiebel', 'Zwiebeln', ''],
+    ['Apfel', 'Äpfel', ''],
+    ['Paprika', 'Peperoni', ''],
+    ['Cherrytomaten', 'Cherrytomaten', ''],
+    ['Mehl Type 550', 'Mehl', 'Type 550'],
+    ['rote Zwiebeln', 'Zwiebeln', 'rote'],
+    ['Kirschtomaten', 'Tomaten', 'Kirschtomaten'],
+    ['Knoblauchzehen', 'Knoblauch', 'Knoblauchzehen'],
+    ['Thymianzweige', 'Thymian', 'Thymianzweige'],
+    ['Rapsöl', 'Öl', 'Rapsöl'],
+    ['Olivenöl', 'Olivenöl', ''],
+    ['Gemüse', 'Gemüse', ''], // Kategorie „Obst & Gemüse“ ist kein Artikel
+    ['Pfeffer', 'Pfeffer', ''],
+  ])('%s -> %s', (name, itemId, note) => expect(matchArticle(name, catalog)).toEqual({ itemId, note }))
 })
