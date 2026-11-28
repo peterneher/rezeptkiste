@@ -16,7 +16,9 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 ## Version 1
 
 ### Sammlungen & Teilen
-- Mehrere Sammlungen. Standard-Sammlung ist **Familie** (`rezeptkiste-familie`), neue Rezepte landen dort.
+- Mehrere Sammlungen. Jede neue Installation startet mit **Privat**: nur auf dem Gerät, sichtbar markiert mit „keine Sicherung“. Optional später mit einem eigenen Repo verbindbar.
+- **Familie** (`rezeptkiste-familie`) wird verbunden statt importiert. Sie enthält die 69 Rezepte aus dem alten Export.
+- Jede Sammlung lässt sich **als Standard festlegen**. Die Standard-Sammlung öffnet sich beim Start und nimmt neue Rezepte auf.
 - Ein Rezept in eine andere Sammlung **kopieren**. Die Kopien sind danach unabhängig.
 - Teilen pro Sammlung per QR-Code oder Link, wahlweise **„kann bearbeiten“** oder **„kann nur ansehen“**.
 - Rezepte liegen **unverschlüsselt** im privaten Repo, damit sie auf GitHub lesbar und für KI-Assistenten bearbeitbar sind.
@@ -52,7 +54,8 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - **Bild per KI:** Ein Knopf kopiert eine fertige Bild-Anweisung. Das Bild wird in ChatGPT erzeugt und dann hochgeladen oder direkt von ChatGPT ins Repo gelegt (`recipes/<rezept>/image.jpg`).
 
 ### Import
-- Einmaliger Import des Exports `rezepte-stand-neu.json` (69 Rezepte) in die Sammlung Familie.
+- Import eines JSON-Exports der alten Rezept-App in eine beliebige Sammlung (in der App unter „Mehr“).
+- Die 69 Rezepte aus `rezepte-stand-neu.json` liegen bereits im Repo `rezeptkiste-familie` (Skript `scripts/export-to-collection.ts`).
 - Bilder aus dem Export werden später ergänzt (im Export sind nur Dateinamen enthalten).
 
 ## Offen

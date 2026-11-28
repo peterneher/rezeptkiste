@@ -1,9 +1,15 @@
 import { cards, expect, openRecipe, test } from './fixtures.ts'
 
 test.describe('Import & Galerie', () => {
-  test('importiert alle Rezepte in die Standard-Sammlung', async ({ app }) => {
-    await expect(app.locator('.collection-switch')).toHaveText(/Familie/)
+  test('importiert alle Rezepte in die Standard-Sammlung „Privat“', async ({ app }) => {
+    await expect(app.locator('.collection-switch')).toHaveText(/Privat/)
     await expect(cards(app)).toHaveCount(4)
+  })
+
+  test('zeigt an, dass eine lokale Sammlung keine Sicherung hat', async ({ app }) => {
+    await expect(app.getByRole('button', { name: /keine Sicherung/ })).toBeVisible()
+    await app.getByRole('button', { name: /keine Sicherung/ }).click()
+    await expect(app.locator('.collection-row', { hasText: 'Privat' })).toContainText('nur auf diesem Gerät, keine Sicherung')
   })
 
   test('Import überlebt sofortiges Neuladen', async ({ app }) => {
@@ -199,6 +205,21 @@ test.describe('Wochenplan', () => {
 })
 
 test.describe('Sammlungen', () => {
+  test('Standard-Sammlung festlegen – sie öffnet sich beim Start', async ({ app }) => {
+    await app.getByRole('link', { name: /Mehr/ }).click()
+    await app.getByPlaceholder(/Neue Sammlung/).fill('Familie')
+    await app.getByRole('button', { name: 'Anlegen' }).click()
+    const familie = app.locator('.collection-row', { hasText: 'Familie' })
+    await familie.getByRole('button', { name: 'Als Standard' }).click()
+    await expect(familie.locator('.tag-default')).toHaveText('Standard')
+    await expect(app.locator('.collection-row', { hasText: 'Privat' }).getByRole('button', { name: 'Als Standard' })).toBeVisible()
+
+    await app.reload()
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await expect(app.locator('.collection-switch')).toHaveText(/Familie/)
+    await expect(app.getByText('Noch keine Rezepte')).toBeVisible()
+  })
+
   test('neue Sammlung anlegen, Rezept hineinkopieren, wechseln', async ({ app }) => {
     await app.getByRole('link', { name: /Mehr/ }).click()
     await app.getByPlaceholder(/Neue Sammlung/).fill('Weihnachten')

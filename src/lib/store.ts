@@ -28,6 +28,8 @@ interface Persisted {
   version: 1
   view: ViewMode
   collections: Collection[]
+  /** Sammlung, die beim Start geöffnet wird und neue Rezepte aufnimmt */
+  defaultCollection: string
   active: string
   data: Record<string, CollectionData>
 }
@@ -44,10 +46,11 @@ const KEY = 'rezeptkiste-state'
 const emptyFilters = (): Filters => ({ tags: [], diet: [], without: [] })
 const emptyData = (): CollectionData => ({ recipes: [], plan: {}, shopping: [] })
 
+/** Startsammlung jeder neuen Installation: nur auf dem Gerät, ohne Sicherung */
 const DEFAULT_COLLECTION: Collection = {
-  id: 'familie',
-  name: 'Familie',
-  icon: '🏠',
+  id: 'privat',
+  name: 'Privat',
+  icon: '🔒',
   categories: ['Kochen & Braten', 'Backen & Süßspeisen', 'Saucen & Dips', 'Snacks'],
 }
 
@@ -56,6 +59,7 @@ let state: State = {
   view: 'm',
   ready: false,
   collections: [DEFAULT_COLLECTION],
+  defaultCollection: DEFAULT_COLLECTION.id,
   active: DEFAULT_COLLECTION.id,
   data: { [DEFAULT_COLLECTION.id]: emptyData() },
   filters: emptyFilters(),
@@ -79,9 +83,9 @@ function emit(persist: false | 'debounced' | 'now' = 'debounced') {
 async function save() {
   clearTimeout(saveTimer)
   saveTimer = undefined
-  const { version, view, collections, active, data } = state
+  const { version, view, collections, defaultCollection, active, data } = state
   try {
-    await set(KEY, { version, view, collections, active, data } satisfies Persisted)
+    await set(KEY, { version, view, collections, defaultCollection, active, data } satisfies Persisted)
   } catch (e) {
     console.error('Speichern fehlgeschlagen', e)
   }
@@ -95,7 +99,13 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 export async function loadState() {
   try {
     const p = (await get(KEY)) as Persisted | undefined
-    if (p?.version === 1) state = { ...state, ...p }
+    if (p?.version === 1) {
+      state = { ...state, ...p }
+      // ältere Stände ohne Standard-Sammlung: erste Sammlung nehmen
+      if (!state.collections.some((c) => c.id === state.defaultCollection)) state.defaultCollection = state.collections[0].id
+      // beim Start immer die Standard-Sammlung zeigen
+      state.active = state.defaultCollection
+    }
   } catch (e) {
     console.error('Laden fehlgeschlagen', e)
   }
@@ -225,6 +235,10 @@ export function setView(view: ViewMode) {
 }
 
 // ---------- Sammlungen ----------
+
+export function setDefaultCollection(id: string) {
+  update((s) => ({ ...s, defaultCollection: id }), 'now')
+}
 
 export function setActiveCollection(id: string) {
   update((s) => ({ ...s, active: id, filters: emptyFilters(), search: '' }))

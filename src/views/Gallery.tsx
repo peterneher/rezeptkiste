@@ -30,6 +30,7 @@ export function Gallery() {
   const [filterOpen, setFilterOpen] = useState(false)
   const [collOpen, setCollOpen] = useState(false)
   const view = useStore((s) => s.view)
+  const defaultId = useStore((s) => s.defaultCollection)
 
   useLayoutEffect(() => {
     window.scrollTo(0, savedScroll)
@@ -65,6 +66,11 @@ export function Gallery() {
           ))}
         </div>
       </header>
+      {!collection.repo && (
+        <button className="backup-hint" onClick={() => go('/mehr')}>
+          ⚠ Nur auf diesem Gerät – keine Sicherung
+        </button>
+      )}
 
       <div className="search-wrap">
         <label className="search">
@@ -138,7 +144,10 @@ export function Gallery() {
             <li key={c.id}>
               <button className="list-row" onClick={() => { setActiveCollection(c.id); setCollOpen(false) }}>
                 <span className="collection-icon">{c.icon}</span>
-                <span className="grow">{c.name}</span>
+                <span className="grow">
+                  {c.name}
+                  {c.id === defaultId && <span className="tag-default">Standard</span>}
+                </span>
                 {c.id === collection.id && <Icon name="check" />}
               </button>
             </li>

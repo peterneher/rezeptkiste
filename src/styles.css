@@ -509,3 +509,19 @@ button.chip:active { transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Sammlungen: Standard & Sicherung ---------- */
+.collection-row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.collection-row:last-child { border-bottom: 0; }
+.collection-row .list-row { border-bottom: 0; flex: 1; min-width: 0; }
+.collection-row > .btn { flex: none; }
+.tag-default {
+  display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px;
+  background: var(--green-soft); color: var(--green); font-size: .72rem; font-weight: 700; vertical-align: 2px;
+}
+.warn-text { color: var(--warn); }
+.backup-hint {
+  display: flex; align-items: center; gap: 6px; width: fit-content; max-width: calc(100% - 2 * var(--gutter));
+  margin: -2px var(--gutter) 4px; padding: 3px 10px; border: 0; border-radius: 999px;
+  background: var(--warn-soft); color: var(--warn); font-size: .78rem; font-weight: 600;
+}

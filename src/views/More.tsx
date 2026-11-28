@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { addCollection, addRecipes, getState, resetAll, setActiveCollection, useStore } from '../lib/store.ts'
+import { addCollection, addRecipes, getState, resetAll, setActiveCollection, setDefaultCollection, useStore } from '../lib/store.ts'
+import { detectPlatform, INSTALL_STEPS, isStandalone, promptInstall, useInstallPrompt } from '../lib/install.ts'
 import { convertLegacy, isLegacyExport } from '../lib/legacyImport.ts'
 import { sampleRecipes } from '../lib/samples.ts'
 import type { Recipe } from '../lib/model.ts'
@@ -11,6 +12,8 @@ const ICONS = ['🏠', '❤️', '🎄', '🔥', '🥗', '🍰', '🌶️', '�
 export function More() {
   const collections = useStore((s) => s.collections)
   const active = useStore((s) => s.active)
+  const defaultId = useStore((s) => s.defaultCollection)
+  const canPrompt = useInstallPrompt()
   const data = useStore((s) => s.data)
   const [newName, setNewName] = useState('')
   const [newIcon, setNewIcon] = useState(ICONS[1])
@@ -18,8 +21,6 @@ export function More() {
   const [resetArmed, setResetArmed] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
 
   const onFile = async (file?: File) => {
     if (!file) return
@@ -50,13 +51,13 @@ export function More() {
         <h1 className="page-title">Mehr</h1>
       </header>
 
-      {!isStandalone && (
+      {!isStandalone() && (
         <section className="panel install">
           <h2>📲 Als App installieren</h2>
-          {isIOS ? (
-            <p>In Safari unten auf <strong>Teilen</strong> <span aria-hidden="true">⎋</span> tippen und <strong>„Zum Home-Bildschirm“</strong> wählen.</p>
+          {canPrompt ? (
+            <button className="btn primary" onClick={() => promptInstall()}>Jetzt installieren</button>
           ) : (
-            <p>Im Browser-Menü <strong>⋮</strong> auf <strong>„App installieren“</strong> bzw. <strong>„Zum Startbildschirm hinzufügen“</strong> tippen.</p>
+            <p><Rich text={INSTALL_STEPS[detectPlatform()]} /></p>
           )}
         </section>
       )}
@@ -65,18 +66,26 @@ export function More() {
         <h2>Sammlungen</h2>
         <ul className="list">
           {collections.map((c) => (
-            <li key={c.id}>
+            <li key={c.id} className="collection-row">
               <button className="list-row" onClick={() => { setActiveCollection(c.id); go('/') }}>
                 <span className="collection-icon">{c.icon}</span>
                 <span className="grow col">
                   <span>
                     {c.name}
-                    {c.id === 'familie' && <small> · Standard</small>}
+                    {c.id === defaultId && <span className="tag-default">Standard</span>}
                   </span>
-                  <small>{data[c.id]?.recipes.length ?? 0} Rezepte · {c.repo ? 'mit GitHub verbunden' : 'nur auf diesem Gerät'}</small>
+                  <small>
+                    {data[c.id]?.recipes.length ?? 0} Rezepte ·{' '}
+                    {c.repo ? 'mit GitHub gesichert' : <span className="warn-text">nur auf diesem Gerät, keine Sicherung</span>}
+                  </small>
                 </span>
                 {c.id === active && <Icon name="check" />}
               </button>
+              {c.id !== defaultId && (
+                <button className="btn small" onClick={() => { setDefaultCollection(c.id); toast(`„${c.name}“ ist jetzt Standard`) }}>
+                  Als Standard
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -137,7 +146,7 @@ export function More() {
 
       <section className="panel">
         <h2>Über</h2>
-        <p className="muted">Rezeptkiste · Prototyp {__APP_VERSION__}. Alle Daten liegen bisher nur in diesem Browser.</p>
+        <p className="muted">Rezeptkiste · Version {__APP_VERSION__}</p>
         {resetArmed ? (
           <button className="btn danger" onClick={resetAll}>Wirklich alles löschen?</button>
         ) : (
@@ -146,4 +155,9 @@ export function More() {
       </section>
     </div>
   )
+}
+
+/** **fett** im Text hervorheben */
+function Rich({ text }: { text: string }) {
+  return <>{text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}</>
 }
