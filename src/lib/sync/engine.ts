@@ -328,14 +328,43 @@ async function syncOnce({ backend, collection, data, meta, readOnly = false, ima
     if (!readOnly) {
       const mapped = new Set(Object.entries(newMeta.images).filter(([p]) => folderOf(p) === folder).map(([, m]) => m.key))
       const taken = new Set(Object.keys(newMeta.images).filter((p) => folderOf(p) === folder))
-      for (const key of keys) {
-        if (mapped.has(key)) continue
-        const bytes = await images.read(key)
-        if (!bytes) continue
+      const freePath = () => {
         let n = 1
         let p = `${folder}/image.jpg`
         while (taken.has(p) || remoteImages.has(p)) p = `${folder}/image-${++n}.jpg`
         taken.add(p)
+        return p
+      }
+      // Neues Hauptbild vom Gerät muss image.jpg werden, sonst zeigen andere Geräte weiter das alte.
+      // Das bisherige image.jpg rückt auf einen freien Platz (image-N.jpg) – oder wird einfach
+      // überschrieben, wenn es auf dem Gerät entfernt wurde.
+      const main = `${folder}/image.jpg`
+      const first = keys[0]
+      const holder = newMeta.images[main]
+      const pending = changes.findIndex((c) => c.path === main)
+      if (first && !mapped.has(first) && (holder || pending >= 0)) {
+        const firstBytes = await images.read(first)
+        const holderBytes = holder ? await images.read(holder.key) : undefined
+        if (firstBytes && (!holder || holderBytes)) {
+          if (holder && holderBytes) {
+            const p = freePath()
+            changes.push({ path: p, binary: holderBytes })
+            newMeta.images[p] = { sha: await gitBlobSha(holderBytes), key: holder.key }
+            pushedImages++
+          }
+          if (pending >= 0) changes.splice(pending, 1)
+          changes.push({ path: main, binary: firstBytes })
+          newMeta.images[main] = { sha: await gitBlobSha(firstBytes), key: first }
+          mapped.add(first)
+          taken.add(main)
+          if (pending < 0 || !holder) pushedImages++
+        }
+      }
+      for (const key of keys) {
+        if (mapped.has(key)) continue
+        const bytes = await images.read(key)
+        if (!bytes) continue
+        const p = freePath()
         changes.push({ path: p, binary: bytes })
         newMeta.images[p] = { sha: await gitBlobSha(bytes), key }
         pushedImages++
