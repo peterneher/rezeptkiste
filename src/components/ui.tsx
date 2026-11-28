@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { imageUrl } from '../lib/store.ts'
-import { recipeEmoji, recipeHue } from '../lib/labels.ts'
+import { recipeEmoji, recipeHueShift } from '../lib/labels.ts'
 import type { Recipe } from '../lib/model.ts'
 
 // ---------- Icons (inline SVG, 24px Raster) ----------
@@ -152,9 +152,8 @@ export function RecipeImage({ recipe, className }: { recipe: Recipe; className?:
       live = false
     }
   }, [key])
-  const hue = recipeHue(recipe.id)
   return (
-    <div className={`recipe-img ${className ?? ''}`} style={{ '--hue': hue } as React.CSSProperties}>
+    <div className={`recipe-img ${className ?? ''}`} style={{ '--hue-shift': recipeHueShift(recipe.id) } as React.CSSProperties}>
       {url ? <img src={url} alt="" loading="lazy" /> : <span className="recipe-emoji" aria-hidden="true">{recipeEmoji(recipe)}</span>}
     </div>
   )

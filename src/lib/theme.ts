@@ -46,6 +46,14 @@ function apply() {
   const root = document.documentElement
   root.dataset.palette = theme.palette
   root.dataset.scheme = resolvedScheme()
+  // App-Icon passend zum Thema (Dateien aus scripts/make-icons.mjs). iOS übernimmt das
+  // apple-touch-icon beim „Zum Home-Bildschirm“, Android/Desktop das Manifest beim Installieren.
+  const base = import.meta.env.BASE_URL
+  const name = `${theme.palette}-${root.dataset.scheme}`
+  const link = (rel: string, href: string) => document.querySelector(`link[rel="${rel}"]`)?.setAttribute('href', href)
+  link('icon', `${base}icons/${name}.svg`)
+  link('apple-touch-icon', `${base}icons/${name}-180.png`)
+  link('manifest', `${base}manifest-${name}.webmanifest`) // nur im Build vorhanden (vite-plugin-pwa)
   // Statusleiste/Fensterrahmen an den Seitenhintergrund anpassen –
   // einen Frame später, damit das Stylesheet sicher geladen ist
   requestAnimationFrame(() => {

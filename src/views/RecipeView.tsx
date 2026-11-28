@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  activeData, addPlanEntry, addToShopping, clearFilters, copyRecipeTo, deleteImage, deleteRecipe, getState, isReadOnly, saveRecipe,
-  setFilters, storeImage, useStore,
+  activeData, addPlanEntry, addToShopping, clearFilters, copyRecipeTo, deleteImage, deleteRecipe, findShoppingFor, getState, isReadOnly,
+  saveRecipe, setFilters, storeImage, unshopIngredient, useStore,
 } from '../lib/store.ts'
 import { ALLERGEN_LABELS, DIET_LABELS, DIFFICULTY_LABELS, formatTime } from '../lib/labels.ts'
 import { formatAmount, scaleFactor } from '../lib/scale.ts'
@@ -243,14 +243,33 @@ export function RecipeView({ id }: { id: string }) {
 }
 
 export function IngredientList({ recipe, factor }: { recipe: Recipe; factor: number }) {
+  const shopping = useStore((s) => activeData(s).shopping)
+  const canShop = useStore((s) => !isReadOnly(s))
+
+  const toggleShop = (ing: Recipe['ingredients'][number]['items'][number], onList: boolean) => {
+    if (onList) {
+      if (unshopIngredient(ing.name, recipe.id)) toast(`${ing.name} von der Einkaufsliste genommen`)
+      else toast(`${ing.name} steht auch für andere Rezepte auf der Liste`)
+      return
+    }
+    addToShopping([{
+      name: ing.name,
+      amount: ing.amount != null ? ing.amount * factor : undefined,
+      unit: ing.unit,
+      recipes: [recipe.id],
+    }])
+    toast(`${ing.name} auf der Einkaufsliste`)
+  }
+
   return (
     <>
       {recipe.ingredients.map((sec, si) => (
         <div key={si} className="ing-section">
           {sec.title && <h3 className="section-title">{sec.title}</h3>}
-          <ul className="ingredients">
+          <ul className={`ingredients ${canShop ? 'can-shop' : ''}`}>
             {sec.items.map((ing, i) => {
               const a = formatAmount(ing, factor)
+              const onList = canShop && !!findShoppingFor(shopping, ing.name, recipe.id)
               return (
                 <li key={i}>
                   <Picto name={ing.name} />
@@ -259,6 +278,16 @@ export function IngredientList({ recipe, factor }: { recipe: Recipe; factor: num
                     {ing.name}
                     {ing.note && <span className="ing-note">, {ing.note}</span>}
                   </span>
+                  {canShop && (
+                    <button
+                      className={`icon-btn small ing-shop ${onList ? 'is-on' : ''}`}
+                      aria-pressed={onList}
+                      aria-label={onList ? `${ing.name} von der Einkaufsliste nehmen` : `${ing.name} auf die Einkaufsliste`}
+                      onClick={() => toggleShop(ing, onList)}
+                    >
+                      <Icon name={onList ? 'check' : 'cart'} size={18} />
+                    </button>
+                  )}
                 </li>
               )
             })}

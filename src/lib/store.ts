@@ -490,6 +490,22 @@ export function addToShopping(items: Omit<ShoppingItem, 'id' | 'done'>[]) {
     return { ...d, shopping: list }
   })
 }
+/** Offener Eintrag, zu dem dieses Rezept die Zutat beigetragen hat */
+export function findShoppingFor(list: ShoppingItem[], name: string, recipeId: string) {
+  return list.find((x) => !x.done && norm(x.name) === norm(name) && (x.recipes ?? []).includes(recipeId))
+}
+
+/**
+ * Zutat eines Rezepts wieder von der Liste nehmen. Stammt der Eintrag auch aus anderen
+ * Rezepten, bleibt er stehen (die Mengen lassen sich nicht sauber auseinanderrechnen).
+ */
+export function unshopIngredient(name: string, recipeId: string): boolean {
+  const item = findShoppingFor(activeData(getState()).shopping, name, recipeId)
+  if (!item || (item.recipes ?? []).some((r) => r !== recipeId)) return false
+  removeShopping(item.id)
+  return true
+}
+
 export function toggleShopping(id: string) {
   updateActive((d) => ({ ...d, shopping: d.shopping.map((x) => (x.id === id ? { ...x, done: !x.done } : x)) }))
 }

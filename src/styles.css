@@ -31,6 +31,7 @@
    Terrakotta ist über :where() zugleich der Rückfall ohne gültiges Thema. */
 :where(:root),
 [data-palette="terracotta"] {
+  --tint-hue: 35; /* Grundton der Bild-Platzhalter */
   --bg: #f7f1e6;
   --surface: #fffdf8;
   --surface-2: #efe6d6;
@@ -64,6 +65,7 @@
 }
 
 [data-palette="basil"] {
+  --tint-hue: 130; /* Grundton der Bild-Platzhalter */
   --bg: #f1f5ee;
   --surface: #fcfefb;
   --surface-2: #e2eadc;
@@ -96,6 +98,7 @@
 }
 
 [data-palette="mint"] {
+  --tint-hue: 170; /* Grundton der Bild-Platzhalter */
   --bg: #edf7f5;
   --surface: #fbfffe;
   --surface-2: #daeeea;
@@ -128,6 +131,7 @@
 }
 
 [data-palette="lemon"] {
+  --tint-hue: 55; /* Grundton der Bild-Platzhalter */
   --bg: #fbf8e8;
   --surface: #fffef6;
   --surface-2: #f2edcd;
@@ -160,6 +164,7 @@
 }
 
 [data-palette="raspberry"] {
+  --tint-hue: 340; /* Grundton der Bild-Platzhalter */
   --bg: #fbf2f5;
   --surface: #fffbfc;
   --surface-2: #f3e1e7;
@@ -192,6 +197,7 @@
 }
 
 [data-palette="blueberry"] {
+  --tint-hue: 230; /* Grundton der Bild-Platzhalter */
   --bg: #f2f4fa;
   --surface: #fdfdff;
   --surface-2: #e2e6f3;
@@ -420,6 +426,8 @@ button.chip:active { transform: scale(.96); }
 
 /* Bild / Platzhalter */
 .recipe-img {
+  /* Grundton des Farbthemas, pro Rezept leicht verschoben (--hue-shift aus RecipeImage) */
+  --hue: calc(var(--tint-hue, 35) + var(--hue-shift, 0));
   position: relative; display: grid; place-items: center; overflow: hidden;
   background:
     radial-gradient(circle at 30% 25%, hsl(var(--hue) 70% 92%), transparent 60%),
@@ -486,6 +494,9 @@ button.chip:active { transform: scale(.96); }
 .ingredients li:last-child { border-bottom: 0; }
 .ing-amount { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ing-note { color: var(--ink-2); }
+.ingredients.can-shop li { grid-template-columns: auto minmax(5.2em, max-content) 1fr auto; padding: 5px 0; }
+.ing-shop { color: var(--ink-3); margin-right: -6px; }
+.ing-shop.is-on { color: var(--accent-ink); background: var(--accent); }
 
 .steps { list-style: none; margin: 0; padding: 0; }
 .steps li { position: relative; padding: 0 0 16px 44px; }

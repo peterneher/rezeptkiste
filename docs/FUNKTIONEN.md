@@ -44,6 +44,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 
 ### Einkaufsliste
 - Aus einzelnen Rezepten oder der ganzen Planwoche, gleiche Zutaten werden zusammengefasst.
+- Einzelne Zutaten per Einkaufswagen-Knopf in der Zutatenliste (auch im Kochmodus), in der gewählten Portionsmenge. Ein Haken zeigt, was schon auf der Liste steht; nochmal tippen nimmt die Zutat wieder herunter.
 - Abhaken durch Wischen, eigene Einträge möglich.
 - Piktogramm pro Eintrag, automatisch aus dem Namen erkannt (z.B. Kirschtomaten → 🍅). Unbekanntes bekommt den Anfangsbuchstaben.
 - Bring!-Anbindung: siehe „Offen“.
@@ -65,6 +66,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Unter **Mehr → Darstellung**: Hell, Dunkel oder Automatisch (folgt dem Gerät).
 - Sechs Farbthemen: Terrakotta (Standard), Basilikum, Minze, Zitrone, Himbeere, Blaubeere – jeweils mit heller und dunkler Variante, Kontraste nach WCAG AA.
 - Die Wahl gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen.
+- Das App-Icon (Browser-Tab, Home-Bildschirm) trägt die Farben des Themas. Auf dem Home-Bildschirm gilt das Thema, das beim Installieren aktiv war; danach das Thema zu wechseln, ändert das installierte Icon nicht zuverlässig (das entscheidet das Betriebssystem). Die Icons erzeugt `npm run icons` aus den Farben in `src/styles.css`.
 
 ### Altbestand
 - Ein JSON-Export der alten Rezept-App lässt sich mit `scripts/export-to-collection.ts` in ein Sammlungs-Repo umwandeln. Einen JSON-Import in der App gibt es nicht mehr.

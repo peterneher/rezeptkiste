@@ -176,6 +176,24 @@ test.describe('Einkaufsliste', () => {
     await expect(milch).toHaveCount(1)
     await expect(milch).toContainText('2,25 l')
   })
+
+  test('einzelne Zutat hinzufügen und wieder entfernen', async ({ app }) => {
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Milch auf die Einkaufsliste' }).click()
+    await expect(app.getByText('Milch auf der Einkaufsliste')).toBeVisible()
+    await expect(app.locator('.tab-badge')).toHaveText('1')
+
+    const off = app.getByRole('button', { name: 'Milch von der Einkaufsliste nehmen' })
+    await expect(off).toHaveAttribute('aria-pressed', 'true')
+    await off.click()
+    await expect(app.locator('.tab-badge')).toHaveCount(0)
+
+    // Erneut hinzufügen und auf der Liste prüfen
+    await app.getByRole('button', { name: 'Milch auf die Einkaufsliste' }).click()
+    await app.getByRole('link', { name: /Einkauf/ }).click()
+    await expect(app.locator('.shop-row')).toHaveCount(1)
+    await expect(app.locator('.shop-row', { hasText: 'Milch' })).toContainText('250 ml')
+  })
 })
 
 test.describe('Wochenplan', () => {
@@ -253,6 +271,18 @@ test.describe('Darstellung', () => {
     await expect(html).toHaveAttribute('data-scheme', 'light')
     await expect(html).toHaveAttribute('data-palette', 'basil')
     await expect(app.locator('body')).toHaveCSS('background-color', 'rgb(241, 245, 238)')
+
+    // App-Icon und Manifest folgen dem Thema
+    await expect(app.locator('link[rel="icon"]')).toHaveAttribute('href', /icons\/basil-light\.svg$/)
+    await expect(app.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', /icons\/basil-light-180\.png$/)
+    await expect(app.locator('link[rel="manifest"]')).toHaveAttribute('href', /manifest-basil-light\.webmanifest$/)
+    await app.getByRole('radio', { name: 'Dunkel' }).click()
+    await expect(app.locator('link[rel="icon"]')).toHaveAttribute('href', /icons\/basil-dark\.svg$/)
+    for (const rel of ['icon', 'apple-touch-icon', 'manifest']) {
+      const href = await app.locator(`link[rel="${rel}"]`).getAttribute('href')
+      expect((await app.request.get(new URL(href!, app.url()).href)).ok(), href!).toBe(true)
+    }
+    await app.getByRole('radio', { name: 'Hell' }).click()
 
     await app.reload()
     await expect(html).toHaveAttribute('data-palette', 'basil')

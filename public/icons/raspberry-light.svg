@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#fbf2f5"/>
+  <g transform="translate(0 0) scale(1)">
+  <g transform="translate(-38 -30) scale(1.15)">
+    <g fill="none" stroke="#97808a" stroke-opacity=".55" stroke-width="18" stroke-linecap="round">
+      <path d="M196 180 c-20-24 20-40 0-66"/>
+      <path d="M256 174 c-20-24 20-40 0-66"/>
+      <path d="M316 180 c-20-24 20-40 0-66"/>
+    </g>
+    <g fill="#c2185b">
+      <rect x="230" y="196" width="52" height="30" rx="12"/>
+      <rect x="116" y="216" width="280" height="32" rx="16"/>
+      <rect x="80" y="278" width="72" height="32" rx="16"/>
+      <rect x="360" y="278" width="72" height="32" rx="16"/>
+      <path d="M128 262 h256 v88 a66 66 0 0 1 -66 66 h-124 a66 66 0 0 1 -66 -66z"/>
+    </g>
+    <!-- Blatt in Hintergrundfarbe: kontrastiert auch bei grünem Akzent und im Dunkelmodus -->
+    <path d="M222 382 C222 326 268 302 304 302 C304 358 262 382 222 382Z" fill="#fbf2f5" opacity=".9"/>
+    <path d="M232 372 L292 314" stroke="#c2185b" stroke-width="8" stroke-linecap="round"/>
+  </g>
+  </g>
+</svg>
