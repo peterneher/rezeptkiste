@@ -36,6 +36,14 @@ export interface Nutrition {
   protein?: number
 }
 
+/** Bildnachweis für das Hauptbild (z. B. aus der Online-Bildsuche) */
+export interface ImageCredit {
+  author?: string
+  license?: string
+  /** Seite, von der das Bild stammt */
+  url?: string
+}
+
 export interface Recipe {
   id: string
   slug: string
@@ -55,6 +63,8 @@ export interface Recipe {
   ingredients: IngredientSection[]
   steps: StepSection[]
   tips?: string
+  /** Nachweis für das Hauptbild (images[0]), wenn es aus einer fremden Quelle stammt */
+  image_credit?: ImageCredit
   /** Schlüssel der Bilder im Bildspeicher, erstes = Hauptbild */
   images: string[]
   /** lokal: wann zuletzt im Kochmodus geöffnet */

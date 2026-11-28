@@ -34,6 +34,7 @@ export function recipeToMarkdown(r: Recipe): string {
     allergens: r.allergens.length ? r.allergens : undefined,
     nutrition_per_serving: r.nutrition_per_serving,
     source: r.source,
+    image_credit: r.image_credit,
     created: r.created,
     updated: r.updated,
     ingredients: flat
@@ -49,7 +50,7 @@ export function recipeToMarkdown(r: Recipe): string {
       const parentKey = path.length >= 2 ? (path[path.length - 1] as { key?: { value?: string } }).key?.value : undefined
       const inItems = path.some((p) => isSeq(p))
       if (inItems && !node.items.some((pair) => isSeq(pair.value))) node.flow = true
-      if (parentKey === 'servings' || parentKey === 'nutrition_per_serving') node.flow = true
+      if (parentKey === 'servings' || parentKey === 'nutrition_per_serving' || parentKey === 'image_credit') node.flow = true
     },
     Seq(_, node, path) {
       const parentKey = (path[path.length - 1] as { key?: { value?: string } }).key?.value
@@ -202,6 +203,11 @@ export function markdownToRecipe(text: string, slug: string): Recipe {
   }
   const source = str(fm.source)
   if (source) r.source = source
+  const credit = fm.image_credit as Record<string, unknown> | undefined
+  if (credit && typeof credit === 'object') {
+    const c = { author: str(credit.author), license: str(credit.license), url: str(credit.url) }
+    if (Object.values(c).some((v) => v != null)) r.image_credit = Object.fromEntries(Object.entries(c).filter(([, v]) => v != null))
+  }
   if (tips) r.tips = tips
   return r
 }
