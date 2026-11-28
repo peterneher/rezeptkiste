@@ -237,6 +237,25 @@ test.describe('Sammlungen', () => {
     await expect(app.getByText('Noch keine Rezepte')).toBeVisible()
   })
 
+  test('alle Daten löschen: Rückfrage nennt Verluste, Abbrechen behält alles', async ({ app }) => {
+    await app.getByRole('link', { name: /Mehr/ }).click()
+    await app.getByRole('button', { name: 'Alle Daten auf diesem Gerät löschen' }).click()
+    const sheet = app.getByRole('dialog', { name: 'Alle Daten löschen?' })
+    await expect(sheet).toContainText('Unwiederbringlich verloren: 4 Rezepte')
+    await expect(sheet).toContainText('Privat')
+
+    await sheet.getByRole('button', { name: 'Abbrechen' }).click()
+    await expect(sheet).toHaveCount(0)
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await expect(cards(app)).toHaveCount(4)
+
+    await app.getByRole('link', { name: /Mehr/ }).click()
+    await app.getByRole('button', { name: 'Alle Daten auf diesem Gerät löschen' }).click()
+    await sheet.getByRole('button', { name: 'Alles löschen' }).click()
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await expect(app.getByText('Noch keine Rezepte')).toBeVisible()
+  })
+
   test('neue Sammlung anlegen, Rezept hineinkopieren, wechseln', async ({ app }) => {
     await newLocalCollection(app, 'Weihnachten')
     await app.getByRole('link', { name: /Rezepte/ }).click()

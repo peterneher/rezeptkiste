@@ -75,6 +75,11 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Die Wahl gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen.
 - Das App-Icon (Browser-Tab, Home-Bildschirm) trägt die Farben des Themas. Auf dem Home-Bildschirm gilt das Thema, das beim Installieren aktiv war; danach das Thema zu wechseln, ändert das installierte Icon nicht zuverlässig (das entscheidet das Betriebssystem). Die Icons erzeugt `npm run icons` aus den Farben in `src/styles.css`.
 
+### Alle Daten löschen
+- Unter **Mehr → Über**: „Alle Daten auf diesem Gerät löschen“ öffnet eine Rückfrage mit „Abbrechen“.
+- Die Rückfrage nennt, was verloren geht: Rezepte in Sammlungen ohne Repo (unwiederbringlich) und verbundene Sammlungen, die zuletzt nicht abgeglichen wurden. Verbundene Sammlungen bleiben im Repo erhalten.
+- „Alles löschen“ wird erst nach einem kurzen Moment antippbar, damit ein versehentlicher Doppeltipp nichts löscht.
+
 ### Altbestand
 - Ein JSON-Export der alten Rezept-App lässt sich mit `scripts/export-to-collection.ts` in ein Sammlungs-Repo umwandeln. Einen JSON-Import in der App gibt es nicht mehr.
 - Bilder werden dabei nicht übernommen (im Export sind nur Dateinamen enthalten).
