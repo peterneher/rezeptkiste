@@ -68,6 +68,9 @@ export interface Collection {
   categories: string[]
   /** z.B. "peterneher/rezeptkiste-familie" – noch nicht verbunden: undefined */
   repo?: string
+  branch?: string
+  /** 'read' = nur ansehen: Änderungen sind auf dem Gerät gesperrt und werden nie hochgeladen */
+  mode?: 'write' | 'read'
 }
 
 export interface PlanEntry {

@@ -41,3 +41,27 @@ test('Screenshots @screens', async ({ app }, info) => {
     await shot(`${scheme}-mehr`)
   }
 })
+
+test('Screenshots Abgleich @screens', async ({ blank, github }, info) => {
+  test.setTimeout(120_000)
+  const { fixtureRepoFiles, inviteCode } = await import('./fixtures.ts')
+  github.write(fixtureRepoFiles())
+  const dir = `screenshots/${info.project.name}`
+  const shot = async (name: string) => {
+    await blank.waitForTimeout(300)
+    await blank.screenshot({ path: `${dir}/sync-${name}.png` })
+  }
+  await shot('1-leer')
+  await blank.getByRole('button', { name: 'Sammlung verbinden' }).click()
+  await blank.getByPlaceholder(/einladen/).fill(inviteCode(github))
+  await shot('2-verbinden')
+  await blank.getByRole('button', { name: 'Verbinden', exact: true }).click()
+  await cards(blank).first().waitFor()
+  await shot('3-verbunden')
+  await blank.getByRole('link', { name: /Mehr/ }).click()
+  await shot('4-mehr')
+  await blank.getByRole('button', { name: 'Optionen für Familie' }).click()
+  await shot('5-optionen')
+  await blank.getByRole('button', { name: 'Jemanden einladen' }).click()
+  await shot('6-einladen')
+})

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  activeData, addPlanEntry, addToShopping, clearFilters, copyRecipeTo, deleteImage, deleteRecipe, getState, saveRecipe,
+  activeData, addPlanEntry, addToShopping, clearFilters, copyRecipeTo, deleteImage, deleteRecipe, getState, isReadOnly, saveRecipe,
   setFilters, storeImage, useStore,
 } from '../lib/store.ts'
 import { ALLERGEN_LABELS, DIET_LABELS, DIFFICULTY_LABELS, formatTime } from '../lib/labels.ts'
@@ -17,6 +17,7 @@ export function RecipeView({ id }: { id: string }) {
   const recipe = useStore((s) => activeData(s).recipes.find((r) => r.id === id))
   const collections = useStore((s) => s.collections)
   const active = useStore((s) => s.active)
+  const readOnly = useStore((s) => isReadOnly(s))
   const [servings, setServingsState] = useState(() => servingsMemory.get(id) ?? recipe?.servings.amount ?? 4)
   const [planOpen, setPlanOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -92,7 +93,7 @@ export function RecipeView({ id }: { id: string }) {
         <div className="hero-bar">
           <button className="icon-btn float" onClick={() => back('/')} aria-label="Zurück"><Icon name="back" /></button>
           <div className="row gap-s">
-            <button className="icon-btn float" onClick={() => fileRef.current?.click()} aria-label="Foto hinzufügen"><Icon name="camera" /></button>
+            {!readOnly && <button className="icon-btn float" onClick={() => fileRef.current?.click()} aria-label="Foto hinzufügen"><Icon name="camera" /></button>}
             <button className="icon-btn float" onClick={() => setMenuOpen(true)} aria-label="Weitere Aktionen"><Icon name="more" /></button>
           </div>
         </div>
@@ -119,8 +120,8 @@ export function RecipeView({ id }: { id: string }) {
 
         <div className="actions">
           <button className="btn primary" onClick={() => go(`/r/${recipe.id}/kochen`)}><Icon name="play" size={18} /> Kochen</button>
-          <button className="btn" onClick={toShopping}><Icon name="cart" size={18} /> Einkaufen</button>
-          <button className="btn" onClick={() => setPlanOpen(true)}><Icon name="calendar" size={18} /> Planen</button>
+          <button className="btn" onClick={toShopping} disabled={readOnly}><Icon name="cart" size={18} /> Einkaufen</button>
+          <button className="btn" onClick={() => setPlanOpen(true)} disabled={readOnly}><Icon name="calendar" size={18} /> Planen</button>
         </div>
 
         <section className="block">
@@ -194,19 +195,19 @@ export function RecipeView({ id }: { id: string }) {
               </a>
             </li>
           )}
-          <li>
+          {!readOnly && <li>
             <button className="list-row" onClick={() => { setMenuOpen(false); fileRef.current?.click() }}>
               <Icon name="camera" /><span className="grow">Foto hinzufügen</span>
             </button>
-          </li>
-          {recipe.images.length > 0 && (
+          </li>}
+          {!readOnly && recipe.images.length > 0 && (
             <li>
               <button className="list-row" onClick={() => { removePhoto(); setMenuOpen(false) }}>
                 <Icon name="close" /><span className="grow">Foto entfernen</span>
               </button>
             </li>
           )}
-          {otherCollections.map((c) => (
+          {otherCollections.filter((c) => c.mode !== 'read').map((c) => (
             <li key={c.id}>
               <button className="list-row" onClick={() => { copyRecipeTo(recipe.id, c.id); setMenuOpen(false); toast(`In „${c.name}“ kopiert`) }}>
                 <Icon name="copy" /><span className="grow">In {c.icon} {c.name} kopieren</span>
@@ -223,7 +224,7 @@ export function RecipeView({ id }: { id: string }) {
               <Icon name="sparkle" /><span className="grow">Mit KI ändern <small>(nächster Schritt)</small></span>
             </button>
           </li>
-          <li>
+          {!readOnly && <li>
             {confirmDelete ? (
               <button className="list-row danger" onClick={() => { deleteRecipe(recipe.id); go('/'); toast('Rezept gelöscht') }}>
                 <Icon name="trash" /><span className="grow">Wirklich löschen? Tippen zum Bestätigen</span>
@@ -233,7 +234,7 @@ export function RecipeView({ id }: { id: string }) {
                 <Icon name="trash" /><span className="grow">Rezept löschen</span>
               </button>
             )}
-          </li>
+          </li>}
         </ul>
       </Sheet>
     </div>

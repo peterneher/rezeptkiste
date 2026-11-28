@@ -8,6 +8,7 @@ import { CookMode } from './views/CookMode.tsx'
 import { Planner } from './views/Planner.tsx'
 import { Shopping } from './views/Shopping.tsx'
 import { More } from './views/More.tsx'
+import { InvitePage } from './views/InvitePage.tsx'
 
 const TABS: { path: string; label: string; icon: IconName; match: (p: string[]) => boolean }[] = [
   { path: '/', label: 'Rezepte', icon: 'book', match: (p) => p.length === 0 || p[0] === 'r' },
@@ -34,6 +35,7 @@ export function App() {
   else if (route[0] === 'plan') page = <Planner />
   else if (route[0] === 'einkauf') page = <Shopping />
   else if (route[0] === 'mehr') page = <More />
+  else if (route[0] === 'einladen') page = <InvitePage code={route.slice(1).join('/')} />
   else page = <Gallery />
 
   return (

@@ -1,13 +1,16 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import {
-  activeCollection, activeData, clearFilters, filterCount, setActiveCollection, setFilters, setSearch, setSort,
+  activeCollection, activeData, clearFilters, getState, filterCount, setActiveCollection, setFilters, setSearch, setSort,
   setView, toggleIn, useStore, type SortKey, type ViewMode,
 } from '../lib/store.ts'
 import { matches, sortRecipes, SORT_LABELS, tagCounts } from '../lib/query.ts'
 import { ALLERGEN_LABELS, DIET_LABELS, DIFFICULTY_LABELS, formatTime } from '../lib/labels.ts'
 import { ALLERGENS, DIETS, type Difficulty, type Recipe } from '../lib/model.ts'
 import { go } from '../lib/router.ts'
-import { Chip, Empty, Icon, RecipeImage, Sheet, type IconName } from '../components/ui.tsx'
+import { Chip, Empty, Icon, RecipeImage, Sheet, toast, type IconName } from '../components/ui.tsx'
+import { ConnectSheet, SyncBadge } from '../components/sync.tsx'
+import { addRecipes, isReadOnly } from '../lib/store.ts'
+import { sampleRecipes } from '../lib/samples.ts'
 
 const VIEWS: { mode: ViewMode; label: string; icon: IconName }[] = [
   { mode: 'list', label: 'Liste', icon: 'list' },
@@ -29,6 +32,7 @@ export function Gallery() {
   const seed = useStore((s) => s.randomSeed)
   const [filterOpen, setFilterOpen] = useState(false)
   const [collOpen, setCollOpen] = useState(false)
+  const [connectOpen, setConnectOpen] = useState(false)
   const view = useStore((s) => s.view)
   const defaultId = useStore((s) => s.defaultCollection)
 
@@ -66,11 +70,7 @@ export function Gallery() {
           ))}
         </div>
       </header>
-      {!collection.repo && (
-        <button className="backup-hint" onClick={() => go('/mehr')}>
-          ⚠ Nur auf diesem Gerät – keine Sicherung
-        </button>
-      )}
+      <SyncBadge collectionId={collection.id} />
 
       <div className="search-wrap">
         <label className="search">
@@ -113,8 +113,11 @@ export function Gallery() {
 
       {recipes.length === 0 ? (
         <Empty icon="📭" title="Noch keine Rezepte">
-          <p>Importiere deine Rezepte oder lade ein paar Beispiele.</p>
-          <button className="btn primary" onClick={() => go('/mehr')}>Rezepte importieren</button>
+          <p>Verbinde eine Sammlung (z.B. per Einladung der Familie) oder probiere die App mit ein paar Beispielen aus.</p>
+          <button className="btn primary" onClick={() => setConnectOpen(true)}>Sammlung verbinden</button>
+          {!isReadOnly(getState()) && (
+            <button className="btn ghost" onClick={() => { addRecipes(sampleRecipes()); toast('4 Beispielrezepte geladen') }}>Beispielrezepte laden</button>
+          )}
         </Empty>
       ) : shown.length === 0 ? (
         <Empty icon="🔍" title="Nichts gefunden">
@@ -135,6 +138,8 @@ export function Gallery() {
           )}
         </>
       )}
+
+      <ConnectSheet open={connectOpen} onClose={() => setConnectOpen(false)} />
 
       <FilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} recipes={recipes} resultCount={shown.length} />
 

@@ -525,3 +525,38 @@ button.chip:active { transform: scale(.96); }
   margin: -2px var(--gutter) 4px; padding: 3px 10px; border: 0; border-radius: 999px;
   background: var(--warn-soft); color: var(--warn); font-size: .78rem; font-weight: 600;
 }
+
+/* ---------- Abgleich ---------- */
+.sync-row { margin: -2px var(--gutter) 4px; flex-wrap: wrap; }
+.sync-badge {
+  display: inline-flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%;
+  padding: 3px 10px; border: 0; border-radius: 999px; font-size: .78rem; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
+.sync-row .sync-badge { margin: 0; }
+.sync-badge.warn { background: var(--warn-soft); color: var(--warn); }
+.sync-badge.ok { background: var(--green-soft); color: var(--green); }
+.sync-badge.muted { background: var(--surface-2); color: var(--ink-2); }
+.spin { display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.tabs { margin-bottom: 14px; }
+.form { display: grid; gap: 12px; }
+.field textarea, .field input {
+  width: 100%; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-s);
+  background: var(--surface); color: var(--ink); font-size: 1rem; resize: vertical;
+}
+.field textarea { font-family: ui-monospace, monospace; font-size: .85rem; }
+.field { margin: 0; }
+.scanner { display: grid; gap: 12px; }
+.scanner video { width: 100%; border-radius: var(--radius); background: #000; aspect-ratio: 1; object-fit: cover; }
+.invite { display: grid; gap: 10px; justify-items: center; margin-top: 12px; }
+.qr { width: min(260px, 70vw); background: #fff; padding: 8px; border-radius: var(--radius-s); }
+.qr svg { display: block; width: 100%; height: auto; }
+.center-row { justify-content: center; }
+.notice { background: var(--surface); border-left: 4px solid var(--green); border-radius: 0 var(--radius-s) var(--radius-s) 0; padding: 10px 12px; margin: 4px 0 12px; font-size: .88rem; }
+.notice.warn { border-color: var(--warn); }
+.notice ul { margin: 6px 0 0; padding-left: 18px; }
+.add-collection { margin-top: 12px; }
+.new-collection { margin-top: 18px; }
+.days.is-readonly .icon-btn, .days.is-readonly .day-empty, .days.is-readonly .stepper { display: none; }

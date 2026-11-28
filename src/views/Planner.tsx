@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { activeData, addPlanEntry, addToShopping, removePlanEntry, updatePlanEntry, useStore } from '../lib/store.ts'
+import { activeData, addPlanEntry, addToShopping, isReadOnly, removePlanEntry, updatePlanEntry, useStore } from '../lib/store.ts'
 import { addDays, dayMonth, isoDate, mondayOf, parseDate, weekdayLong, weekLabel } from '../lib/dates.ts'
 import type { Recipe } from '../lib/model.ts'
 import { Chip, Icon, RecipeImage, Sheet, Stepper, toast } from '../components/ui.tsx'
@@ -12,6 +12,7 @@ const mealOrder = (m: string) => {
 
 export function Planner() {
   const data = useStore(activeData)
+  const readOnly = useStore((s) => isReadOnly(s))
   const [offset, setOffset] = useState(0)
   const [addFor, setAddFor] = useState<string | null>(null)
   const monday = addDays(mondayOf(new Date()), offset * 7)
@@ -50,7 +51,8 @@ export function Planner() {
         <button className="icon-btn" onClick={() => setOffset((o) => o + 1)} aria-label="Nächste Woche"><Icon name="next" /></button>
       </div>
 
-      <ol className="days">
+      {readOnly && <p className="hint center">👁 Diese Sammlung ist nur zum Ansehen freigegeben.</p>}
+      <ol className={readOnly ? 'days is-readonly' : 'days'}>
         {days.map((d) => {
           const iso = isoDate(d)
           const entries = [...(data.plan[iso] ?? [])].sort((a, b) => mealOrder(a.meal) - mealOrder(b.meal))

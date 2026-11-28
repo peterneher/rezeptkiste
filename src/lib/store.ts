@@ -1,15 +1,13 @@
-// Zentraler App-Zustand, lokal in IndexedDB gespeichert.
-// Der GitHub-Abgleich setzt später auf diesem Zustand auf.
+// Zentraler App-Zustand, lokal in IndexedDB gespeichert, mit Abgleich verbundener Sammlungen.
 import { useSyncExternalStore } from 'react'
 import { get, set, del, clear } from 'idb-keyval'
-import type { Allergen, Collection, Diet, Difficulty, Plan, PlanEntry, Recipe, ShoppingItem } from './model.ts'
+import type { Allergen, Collection, Diet, Difficulty, PlanEntry, Recipe, ShoppingItem } from './model.ts'
 import { newId, today } from './model.ts'
+import { emptyMeta, rebase, syncCollection, type CollectionData, type ImageStore, type SyncMeta } from './sync/engine.ts'
+import { GitHubBackend } from './sync/github.ts'
+import { SyncError } from './sync/backend.ts'
 
-export interface CollectionData {
-  recipes: Recipe[]
-  plan: Plan
-  shopping: ShoppingItem[]
-}
+export type { CollectionData }
 
 export type SortKey = 'name' | 'newest' | 'time' | 'difficulty' | 'cooked' | 'random'
 
@@ -23,6 +21,16 @@ export interface Filters {
 }
 
 export type ViewMode = 'list' | 's' | 'm' | 'l'
+
+export interface SyncStatus {
+  state: 'syncing' | 'ok' | 'offline' | 'error'
+  lastSync?: string
+  message?: string
+  conflicts?: string[]
+  errors?: string[]
+  pulled?: number
+  pushed?: number
+}
 
 interface Persisted {
   version: 1
@@ -40,6 +48,7 @@ export interface State extends Persisted {
   search: string
   sort: SortKey
   randomSeed: number
+  sync: Record<string, SyncStatus>
 }
 
 const KEY = 'rezeptkiste-state'
@@ -66,6 +75,7 @@ let state: State = {
   search: '',
   sort: 'name',
   randomSeed: Math.random(),
+  sync: {},
 }
 
 const listeners = new Set<() => void>()
@@ -76,7 +86,7 @@ function emit(persist: false | 'debounced' | 'now' = 'debounced') {
   listeners.forEach((l) => l())
   if (!persist || !state.ready) return
   clearTimeout(saveTimer)
-  if (persist === 'now') save()
+  if (persist === 'now') void save()
   else saveTimer = setTimeout(save, 250)
 }
 
@@ -94,7 +104,11 @@ async function save() {
 // Ausstehendes sofort speichern, wenn die App in den Hintergrund geht oder geschlossen wird
 const flush = () => saveTimer !== undefined && save()
 addEventListener('pagehide', flush)
-document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush())
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flush()
+  else syncAll()
+})
+addEventListener('online', () => syncAll())
 
 export async function loadState() {
   try {
@@ -113,6 +127,8 @@ export async function loadState() {
   navigator.storage?.persist?.().catch(() => {})
   state = { ...state, ready: true }
   emit(false)
+  syncAll()
+  setInterval(() => document.visibilityState === 'visible' && syncAll(), 60_000)
 }
 
 function update(fn: (s: State) => State, persist: false | 'debounced' | 'now' = 'debounced') {
@@ -120,9 +136,16 @@ function update(fn: (s: State) => State, persist: false | 'debounced' | 'now' = 
   emit(persist)
 }
 
-function updateActive(fn: (d: CollectionData) => CollectionData) {
-  update((s) => ({ ...s, data: { ...s.data, [s.active]: fn(s.data[s.active] ?? emptyData()) } }))
+export const collectionById = (s: State, id: string) => s.collections.find((c) => c.id === id)
+export const isReadOnly = (s: State, id = s.active) => collectionById(s, id)?.mode === 'read'
+
+/** Änderung an einer Sammlung; in Nur-Ansehen-Sammlungen gesperrt (außer reinen Geräte-Infos) */
+function updateData(id: string, fn: (d: CollectionData) => CollectionData, opts: { local?: boolean; persist?: 'debounced' | 'now' } = {}) {
+  if (!opts.local && isReadOnly(state, id)) return
+  update((s) => ({ ...s, data: { ...s.data, [id]: fn(s.data[id] ?? emptyData()) } }), opts.persist)
+  if (!opts.local) scheduleSync(id)
 }
+const updateActive = (fn: (d: CollectionData) => CollectionData, opts?: { local?: boolean }) => updateData(state.active, fn, opts)
 
 export function useStore<T>(selector: (s: State) => T): T {
   return useSyncExternalStore(
@@ -142,10 +165,7 @@ export const activeCollection = (s: State) => s.collections.find((c) => c.id ===
 // ---------- Rezepte ----------
 
 export function addRecipes(recipes: Recipe[], collectionId = state.active) {
-  update((s) => {
-    const d = s.data[collectionId] ?? emptyData()
-    return { ...s, data: { ...s.data, [collectionId]: { ...d, recipes: [...d.recipes, ...recipes] } } }
-  }, 'now')
+  updateData(collectionId, (d) => ({ ...d, recipes: [...d.recipes, ...recipes] }), { persist: 'now' })
 }
 
 export function saveRecipe(recipe: Recipe) {
@@ -157,19 +177,20 @@ export function saveRecipe(recipe: Recipe) {
 }
 
 export function deleteRecipe(id: string) {
+  if (isReadOnly(state)) return
   const r = activeData(state).recipes.find((x) => x.id === id)
   r?.images.forEach((k) => deleteImage(k))
   updateActive((d) => ({ ...d, recipes: d.recipes.filter((x) => x.id !== id) }))
 }
 
 export function markCooked(id: string) {
-  updateActive((d) => ({ ...d, recipes: d.recipes.map((x) => (x.id === id ? { ...x, lastCooked: new Date().toISOString() } : x)) }))
+  updateActive((d) => ({ ...d, recipes: d.recipes.map((x) => (x.id === id ? { ...x, lastCooked: new Date().toISOString() } : x)) }), { local: true })
 }
 
 export function copyRecipeTo(id: string, collectionId: string) {
   const r = activeData(state).recipes.find((x) => x.id === id)
   if (!r) return
-  addRecipes([{ ...structuredClone(r), id: newId('r'), lastCooked: undefined }], collectionId)
+  addRecipes([{ ...structuredClone(r), id: newId('r'), images: [], lastCooked: undefined }], collectionId)
 }
 
 // ---------- Bilder ----------
@@ -210,6 +231,19 @@ async function downscale(file: Blob, max: number): Promise<Blob> {
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Bild konnte nicht umgewandelt werden'))), 'image/jpeg', 0.82))
 }
 
+const imageStore: ImageStore = {
+  read: async (key) => {
+    const b = (await get('img:' + key)) as Blob | undefined
+    return b ? new Uint8Array(await b.arrayBuffer()) : undefined
+  },
+  store: async (bytes) => {
+    const key = newId('img')
+    await set('img:' + key, new Blob([bytes as BlobPart], { type: 'image/jpeg' }))
+    return key
+  },
+  remove: deleteImage,
+}
+
 // ---------- Filter, Suche, Sortierung ----------
 
 export function setSearch(search: string) {
@@ -246,8 +280,141 @@ export function setActiveCollection(id: string) {
 
 export function addCollection(name: string, icon: string) {
   const c: Collection = { id: newId('c'), name, icon, categories: [...DEFAULT_COLLECTION.categories] }
-  update((s) => ({ ...s, collections: [...s.collections, c], data: { ...s.data, [c.id]: emptyData() } }))
+  update((s) => ({ ...s, collections: [...s.collections, c], data: { ...s.data, [c.id]: emptyData() } }), 'now')
   return c.id
+}
+
+function patchCollection(id: string, patch: Partial<Collection>) {
+  update((s) => ({ ...s, collections: s.collections.map((c) => (c.id === id ? { ...c, ...patch } : c)) }), 'now')
+}
+
+/** Sammlung löschen (nur auf diesem Gerät; ein verbundenes Repo bleibt unberührt) */
+export async function removeCollection(id: string) {
+  if (state.collections.length <= 1) return
+  for (const r of state.data[id]?.recipes ?? []) for (const k of r.images) await deleteImage(k)
+  await del(secretKey(id))
+  await del(metaKey(id))
+  update((s) => {
+    const collections = s.collections.filter((c) => c.id !== id)
+    const data = { ...s.data }
+    delete data[id]
+    const fallback = collections[0].id
+    return {
+      ...s, collections, data,
+      active: s.active === id ? (s.defaultCollection === id ? fallback : s.defaultCollection) : s.active,
+      defaultCollection: s.defaultCollection === id ? fallback : s.defaultCollection,
+    }
+  }, 'now')
+}
+
+// ---------- Abgleich mit GitHub ----------
+
+const secretKey = (id: string) => 'secret:' + id
+const metaKey = (id: string) => 'sync:' + id
+const running = new Map<string, Promise<void>>()
+const rerun = new Set<string>()
+const timers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function setSyncStatus(id: string, st: SyncStatus) {
+  update((s) => ({ ...s, sync: { ...s.sync, [id]: st } }), false)
+}
+
+export interface ConnectOptions {
+  repo: string
+  token: string
+  mode: 'write' | 'read'
+  /** bestehende Sammlung verbinden; sonst wird eine neue angelegt */
+  collectionId?: string
+  name?: string
+  icon?: string
+  branch?: string
+}
+
+/** Sammlung mit einem Repo verbinden und gleich abgleichen. Wirft SyncError bei ungültigem Zugang. */
+export async function connectCollection(o: ConnectOptions): Promise<string> {
+  const info = await new GitHubBackend(o.repo, o.token, o.branch).info()
+  let id = o.collectionId ?? state.collections.find((c) => c.repo?.toLowerCase() === info.fullName.toLowerCase())?.id
+  if (!id) id = addCollection(o.name ?? info.fullName.split('/')[1], o.icon ?? '📚')
+  const before = collectionById(state, id)
+  await set(secretKey(id), o.token)
+  if (before?.repo?.toLowerCase() !== info.fullName.toLowerCase()) await set(metaKey(id), emptyMeta())
+  patchCollection(id, { repo: info.fullName, branch: info.branch, mode: o.mode })
+  await syncNow(id)
+  const st = state.sync[id]
+  if (st?.state === 'error') throw new SyncError(st.message ?? 'Abgleich fehlgeschlagen', 'other')
+  return id
+}
+
+/** Verbindung trennen – die Rezepte bleiben auf dem Gerät */
+export async function disconnectCollection(id: string) {
+  await del(secretKey(id))
+  await del(metaKey(id))
+  patchCollection(id, { repo: undefined, branch: undefined, mode: undefined })
+  update((s) => {
+    const sync = { ...s.sync }
+    delete sync[id]
+    return { ...s, sync }
+  }, false)
+}
+
+export const getToken = (id: string) => get(secretKey(id)) as Promise<string | undefined>
+
+/** kurz nach einer Änderung abgleichen (mehrere Änderungen werden gesammelt) */
+function scheduleSync(id: string, delay = 2500) {
+  if (!collectionById(state, id)?.repo) return
+  clearTimeout(timers.get(id))
+  timers.set(id, setTimeout(() => void syncNow(id), delay))
+}
+
+export function syncAll() {
+  for (const c of state.collections) if (c.repo) void syncNow(c.id)
+}
+
+export function syncNow(id: string): Promise<void> {
+  clearTimeout(timers.get(id))
+  const r = running.get(id)
+  if (r) {
+    rerun.add(id)
+    return r
+  }
+  const p = runSync(id).finally(() => {
+    running.delete(id)
+    if (rerun.delete(id)) void syncNow(id)
+  })
+  running.set(id, p)
+  return p
+}
+
+async function runSync(id: string) {
+  const c = collectionById(state, id)
+  if (!c?.repo) return
+  const token = await getToken(id)
+  const prev = state.sync[id]
+  if (!token) return setSyncStatus(id, { state: 'error', message: 'Zugangsschlüssel fehlt – bitte neu verbinden' })
+  const meta = ((await get(metaKey(id))) as SyncMeta | undefined) ?? emptyMeta()
+  setSyncStatus(id, { ...prev, state: 'syncing', lastSync: prev?.lastSync ?? meta.lastSync })
+  const snapshot = state.data[id] ?? emptyData()
+  try {
+    const res = await syncCollection({
+      backend: new GitHubBackend(c.repo, token, c.branch), collection: c, data: snapshot, meta, readOnly: c.mode === 'read', images: imageStore,
+    })
+    if (!collectionById(state, id)?.repo) return // inzwischen getrennt
+    // erst die Daten sichern, dann den Abgleich-Stand – so geht bei einem Absturz nichts verloren
+    update((s) => ({
+      ...s,
+      collections: s.collections.map((x) => (x.id === id ? { ...x, ...res.collection } : x)),
+      data: { ...s.data, [id]: rebase(snapshot, res.data, s.data[id] ?? emptyData()) },
+    }), false)
+    await save()
+    await set(metaKey(id), res.meta)
+    setSyncStatus(id, {
+      state: 'ok', lastSync: res.meta.lastSync, conflicts: res.conflicts, errors: res.errors, pulled: res.pulled, pushed: res.pushed,
+    })
+  } catch (e) {
+    const err = e instanceof SyncError ? e : new SyncError((e as Error).message, 'other')
+    setSyncStatus(id, { state: err.kind === 'offline' ? 'offline' : 'error', message: err.message, lastSync: meta.lastSync })
+    if (!(e instanceof SyncError)) console.error(e)
+  }
 }
 
 // ---------- Wochenplan ----------

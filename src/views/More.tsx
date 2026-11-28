@@ -1,11 +1,9 @@
-import { useRef, useState } from 'react'
-import { addCollection, addRecipes, getState, resetAll, setActiveCollection, setDefaultCollection, useStore } from '../lib/store.ts'
+import { useState } from 'react'
+import { addCollection, resetAll, setActiveCollection, useStore } from '../lib/store.ts'
 import { detectPlatform, INSTALL_STEPS, isStandalone, promptInstall, useInstallPrompt } from '../lib/install.ts'
-import { convertLegacy, isLegacyExport } from '../lib/legacyImport.ts'
-import { sampleRecipes } from '../lib/samples.ts'
-import type { Recipe } from '../lib/model.ts'
 import { go } from '../lib/router.ts'
-import { Icon, toast } from '../components/ui.tsx'
+import { Icon, Sheet, toast } from '../components/ui.tsx'
+import { CollectionSheet, ConnectSheet, statusText } from '../components/sync.tsx'
 
 const ICONS = ['🏠', '❤️', '🎄', '🔥', '🥗', '🍰', '🌶️', '👵', '🧑‍🍳', '🏕️']
 
@@ -13,37 +11,15 @@ export function More() {
   const collections = useStore((s) => s.collections)
   const active = useStore((s) => s.active)
   const defaultId = useStore((s) => s.defaultCollection)
-  const canPrompt = useInstallPrompt()
   const data = useStore((s) => s.data)
+  const sync = useStore((s) => s.sync)
+  const canPrompt = useInstallPrompt()
+  const [options, setOptions] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [connecting, setConnecting] = useState(false)
   const [newName, setNewName] = useState('')
   const [newIcon, setNewIcon] = useState(ICONS[1])
-  const [pending, setPending] = useState<{ recipes: Recipe[]; target: string } | null>(null)
   const [resetArmed, setResetArmed] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
-
-
-  const onFile = async (file?: File) => {
-    if (!file) return
-    try {
-      const json = JSON.parse(await file.text())
-      if (!isLegacyExport(json)) throw new Error('unbekanntes Format')
-      setPending({ recipes: json.recipes.map(convertLegacy), target: active })
-    } catch {
-      toast('Datei konnte nicht gelesen werden – ist es der JSON-Export?')
-    }
-  }
-
-  const doImport = () => {
-    if (!pending) return
-    const existing = new Set((getState().data[pending.target]?.recipes ?? []).map((r) => r.name.toLowerCase()))
-    const fresh = pending.recipes.filter((r) => !existing.has(r.name.toLowerCase()))
-    addRecipes(fresh, pending.target)
-    setActiveCollection(pending.target)
-    const skipped = pending.recipes.length - fresh.length
-    toast(`${fresh.length} Rezepte importiert${skipped ? `, ${skipped} schon vorhanden` : ''}`)
-    setPending(null)
-    go('/')
-  }
 
   return (
     <div className="page">
@@ -76,83 +52,76 @@ export function More() {
                   </span>
                   <small>
                     {data[c.id]?.recipes.length ?? 0} Rezepte ·{' '}
-                    {c.repo ? 'mit GitHub gesichert' : <span className="warn-text">nur auf diesem Gerät, keine Sicherung</span>}
+                    {c.repo ? (
+                      <span className={sync[c.id]?.state === 'error' ? 'warn-text' : ''}>
+                        {c.mode === 'read' ? 'nur ansehen · ' : ''}{statusText(sync[c.id])}
+                      </span>
+                    ) : (
+                      <span className="warn-text">nur auf diesem Gerät, keine Sicherung</span>
+                    )}
                   </small>
                 </span>
                 {c.id === active && <Icon name="check" />}
               </button>
-              {c.id !== defaultId && (
-                <button className="btn small" onClick={() => { setDefaultCollection(c.id); toast(`„${c.name}“ ist jetzt Standard`) }}>
-                  Als Standard
-                </button>
-              )}
+              <button className="icon-btn" onClick={() => setOptions(c.id)} aria-label={`Optionen für ${c.name}`}>
+                <Icon name="more" />
+              </button>
             </li>
           ))}
         </ul>
+        <button className="btn wide add-collection" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> Sammlung hinzufügen</button>
+      </section>
+
+      <section className="panel">
+        <h2>Über</h2>
+        <p className="muted">Rezeptkiste · Version {__APP_VERSION__}</p>
+        <p className="muted">
+          <a className="link" href="https://github.com/peterneher/rezeptkiste#readme" target="_blank" rel="noreferrer">Anleitung &amp; Quellcode</a>
+        </p>
+        {resetArmed ? (
+          <button className="btn danger" onClick={resetAll}>Wirklich alles auf diesem Gerät löschen?</button>
+        ) : (
+          <button className="btn ghost" onClick={() => setResetArmed(true)}>Alle Daten auf diesem Gerät löschen</button>
+        )}
+      </section>
+
+      <CollectionSheet collectionId={options} onClose={() => setOptions(null)} />
+
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Sammlung hinzufügen">
+        <button className="list-row" onClick={() => { setAdding(false); setConnecting(true) }}>
+          <span className="collection-icon">🔗</span>
+          <span className="grow col">
+            <span>Einladung annehmen oder Repo verbinden</span>
+            <small>QR-Code, Einladungslink oder eigenes GitHub-Repo</small>
+          </span>
+          <Icon name="next" size={18} />
+        </button>
         <form
           className="new-collection"
           onSubmit={(e) => {
             e.preventDefault()
             if (!newName.trim()) return
-            addCollection(newName.trim(), newIcon)
+            const id = addCollection(newName.trim(), newIcon)
             setNewName('')
+            setAdding(false)
+            setActiveCollection(id)
             toast('Sammlung angelegt')
           }}
         >
+          <h3 className="section-title">Neue Sammlung nur auf diesem Gerät</h3>
           <div className="icon-pick" role="radiogroup" aria-label="Symbol">
             {ICONS.map((i) => (
               <button type="button" key={i} role="radio" aria-checked={newIcon === i} className={newIcon === i ? 'is-active' : ''} onClick={() => setNewIcon(i)}>{i}</button>
             ))}
           </div>
           <div className="add-row">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Neue Sammlung, z.B. Weihnachten" />
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Name, z.B. Weihnachten" />
             <button className="btn" type="submit" disabled={!newName.trim()}>Anlegen</button>
           </div>
         </form>
-      </section>
+      </Sheet>
 
-      <section className="panel">
-        <h2>Teilen</h2>
-        <p className="muted">Einladen per QR-Code („kann bearbeiten“ / „kann nur ansehen“) kommt mit dem GitHub-Abgleich im nächsten Schritt.</p>
-      </section>
-
-      <section className="panel">
-        <h2>Import</h2>
-        {pending ? (
-          <div className="import-preview">
-            <p><strong>{pending.recipes.length} Rezepte</strong> gefunden, z.B. {pending.recipes.slice(0, 3).map((r) => r.name).join(', ')} …</p>
-            <label className="field">
-              <span>Importieren nach</span>
-              <select value={pending.target} onChange={(e) => setPending({ ...pending, target: e.target.value })}>
-                {collections.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
-              </select>
-            </label>
-            <div className="row gap">
-              <button className="btn" onClick={() => setPending(null)}>Abbrechen</button>
-              <button className="btn primary grow" onClick={doImport}>Importieren</button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <p className="muted">JSON-Export der bisherigen Rezept-App (z.B. <code>rezepte-stand-neu.json</code>). Die Rezepte bleiben auf diesem Gerät.</p>
-            <div className="row gap wrap">
-              <button className="btn" onClick={() => fileRef.current?.click()}><Icon name="upload" size={18} /> Datei wählen</button>
-              <button className="btn ghost" onClick={() => { addRecipes(sampleRecipes()); toast('4 Beispielrezepte geladen'); go('/') }}>Beispielrezepte laden</button>
-            </div>
-            <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = '' }} />
-          </>
-        )}
-      </section>
-
-      <section className="panel">
-        <h2>Über</h2>
-        <p className="muted">Rezeptkiste · Version {__APP_VERSION__}</p>
-        {resetArmed ? (
-          <button className="btn danger" onClick={resetAll}>Wirklich alles löschen?</button>
-        ) : (
-          <button className="btn ghost" onClick={() => setResetArmed(true)}>Alle Daten auf diesem Gerät löschen</button>
-        )}
-      </section>
+      <ConnectSheet open={connecting} onClose={() => setConnecting(false)} />
     </div>
   )
 }

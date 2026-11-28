@@ -1,0 +1,49 @@
+// Einladungen: Repo + Zugangsschlüssel + Modus als Code, Link oder QR-Code.
+// Der Code steht im #-Teil des Links und wird daher nie an einen Server übertragen.
+import { fromBase64, fromUtf8, toBase64, utf8 } from './backend.ts'
+
+export interface Invite {
+  repo: string
+  token: string
+  mode: 'write' | 'read'
+  name?: string
+  icon?: string
+  branch?: string
+}
+
+const PREFIX = 'rk1.'
+
+export function encodeInvite(inv: Invite): string {
+  const json = JSON.stringify({ r: inv.repo, t: inv.token, m: inv.mode === 'read' ? 'r' : 'w', n: inv.name, i: inv.icon, b: inv.branch })
+  return PREFIX + toBase64(utf8(json)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/** akzeptiert den Code selbst oder einen ganzen Einladungslink */
+export function decodeInvite(input: string): Invite | null {
+  const m = input.trim().match(/rk1\.([A-Za-z0-9_-]+)/)
+  if (!m) return null
+  try {
+    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/')
+    const o = JSON.parse(fromUtf8(fromBase64(b64 + '='.repeat((4 - (b64.length % 4)) % 4))))
+    if (typeof o.r !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(o.r) || typeof o.t !== 'string' || !o.t) return null
+    return {
+      repo: o.r, token: o.t, mode: o.m === 'r' ? 'read' : 'write',
+      ...(typeof o.n === 'string' ? { name: o.n } : {}),
+      ...(typeof o.i === 'string' ? { icon: o.i } : {}),
+      ...(typeof o.b === 'string' ? { branch: o.b } : {}),
+    }
+  } catch {
+    return null
+  }
+}
+
+export function inviteLink(inv: Invite, base = location.origin + location.pathname) {
+  return `${base}#/einladen/${encodeInvite(inv)}`
+}
+
+/** "https://github.com/a/b(.git)" oder "a/b" -> "a/b" */
+export function normalizeRepo(input: string): string | null {
+  const s = input.trim().replace(/\.git$/, '').replace(/\/+$/, '')
+  const m = s.match(/(?:github\.com[/:])?([\w.-]+)\/([\w.-]+)$/)
+  return m ? `${m[1]}/${m[2]}` : null
+}

@@ -53,9 +53,16 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - **KI-Brücke in der App:** Ein Knopf kopiert eine Anweisung plus Rezept in die Zwischenablage (z.B. „Mach das vegetarisch“, „Rezept aus diesem Text erstellen“). Die Antwort wird in die App eingefügt, und vor dem Speichern zeigt die App die Änderungen an.
 - **Bild per KI:** Ein Knopf kopiert eine fertige Bild-Anweisung. Das Bild wird in ChatGPT erzeugt und dann hochgeladen oder direkt von ChatGPT ins Repo gelegt (`recipes/<rezept>/image.jpg`).
 
-### Import
-- Import eines JSON-Exports der alten Rezept-App in eine beliebige Sammlung (in der App unter „Mehr“).
-- Die 69 Rezepte aus `rezepte-stand-neu.json` liegen bereits im Repo `rezeptkiste-familie` (Skript `scripts/export-to-collection.ts`).
+### Abgleich mit GitHub (umgesetzt)
+- Sammlung verbinden per Einladung (QR-Code scannen oder Link einfügen) oder direkt mit Repo + Zugangsschlüssel. Einrichtung: [EINRICHTUNG.md](EINRICHTUNG.md).
+- Automatischer Abgleich: beim Öffnen, kurz nach jeder Änderung, jede Minute. Status unter dem Sammlungsnamen, Tippen gleicht sofort ab.
+- Drei-Wege-Zusammenführung: Rezepte pro Feld, Wochenplan und Einkaufsliste pro Eintrag. Fotos werden mit übertragen.
+- Ein Commit pro Abgleich. Hat jemand zwischendurch geschrieben, wird neu eingelesen und erneut versucht.
+- „Nur ansehen“: Änderungen auf dem Gerät gesperrt, es wird nie hochgeladen.
+- Fehlerhafte Dateien im Repo werden gemeldet, aber nicht überschrieben oder gelöscht.
+
+### Altbestand
+- Die 69 Rezepte aus dem Export der alten Rezept-App liegen im Repo `rezeptkiste-familie` (umgewandelt mit `scripts/export-to-collection.ts`). Einen JSON-Import in der App gibt es nicht mehr.
 - Bilder aus dem Export werden später ergänzt (im Export sind nur Dateinamen enthalten).
 
 ## Offen

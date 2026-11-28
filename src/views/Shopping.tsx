@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent } from 'react'
-import { activeData, addToShopping, clearDoneShopping, removeShopping, toggleShopping, useStore } from '../lib/store.ts'
+import { activeData, addToShopping, clearDoneShopping, isReadOnly, removeShopping, toggleShopping, useStore } from '../lib/store.ts'
 import { formatAmount } from '../lib/scale.ts'
 import type { ShoppingItem } from '../lib/model.ts'
 import { Empty, Icon } from '../components/ui.tsx'
@@ -8,6 +8,7 @@ export function Shopping() {
   const items = useStore((s) => activeData(s).shopping)
   const recipes = useStore((s) => activeData(s).recipes)
   const [text, setText] = useState('')
+  const readOnly = useStore((s) => isReadOnly(s))
   const open = items.filter((i) => !i.done)
   const done = items.filter((i) => i.done)
   const nameOf = (id: string) => recipes.find((r) => r.id === id)?.name
@@ -29,10 +30,11 @@ export function Shopping() {
         {open.length > 0 && <span className="topbar-count">{open.length} offen</span>}
       </header>
 
-      <form className="add-row" onSubmit={(e) => { e.preventDefault(); add() }}>
+      {readOnly && <p className="hint center">👁 Diese Sammlung ist nur zum Ansehen freigegeben.</p>}
+      {!readOnly && <form className="add-row" onSubmit={(e) => { e.preventDefault(); add() }}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Hinzufügen, z.B. 2 l Milch" enterKeyHint="done" />
         <button className="btn primary square" type="submit" aria-label="Hinzufügen" disabled={!text.trim()}><Icon name="plus" /></button>
-      </form>
+      </form>}
 
       {items.length === 0 ? (
         <Empty icon="🧺" title="Die Liste ist leer">

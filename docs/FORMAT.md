@@ -119,22 +119,29 @@ Use either a flat list or only sections, not both mixed.
 
 ## plans/<YYYY>-W<ww>.yaml
 
+One file per ISO week (Monday to Sunday).
+
 ```yaml
 week: 2026-W48
 days:
   2026-11-23:
-    - { meal: Abendessen, recipe: r-7k2m9x4q, servings: 4 }
+    - { id: p-a1b2c3d4, meal: Abendessen, recipe: r-7k2m9x4q, servings: 4 }
   2026-11-24:
-    - { meal: Mittagessen, text: Reste }
-    - { meal: Abendessen, recipe: r-p3x8d1aa, servings: 2 }
+    - { id: p-e5f6g7h8, meal: Mittagessen, text: Reste }
+    - { id: p-i9j0k1l2, meal: Abendessen, recipe: r-p3x8d1aa, servings: 2 }
 ```
 
-Each entry has either `recipe` (an `id`) or `text`.
+- Each entry has either `recipe` (a recipe `id`) or `text`.
+- `id`: `p-` + 8 random chars. Keep existing ids; omit it for new entries (the app assigns one).
+- `meal`: `Frühstück`, `Mittagessen`, `Abendessen` or `Snack`.
 
 ## shopping-list.yaml
 
 ```yaml
 items:
-  - { name: Mandeln, amount: 70, unit: g, done: false, recipes: [r-7k2m9x4q] }
-  - { name: Spülmittel, done: true }
+  - { id: s-a1b2c3d4, name: Mandeln, amount: 70, unit: g, done: false, recipes: [ r-7k2m9x4q ] }
+  - { id: s-e5f6g7h8, name: Spülmittel, done: true }
 ```
+
+- `id`: `s-` + 8 random chars. Keep existing ids; omit it for new items.
+- Metric amounts are stored in `g` / `ml` (the app shows kg / l from 1000 on).

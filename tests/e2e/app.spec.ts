@@ -1,7 +1,15 @@
-import { cards, expect, openRecipe, test } from './fixtures.ts'
+import { cards, expect, newLocalCollection, openRecipe, test } from './fixtures.ts'
 
-test.describe('Import & Galerie', () => {
-  test('importiert alle Rezepte in die Standard-Sammlung „Privat“', async ({ app }) => {
+test.describe('Galerie', () => {
+  test('neue Installation: leere Sammlung „Privat“ mit Verbinden und Beispielen', async ({ blank }) => {
+    await expect(blank.locator('.collection-switch')).toHaveText(/Privat/)
+    await expect(blank.getByText('Noch keine Rezepte')).toBeVisible()
+    await expect(blank.getByRole('button', { name: 'Sammlung verbinden' })).toBeVisible()
+    await blank.getByRole('button', { name: 'Beispielrezepte laden' }).click()
+    await expect(cards(blank)).toHaveCount(4)
+  })
+
+  test('zeigt die Rezepte der Standard-Sammlung „Privat“', async ({ app }) => {
     await expect(app.locator('.collection-switch')).toHaveText(/Privat/)
     await expect(cards(app)).toHaveCount(4)
   })
@@ -12,19 +20,11 @@ test.describe('Import & Galerie', () => {
     await expect(app.locator('.collection-row', { hasText: 'Privat' })).toContainText('nur auf diesem Gerät, keine Sicherung')
   })
 
-  test('Import überlebt sofortiges Neuladen', async ({ app }) => {
-    await app.reload()
-    await expect(cards(app)).toHaveCount(4)
-  })
-
-  test('erkennt doppelte Rezepte beim erneuten Import', async ({ app }) => {
-    await app.goto('#/mehr')
-    await app.locator('input[type=file][accept*=json]').setInputFiles(
-      (await import('./fixtures.ts')).EXPORT_FILE,
-    )
-    await app.getByRole('button', { name: 'Importieren', exact: true }).click()
-    await expect(app.getByText('0 Rezepte importiert, 4 schon vorhanden')).toBeVisible()
-    await expect(cards(app)).toHaveCount(4)
+  test('neue Rezepte überleben sofortiges Neuladen', async ({ blank }) => {
+    await blank.getByRole('button', { name: 'Beispielrezepte laden' }).click()
+    await expect(cards(blank)).toHaveCount(4)
+    await blank.reload()
+    await expect(cards(blank)).toHaveCount(4)
   })
 
   test('wechselt zwischen Liste und drei Kachelgrößen und merkt sich die Wahl', async ({ app }) => {
@@ -206,13 +206,12 @@ test.describe('Wochenplan', () => {
 
 test.describe('Sammlungen', () => {
   test('Standard-Sammlung festlegen – sie öffnet sich beim Start', async ({ app }) => {
-    await app.getByRole('link', { name: /Mehr/ }).click()
-    await app.getByPlaceholder(/Neue Sammlung/).fill('Familie')
-    await app.getByRole('button', { name: 'Anlegen' }).click()
-    const familie = app.locator('.collection-row', { hasText: 'Familie' })
-    await familie.getByRole('button', { name: 'Als Standard' }).click()
-    await expect(familie.locator('.tag-default')).toHaveText('Standard')
-    await expect(app.locator('.collection-row', { hasText: 'Privat' }).getByRole('button', { name: 'Als Standard' })).toBeVisible()
+    await newLocalCollection(app, 'Familie')
+    await app.getByRole('button', { name: 'Optionen für Familie' }).click()
+    await app.getByRole('button', { name: 'Als Standard festlegen' }).click()
+    await app.keyboard.press('Escape')
+    await expect(app.locator('.collection-row', { hasText: 'Familie' }).locator('.tag-default')).toHaveText('Standard')
+    await expect(app.locator('.collection-row', { hasText: 'Privat' }).locator('.tag-default')).toHaveCount(0)
 
     await app.reload()
     await app.getByRole('link', { name: /Rezepte/ }).click()
@@ -221,11 +220,10 @@ test.describe('Sammlungen', () => {
   })
 
   test('neue Sammlung anlegen, Rezept hineinkopieren, wechseln', async ({ app }) => {
-    await app.getByRole('link', { name: /Mehr/ }).click()
-    await app.getByPlaceholder(/Neue Sammlung/).fill('Weihnachten')
-    await app.getByRole('button', { name: 'Anlegen' }).click()
-
+    await newLocalCollection(app, 'Weihnachten')
     await app.getByRole('link', { name: /Rezepte/ }).click()
+    await app.locator('.collection-switch').click()
+    await app.getByRole('dialog').getByRole('button', { name: /Privat/ }).click()
     await openRecipe(app, 'Testbrötchen')
     await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
     await app.getByRole('button', { name: /Weihnachten kopieren/ }).click()

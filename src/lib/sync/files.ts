@@ -1,0 +1,113 @@
+// Wochenplan und Einkaufsliste <-> Dateien im Repo (docs/FORMAT.md)
+import YAML from 'yaml'
+import type { Plan, PlanEntry, ShoppingItem } from '../model.ts'
+import { newId } from '../model.ts'
+import { isoDate, isoWeek, parseDate } from '../dates.ts'
+
+export const RECIPE_RE = /^recipes\/([^/]+)\/recipe\.md$/
+export const IMAGE_RE = /^recipes\/([^/]+)\/(image(?:-(\d+))?\.(?:jpe?g|png|webp))$/i
+export const PLAN_RE = /^plans\/(\d{4}-W\d{2})\.yaml$/
+export const SHOPPING_PATH = 'shopping-list.yaml'
+export const COLLECTION_PATH = 'collection.yaml'
+
+export const recipePath = (slug: string) => `recipes/${slug}/recipe.md`
+
+/** jede Zeile einrücken (ohne Leerzeichen hinter dem letzten Zeilenumbruch) */
+const indent = (text: string, pad: string) =>
+  text.trimEnd().split('\n').map((l) => pad + l).join('\n') + '\n'
+
+function flowItems(list: Record<string, unknown>[]) {
+  // jede Zeile als { ... } – kompakt und gut diffbar
+  const doc = new YAML.Document(list)
+  YAML.visit(doc, { Map(_, node) { node.flow = true } })
+  return doc.toString({ lineWidth: 0, flowCollectionPadding: true })
+}
+
+const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) as Partial<T>
+
+// ---------- Wochenplan ----------
+
+export function weekKey(date: string) {
+  const { year, week } = isoWeek(parseDate(date))
+  return `${year}-W${String(week).padStart(2, '0')}`
+}
+
+export const planPath = (week: string) => `plans/${week}.yaml`
+
+/** Plan in Wochendateien aufteilen */
+export function planToFiles(plan: Plan): Record<string, string> {
+  const weeks = new Map<string, Plan>()
+  for (const [date, entries] of Object.entries(plan)) {
+    if (!entries.length) continue
+    const w = weekKey(date)
+    if (!weeks.has(w)) weeks.set(w, {})
+    weeks.get(w)![date] = entries
+  }
+  const out: Record<string, string> = {}
+  for (const [w, days] of [...weeks].sort()) {
+    let text = `week: ${w}\ndays:\n`
+    for (const date of Object.keys(days).sort()) {
+      const items = days[date].map((e) => clean({ id: e.id, meal: e.meal, recipe: e.recipe, text: e.text, servings: e.servings }))
+      text += `  ${date}:\n` + indent(flowItems(items), '    ')
+    }
+    out[planPath(w)] = text
+  }
+  return out
+}
+
+export function parsePlanFile(text: string): Plan {
+  const o = (YAML.parse(text) ?? {}) as { days?: Record<string, unknown> }
+  const plan: Plan = {}
+  for (const [rawDate, list] of Object.entries(o.days ?? {})) {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : isoDate(new Date(rawDate))
+    if (!Array.isArray(list)) continue
+    const entries: PlanEntry[] = []
+    for (const v of list) {
+      if (!v || typeof v !== 'object') continue
+      const e = v as Record<string, unknown>
+      const recipe = typeof e.recipe === 'string' ? e.recipe : undefined
+      const t = typeof e.text === 'string' ? e.text : undefined
+      if (!recipe && !t) continue
+      entries.push(clean({
+        id: typeof e.id === 'string' ? e.id : newId('p'),
+        meal: typeof e.meal === 'string' ? e.meal : 'Abendessen',
+        recipe,
+        text: t,
+        servings: typeof e.servings === 'number' ? e.servings : undefined,
+      }) as PlanEntry)
+    }
+    if (entries.length) plan[date] = entries
+  }
+  return plan
+}
+
+// ---------- Einkaufsliste ----------
+
+export function shoppingToText(items: ShoppingItem[]): string {
+  if (!items.length) return 'items: []\n'
+  const rows = items.map((i) => clean({
+    id: i.id, name: i.name, amount: i.amount != null ? Math.round(i.amount * 1000) / 1000 : undefined, unit: i.unit, done: i.done,
+    recipes: i.recipes?.length ? i.recipes : undefined,
+  }))
+  return 'items:\n' + indent(flowItems(rows), '  ')
+}
+
+export function parseShopping(text: string): ShoppingItem[] {
+  const o = (YAML.parse(text) ?? {}) as { items?: unknown[] }
+  const out: ShoppingItem[] = []
+  for (const v of o.items ?? []) {
+    if (!v || typeof v !== 'object') continue
+    const i = v as Record<string, unknown>
+    if (typeof i.name !== 'string' || !i.name.trim()) continue
+    out.push(clean({
+      id: typeof i.id === 'string' ? i.id : newId('s'),
+      name: i.name.trim(),
+      amount: typeof i.amount === 'number' ? i.amount : undefined,
+      unit: typeof i.unit === 'string' ? i.unit : undefined,
+      done: i.done === true,
+      recipes: Array.isArray(i.recipes) ? i.recipes.filter((x): x is string => typeof x === 'string') : undefined,
+    }) as ShoppingItem)
+  }
+  return out.map((i) => ({ ...i, done: i.done ?? false }))
+}
+

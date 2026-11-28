@@ -4,6 +4,7 @@ Rezept-App für die Familie: offline auf dem Handy, Portionen umrechnen, Wochenp
 
 - Funktionsumfang: [docs/FUNKTIONEN.md](docs/FUNKTIONEN.md)
 - Datenformat der Sammlungen: [docs/FORMAT.md](docs/FORMAT.md)
+- Sammlung mit GitHub sichern und teilen: [docs/EINRICHTUNG.md](docs/EINRICHTUNG.md)
 
 ## Installation
 
