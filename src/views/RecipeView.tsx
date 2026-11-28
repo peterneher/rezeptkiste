@@ -5,9 +5,11 @@ import {
 } from '../lib/store.ts'
 import { ALLERGEN_LABELS, DIET_LABELS, difficultyLabel, formatTime, mealLabel, MEALS } from '../lib/labels.ts'
 import { formatAmount, scaleFactor } from '../lib/scale.ts'
-import { locale, useT } from '../lib/i18n.ts'
+import { locale, messages, useT } from '../lib/i18n.ts'
 import { Picto } from '../components/Picto.tsx'
-import type { Recipe } from '../lib/model.ts'
+import type { ImageCredit, Recipe } from '../lib/model.ts'
+import { creditLabel } from '../lib/imageSearch.ts'
+import { ImageSearchSheet } from '../components/imageSearch.tsx'
 import { addDays, dayMonth, isoDate, mondayOf, weekdayShort } from '../lib/dates.ts'
 import { back, go } from '../lib/router.ts'
 import { Chip, Empty, Icon, RecipeImage, Sheet, Stepper, toast } from '../components/ui.tsx'
@@ -25,6 +27,7 @@ export function RecipeView({ id }: { id: string }) {
   const [planOpen, setPlanOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -63,24 +66,40 @@ export function RecipeView({ id }: { id: string }) {
     toast(t.common.ingredientsAdded(items.length))
   }
 
+  /** neues Hauptbild; der Bildnachweis gilt immer nur für das Hauptbild */
+  const addMainImage = async (file: Blob, credit?: ImageCredit) => {
+    const key = await storeImage(file)
+    const fresh = activeData(getState()).recipes.find((r) => r.id === id) ?? recipe
+    saveRecipe({ ...fresh, images: [key, ...fresh.images], image_credit: credit })
+  }
+
   const onPhoto = async (file?: File) => {
     if (!file) return
     try {
-      const key = await storeImage(file)
-      const fresh = activeData(getState()).recipes.find((r) => r.id === id) ?? recipe
-      saveRecipe({ ...fresh, images: [key, ...fresh.images] })
+      await addMainImage(file)
       toast(t.recipe.photoSaved)
     } catch {
       toast(t.recipe.photoFailed)
     }
   }
 
+  const onWebImage = async (blob: Blob, credit: ImageCredit) => {
+    try {
+      await addMainImage(blob, credit)
+    } catch {
+      throw new Error(messages().imageSearch.readFailed)
+    }
+    toast(messages().imageSearch.taken)
+  }
+
   const removePhoto = async () => {
     const [first, ...rest] = recipe.images
     if (!first) return
     await deleteImage(first)
-    saveRecipe({ ...recipe, images: rest })
+    saveRecipe({ ...recipe, images: rest, image_credit: undefined })
   }
+
+  const credit = recipe.images.length > 0 ? recipe.image_credit : undefined
 
   const bringUrl = recipe.source
     ? `https://api.getbring.com/rest/bringrecipes/deeplink?url=${encodeURIComponent(recipe.source)}&source=web&baseQuantity=${recipe.servings.amount}&requestedQuantity=${servings}`
@@ -93,9 +112,13 @@ export function RecipeView({ id }: { id: string }) {
     <div className="page recipe-page">
       <div className="hero">
         <RecipeImage recipe={recipe} className="hero-img" />
+        {credit && (credit.url
+          ? <a className="hero-credit" href={credit.url} target="_blank" rel="noreferrer">{creditLabel(credit)}</a>
+          : <span className="hero-credit">{creditLabel(credit)}</span>)}
         <div className="hero-bar">
           <button className="icon-btn float" onClick={() => back('/')} aria-label={t.common.back}><Icon name="back" /></button>
           <div className="row gap-s">
+            {!readOnly && <button className="icon-btn float" onClick={() => setSearchOpen(true)} aria-label={t.imageSearch.title}><Icon name="imageSearch" /></button>}
             {!readOnly && <button className="icon-btn float" onClick={() => fileRef.current?.click()} aria-label={t.recipe.addPhoto}><Icon name="camera" /></button>}
             <button className="icon-btn float" onClick={() => setMenuOpen(true)} aria-label={t.recipe.moreActions}><Icon name="more" /></button>
           </div>
@@ -187,6 +210,7 @@ export function RecipeView({ id }: { id: string }) {
         )}
       </article>
 
+      {!readOnly && <ImageSearchSheet open={searchOpen} onClose={() => setSearchOpen(false)} initialQuery={recipe.name} onPick={onWebImage} />}
       <PlanSheet open={planOpen} onClose={() => setPlanOpen(false)} recipe={recipe} servings={servings} />
 
       <Sheet open={menuOpen} onClose={() => { setMenuOpen(false); setConfirmDelete(false) }} title={recipe.name}>
@@ -201,6 +225,11 @@ export function RecipeView({ id }: { id: string }) {
           {!readOnly && <li>
             <button className="list-row" onClick={() => { setMenuOpen(false); fileRef.current?.click() }}>
               <Icon name="camera" /><span className="grow">{t.recipe.addPhoto}</span>
+            </button>
+          </li>}
+          {!readOnly && <li>
+            <button className="list-row" onClick={() => { setMenuOpen(false); setSearchOpen(true) }}>
+              <Icon name="imageSearch" /><span className="grow">{t.imageSearch.title}</span>
             </button>
           </li>}
           {!readOnly && recipe.images.length > 0 && (

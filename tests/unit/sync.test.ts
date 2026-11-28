@@ -285,6 +285,46 @@ describe('Fotos', () => {
     expect(repo.paths().filter((p) => p.includes('image'))).toEqual(['recipes/dal/image.jpg'])
   })
 
+  it('neues Hauptbild wird image.jpg, das bisherige rückt nach – auch auf anderen Geräten', async () => {
+    const old = await a.images.store(new Uint8Array([1, 1]))
+    a.edit('Linsencurry', (r) => ({ ...r, images: [old] }))
+    await a.sync()
+    await b.sync()
+
+    const neu = await a.images.store(new Uint8Array([2, 2]))
+    const credit = { author: 'Anna', license: 'CC BY 4.0' }
+    a.edit('Linsencurry', (r) => ({ ...r, images: [neu, ...r.images], image_credit: credit }))
+    await a.sync()
+    expect(repo.binary('recipes/linsencurry/image.jpg')).toEqual(new Uint8Array([2, 2]))
+    expect(repo.binary('recipes/linsencurry/image-2.jpg')).toEqual(new Uint8Array([1, 1]))
+    expect(a.recipe('Linsencurry')!.images).toEqual([neu, old])
+
+    await b.sync()
+    const bImgs = b.recipe('Linsencurry')!.images.map((k) => [...b.blobs.get(k)!])
+    expect(bImgs).toEqual([[2, 2], [1, 1]])
+    expect(b.recipe('Linsencurry')!.image_credit).toEqual(credit)
+    expect((await a.sync()).committed).toBe(false)
+    expect((await b.sync()).committed).toBe(false)
+  })
+
+  it('Hauptbild ersetzen: neues Bild landet als image.jpg', async () => {
+    const old = await a.images.store(new Uint8Array([1, 1]))
+    a.edit('Linsencurry', (r) => ({ ...r, images: [old] }))
+    await a.sync()
+    await b.sync()
+
+    const neu = await a.images.store(new Uint8Array([3, 3]))
+    a.edit('Linsencurry', (r) => ({ ...r, images: [neu] }))
+    await a.sync()
+    expect(repo.paths().filter((p) => p.includes('image'))).toEqual(['recipes/linsencurry/image.jpg'])
+    expect(repo.binary('recipes/linsencurry/image.jpg')).toEqual(new Uint8Array([3, 3]))
+
+    await b.sync()
+    expect(b.recipe('Linsencurry')!.images.map((k) => [...b.blobs.get(k)!])).toEqual([[3, 3]])
+    expect((await a.sync()).committed).toBe(false)
+    expect((await b.sync()).committed).toBe(false)
+  })
+
   it('PNG im Repo wird als verkleinertes JPEG übernommen und ersetzt', async () => {
     await repo.write({ 'recipes/linsencurry/image.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]) })
     await a.sync()

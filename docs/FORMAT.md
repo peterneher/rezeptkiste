@@ -50,6 +50,7 @@ diet: [vegan, vegetarian, gluten-free, lactose-free, sugar-free]
 allergens: [nuts]
 nutrition_per_serving: { kcal: 209, fat: 18, carbs: 4, protein: 6 }
 source: https://www.example.de/rezept
+image_credit: { author: Anna Beispiel, license: CC BY 4.0, url: https://commons.wikimedia.org/wiki/File:Pesto.jpg }
 created: 2026-11-28
 updated: 2026-11-28
 ingredients:
@@ -84,6 +85,7 @@ Hält sich mit Öl bedeckt ca. 1 Woche im Kühlschrank.
 | `allergens` | no | any of the 14 EU allergens: `gluten`, `crustaceans`, `egg`, `fish`, `peanuts`, `soy`, `milk`, `nuts`, `celery`, `mustard`, `sesame`, `sulphites`, `lupin`, `molluscs` |
 | `nutrition_per_serving` | no | `{ kcal, fat, carbs, protein }`, numbers, per serving |
 | `source` | no | URL of the original recipe |
+| `image_credit` | no | `{ author?, license?, url? }` credit for the main image `image.jpg` (author, license such as `CC BY 4.0`, page the image comes from). Set by the app's online image search. Remove it when you replace `image.jpg` with an image of your own. |
 | `created`, `updated` | yes | `YYYY-MM-DD`. Set `updated` on every change. |
 | `ingredients` | yes | see below |
 

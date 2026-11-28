@@ -148,7 +148,8 @@ function updateData(id: string, fn: (d: CollectionData) => CollectionData, opts:
   update((s) => ({ ...s, data: { ...s.data, [id]: fn(s.data[id] ?? emptyData()) } }), opts.persist)
   if (!opts.local) scheduleSync(id)
 }
-const updateActive = (fn: (d: CollectionData) => CollectionData, opts?: { local?: boolean }) => updateData(state.active, fn, opts)
+const updateActive = (fn: (d: CollectionData) => CollectionData, opts?: { local?: boolean; persist?: 'debounced' | 'now' }) =>
+  updateData(state.active, fn, opts)
 
 export function useStore<T>(selector: (s: State) => T): T {
   return useSyncExternalStore(
@@ -173,10 +174,13 @@ export function addRecipes(recipes: Recipe[], collectionId = state.active) {
 
 export function saveRecipe(recipe: Recipe) {
   const r = { ...recipe, updated: today() }
+  // Bildänderungen sofort sichern: sonst verweist der Zustand nach schnellem Neuladen nicht auf das schon gespeicherte Bild
+  const before = activeData(state).recipes.find((x) => x.id === r.id)
+  const imagesChanged = before?.images.join() !== r.images.join()
   updateActive((d) => {
     const exists = d.recipes.some((x) => x.id === r.id)
     return { ...d, recipes: exists ? d.recipes.map((x) => (x.id === r.id ? r : x)) : [...d.recipes, r] }
-  })
+  }, { persist: imagesChanged ? 'now' : 'debounced' })
 }
 
 export function deleteRecipe(id: string) {

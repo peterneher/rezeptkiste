@@ -25,6 +25,16 @@ describe('recipeToMarkdown / markdownToRecipe', () => {
     expect(md).toContain('\n---\n\n1. Mandeln rösten.\n2. Alles fein pürieren.\n')
   })
 
+  it('schreibt und liest den Bildnachweis', () => {
+    const r: Recipe = { ...byName('Schnelles Pesto'), image_credit: { author: 'Anna: Köchin', license: 'CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:Pesto.jpg' } }
+    const md = recipeToMarkdown(r)
+    expect(md).toMatch(/\nimage_credit: \{ author: "Anna: Köchin", license: CC BY-SA 4\.0, url: .*File:Pesto\.jpg \}\n/)
+    expect(markdownToRecipe(md, r.slug)).toEqual(persisted(r))
+    // leerer Nachweis fällt weg
+    const empty = markdownToRecipe(md.replace(/image_credit: .*\n/, 'image_credit: { author: "" }\n'), r.slug)
+    expect(empty.image_credit).toBeUndefined()
+  })
+
   it('schreibt Abschnitte für Zutaten und Schritte', () => {
     const md = recipeToMarkdown(byName('Testbrötchen'))
     expect(md).toContain('  - section: Vorteig\n    items:\n      - { amount: 100, unit: g, name: Mehl }')
