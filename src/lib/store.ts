@@ -199,7 +199,7 @@ export function copyRecipeTo(id: string, collectionId: string) {
 const imageUrls = new Map<string, string>()
 
 export async function storeImage(file: Blob): Promise<string> {
-  const blob = await downscale(file, 1600)
+  const blob = await downscale(file, IMAGE_MAX_PX)
   const key = newId('img')
   await set('img:' + key, blob)
   return key
@@ -221,8 +221,30 @@ export async function deleteImage(key: string) {
   imageUrls.delete(key)
 }
 
+const IMAGE_MAX_PX = 1600
+const IMAGE_MAX_BYTES = 1_000_000
+
+/** Bild aus dem Repo: als verkleinertes JPEG zurückgeben, wenn es kein JPEG, zu groß oder zu schwer ist */
+async function normalizeImage(bytes: Uint8Array): Promise<Uint8Array | undefined> {
+  let bmp: ImageBitmap
+  try {
+    bmp = await createImageBitmap(new Blob([bytes as BlobPart]))
+  } catch {
+    return undefined // nicht lesbar – unverändert lassen
+  }
+  const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+  if (isJpeg && bytes.length <= IMAGE_MAX_BYTES && Math.max(bmp.width, bmp.height) <= IMAGE_MAX_PX) {
+    bmp.close()
+    return undefined
+  }
+  return new Uint8Array(await (await toJpeg(bmp, IMAGE_MAX_PX)).arrayBuffer())
+}
+
 async function downscale(file: Blob, max: number): Promise<Blob> {
-  const bmp = await createImageBitmap(file)
+  return toJpeg(await createImageBitmap(file), max)
+}
+
+function toJpeg(bmp: ImageBitmap, max: number): Promise<Blob> {
   const f = Math.min(1, max / Math.max(bmp.width, bmp.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bmp.width * f)
@@ -243,6 +265,7 @@ const imageStore: ImageStore = {
     return key
   },
   remove: deleteImage,
+  normalize: normalizeImage,
 }
 
 // ---------- Filter, Suche, Sortierung ----------

@@ -35,7 +35,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - **Portionen umrechnen.** Zutaten ohne Menge („n.B.“, „etwas“) bleiben unverändert.
 - **Kochmodus:** große Schrift, Schritt für Schritt, Bildschirm bleibt an.
 - **Bearbeiten** auf dem Handy: alle Felder, Zutaten und Schritte inkl. Abschnitten, Umsortieren.
-- **Bilder:** hochladen oder mit der Kamera aufnehmen, automatisch verkleinert.
+- **Bilder:** hochladen oder mit der Kamera aufnehmen, automatisch verkleinert (JPEG, höchstens 1600 px). Bilder, die direkt ins Repo gelegt werden (z. B. PNG aus ChatGPT), wandelt der Abgleich ebenso um und ersetzt sie im Repo.
 
 ### Wochenplaner (eigener Tab)
 - Gehört zu einer Sammlung, in einer geteilten Sammlung ist der Plan für alle gleich.

@@ -21,7 +21,7 @@ Field names are English; all content (names, steps, units, tags) is German.
 ```
 
 - `<slug>`: lowercase, `a-z0-9-` only, umlauts transliterated (`ä→ae`, `ö→oe`, `ü→ue`, `ß→ss`). Folder names may change; recipes are referenced by `id`, never by folder.
-- Images: JPEG, longest side ≤ 1600 px. `image.jpg` is the main image.
+- Images: JPEG only, longest side ≤ 1600 px, file ≤ 1 MB. `image.jpg` is the main image. The app converts anything else (PNG, WebP, larger images) to a smaller JPEG on its next sync and replaces the file in the repo — so it still works, but please save a small JPEG right away.
 
 ## collection.yaml
 

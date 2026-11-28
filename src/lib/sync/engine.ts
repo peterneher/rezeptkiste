@@ -27,6 +27,8 @@ export interface ImageStore {
   read(key: string): Promise<Uint8Array | undefined>
   store(bytes: Uint8Array): Promise<string>
   remove(key: string): Promise<void>
+  /** Bild aus dem Repo prüfen: liefert ein verkleinertes JPEG, wenn es kein JPEG oder zu groß ist, sonst undefined */
+  normalize?(bytes: Uint8Array): Promise<Uint8Array | undefined>
 }
 
 export interface SyncInput {
@@ -288,14 +290,30 @@ async function syncOnce({ backend, collection, data, meta, readOnly = false, ima
         continue
       }
       // neu oder geändert im Repo -> herunterladen
-      const key = await images.store(await backend.readBinary(sha))
+      const bytes = await backend.readBinary(sha)
+      // kein JPEG oder zu groß (z. B. PNG direkt aus ChatGPT): verkleinert übernehmen und im Repo ersetzen
+      const fixed = await images.normalize?.(bytes)
+      const key = await images.store(fixed ?? bytes)
       if (m) {
         keys = keys.filter((k) => k !== m.key)
         await images.remove(m.key)
       }
       if (/\/image\.[a-z]+$/i.test(p)) keys.unshift(key)
       else keys.push(key)
-      newMeta.images[p] = { sha, key }
+      if (fixed && !readOnly) {
+        let target = p.replace(/\.[a-z]+$/i, '.jpg')
+        if (target !== p) {
+          let n = Number(p.match(IMAGE_RE)?.[3] ?? 1)
+          const used = (q: string) => remoteImages.has(q) || q in newMeta.images
+          while (used(target)) target = `${folder}/image-${++n}.jpg`
+          deletePath(p)
+        }
+        changes.push({ path: target, binary: fixed })
+        newMeta.images[target] = { sha: await gitBlobSha(fixed), key }
+        pushedImages++
+      } else {
+        newMeta.images[p] = { sha, key }
+      }
       pulled++
     }
     // im Repo gelöschte Bilder

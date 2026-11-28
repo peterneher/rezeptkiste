@@ -23,6 +23,8 @@ class Device {
       return k
     },
     remove: async (k) => void this.blobs.delete(k),
+    // Stellvertreter fürs Verkleinern: PNG (0x89…), WebP (0x52…) und alles über 8 Bytes wird "umgewandelt"
+    normalize: async (b) => (b[0] === 0x89 || b[0] === 0x52 || b.length > 8 ? new Uint8Array([0xff, 0xd8, 0xff, b.length]) : undefined),
   }
   constructor(readonly repo: FakeRepo, readonly readOnly = false) {}
 
@@ -281,6 +283,36 @@ describe('Fotos', () => {
     await a.sync()
     expect(a.recipe('Linsencurry')!.images).toEqual([key])
     expect(repo.paths().filter((p) => p.includes('image'))).toEqual(['recipes/dal/image.jpg'])
+  })
+
+  it('PNG im Repo wird als verkleinertes JPEG übernommen und ersetzt', async () => {
+    await repo.write({ 'recipes/linsencurry/image.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]) })
+    await a.sync()
+    expect(repo.paths().filter((p) => p.includes('image'))).toEqual(['recipes/linsencurry/image.jpg'])
+    const ak = a.recipe('Linsencurry')!.images[0]
+    expect(a.blobs.get(ak)).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 4]))
+    await b.sync()
+    expect(b.blobs.get(b.recipe('Linsencurry')!.images[0])).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 4]))
+    expect((await a.sync()).committed).toBe(false)
+    expect((await b.sync()).committed).toBe(false)
+  })
+
+  it('zu großes JPEG wird an gleicher Stelle verkleinert, vorhandenes Hauptbild bleibt', async () => {
+    const key = await a.images.store(new Uint8Array([0xff, 0xd8, 0xff, 1]))
+    a.edit('Linsencurry', (r) => ({ ...r, images: [key] }))
+    await a.sync()
+    await repo.write({
+      'recipes/linsencurry/image-2.jpg': new Uint8Array(20).fill(0xff),
+      'recipes/linsencurry/image.webp': new Uint8Array([0x52, 0x49]),
+    })
+    await b.sync()
+    expect(repo.paths().filter((p) => p.includes('image')).sort()).toEqual([
+      'recipes/linsencurry/image-2.jpg', 'recipes/linsencurry/image-3.jpg', 'recipes/linsencurry/image.jpg',
+    ])
+    expect(repo.binary('recipes/linsencurry/image-2.jpg')).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 20]))
+    await a.sync()
+    expect(a.recipe('Linsencurry')!.images).toHaveLength(3)
+    expect((await a.sync()).committed).toBe(false)
   })
 })
 

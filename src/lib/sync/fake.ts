@@ -94,6 +94,12 @@ export class FakeRepo implements RepoBackend {
     return sha ? fromUtf8(this.blob(sha)) : undefined
   }
 
+  /** aktueller Inhalt einer Binärdatei */
+  binary(path: string) {
+    const sha = this.head ? this.commits.get(this.head)!.files.get(path) : undefined
+    return sha ? this.blob(sha) : undefined
+  }
+
   paths() {
     return this.head ? [...this.commits.get(this.head)!.files.keys()].sort() : []
   }
