@@ -186,8 +186,8 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
               </p>
             )}
             {error && <p className="hint warn-text">{error}</p>}
-            <button className="btn primary wide" disabled={!invite || busy} onClick={() => invite && connect(invite)}>
-              {busy ? 'Verbinde …' : 'Verbinden'}
+            <button className="btn primary wide" disabled={!invite || busy} aria-busy={busy} onClick={() => invite && connect(invite)}>
+              {busy ? <><span className="spinner" aria-hidden /> Verbinde …</> : 'Verbinden'}
             </button>
           </div>
         )
@@ -200,7 +200,7 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
         }}>
           <label className="field">
             <span>Repo</span>
-            <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="peterneher/rezeptkiste-familie" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+            <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="benutzername/meine-rezepte" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           </label>
           <label className="field">
             <span>Zugangsschlüssel (Fine-grained Token)</span>
@@ -212,8 +212,8 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
           </div>
           <p className="hint">So legst du ein privates Repo und einen Schlüssel an: <a href={TOKEN_HELP} target="_blank" rel="noreferrer">Anleitung</a></p>
           {error && <p className="hint warn-text">{error}</p>}
-          <button className="btn primary wide" type="submit" disabled={!repo.trim() || !token.trim() || busy}>
-            {busy ? 'Verbinde …' : 'Verbinden'}
+          <button className="btn primary wide" type="submit" disabled={!repo.trim() || !token.trim() || busy} aria-busy={busy}>
+            {busy ? <><span className="spinner" aria-hidden /> Verbinde …</> : 'Verbinden'}
           </button>
         </form>
       )}

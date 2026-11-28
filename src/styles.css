@@ -540,6 +540,8 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 .sync-badge.muted { background: var(--surface-2); color: var(--ink-2); }
 .spin { display: inline-block; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.spinner { width: 1.05em; height: 1.05em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; flex: none; animation: spin .8s linear infinite; }
+.btn[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
 .tabs { margin-bottom: 14px; }
 .form { display: grid; gap: 12px; }
 .field textarea, .field input {
