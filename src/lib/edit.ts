@@ -1,0 +1,278 @@
+// Bearbeiten von Rezepten: Formular-Entwurf (nur Texte) <-> Rezept, inkl. Prüfung der Eingaben.
+import type { Allergen, Diet, Difficulty, Ingredient, IngredientSection, Nutrition, Recipe, StepSection } from './model.ts'
+
+export interface IngredientDraft {
+  key: string
+  amount: string
+  unit: string
+  /** Name und Hinweis in einem Feld: "Mehl, gesiebt" */
+  text: string
+  /** ursprüngliche Menge, solange der Mengen-Text unverändert ist (keine Rundungsverluste) */
+  raw?: { text: string; value: number }
+}
+
+export interface IngredientSectionDraft {
+  key: string
+  title: string
+  items: IngredientDraft[]
+}
+
+export interface StepDraft {
+  key: string
+  text: string
+}
+
+export interface StepSectionDraft {
+  key: string
+  title: string
+  steps: StepDraft[]
+}
+
+export interface RecipeDraft {
+  name: string
+  description: string
+  category: string
+  servingsAmount: string
+  servingsUnit: string
+  time: string
+  difficulty?: Difficulty
+  tags: string
+  diet: Diet[]
+  allergens: Allergen[]
+  kcal: string
+  protein: string
+  carbs: string
+  fat: string
+  source: string
+  tips: string
+  ingredients: IngredientSectionDraft[]
+  steps: StepSectionDraft[]
+}
+
+export type DraftErrors = Record<string, string>
+
+let keyCounter = 0
+/** stabile Schlüssel für React-Listen (Umsortieren) */
+export const draftKey = () => `k${++keyCounter}`
+
+// ---------- Mengen ----------
+
+const VULGAR: Record<string, number> = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 }
+
+/** "1,5", "1.5", "½", "1 ½", "1½", "3/4", "1 1/2" -> Zahl; leer -> null; ungültig -> undefined */
+export function parseAmount(text: string): number | null | undefined {
+  const s = text.trim()
+  if (!s) return null
+  let m = /^\d+(?:[.,]\d+)?$/.exec(s)
+  if (m) return Number(s.replace(',', '.'))
+  m = /^(?:(\d+)\s*)?([¼½¾⅓⅔⅛])$/.exec(s)
+  if (m) return Number(m[1] ?? 0) + VULGAR[m[2]]
+  // Bruch, mit Leerzeichen getrennt von einer ganzen Zahl davor: "3/4", "1 1/2"
+  m = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(s)
+  if (m && Number(m[3]) > 0) return Number(m[1] ?? 0) + Number(m[2]) / Number(m[3])
+  return undefined
+}
+
+/** Menge für das Eingabefeld: deutsches Komma, höchstens 3 Nachkommastellen */
+export function amountText(n?: number): string {
+  if (n == null) return ''
+  return n.toLocaleString('de-DE', { maximumFractionDigits: 3, useGrouping: false })
+}
+
+/** Zahl ≥ 0 aus einem Eingabefeld; leer -> null; ungültig -> undefined */
+function parseNumber(text: string): number | null | undefined {
+  const s = text.trim()
+  if (!s) return null
+  const n = Number(s.replace(',', '.'))
+  return Number.isFinite(n) && n >= 0 ? n : undefined
+}
+
+const numText = (n?: number) => (n == null ? '' : String(n).replace('.', ','))
+
+// ---------- Rezept -> Entwurf ----------
+
+export const emptyIngredient = (): IngredientDraft => ({ key: draftKey(), amount: '', unit: '', text: '' })
+export const emptyStep = (): StepDraft => ({ key: draftKey(), text: '' })
+
+function ingredientDraft(i: Ingredient): IngredientDraft {
+  const amount = amountText(i.amount)
+  return {
+    key: draftKey(),
+    amount,
+    unit: i.unit ?? '',
+    text: i.note ? `${i.name}, ${i.note}` : i.name,
+    raw: i.amount != null ? { text: amount, value: i.amount } : undefined,
+  }
+}
+
+export function toDraft(r: Recipe): RecipeDraft {
+  const n = r.nutrition_per_serving ?? {}
+  const ingredients: IngredientSectionDraft[] = r.ingredients.map((s) => ({
+    key: draftKey(), title: s.title, items: s.items.map(ingredientDraft),
+  }))
+  const steps: StepSectionDraft[] = r.steps.map((s) => ({
+    key: draftKey(), title: s.title, steps: s.steps.map((text) => ({ key: draftKey(), text })),
+  }))
+  // immer mindestens ein Abschnitt mit einer leeren Zeile zum Losschreiben
+  if (!ingredients.length) ingredients.push({ key: draftKey(), title: '', items: [] })
+  if (!steps.length) steps.push({ key: draftKey(), title: '', steps: [] })
+  return {
+    name: r.name,
+    description: r.description ?? '',
+    category: r.category ?? '',
+    servingsAmount: numText(r.servings.amount),
+    servingsUnit: r.servings.unit,
+    time: numText(r.time_min),
+    difficulty: r.difficulty,
+    tags: r.tags.join(', '),
+    diet: [...r.diet],
+    allergens: [...r.allergens],
+    kcal: numText(n.kcal),
+    protein: numText(n.protein),
+    carbs: numText(n.carbs),
+    fat: numText(n.fat),
+    source: r.source ?? '',
+    tips: r.tips ?? '',
+    ingredients,
+    steps,
+  }
+}
+
+// ---------- Entwurf -> Rezept ----------
+
+const opt = (s: string) => s.trim() || undefined
+
+/** Quelle als gültige Adresse; "chefkoch.de/…" bekommt https:// vorangestellt */
+export function normalizeUrl(text: string): string | null | undefined {
+  const s = text.trim()
+  if (!s) return null
+  const tryUrl = (u: string) => {
+    try {
+      const url = new URL(u)
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined
+    } catch {
+      return undefined
+    }
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return tryUrl(s)
+  return !/\s/.test(s) && s.includes('.') ? tryUrl('https://' + s) : undefined
+}
+
+/**
+ * Entwurf in Felder eines Rezepts umwandeln. Leere Zeilen und Abschnitte entfallen.
+ * Liefert entweder die Felder oder Fehlermeldungen (Schlüssel = Feld bzw. "ing:<key>").
+ */
+export function fromDraft(d: RecipeDraft): { fields: EditableFields; errors?: undefined } | { errors: DraftErrors; fields?: undefined } {
+  const errors: DraftErrors = {}
+
+  const name = d.name.trim()
+  if (!name) errors.name = 'Bitte einen Namen eingeben'
+
+  const servings = parseNumber(d.servingsAmount)
+  if (servings == null || !Number.isInteger(servings) || servings < 1) errors.servings = 'Ganze Zahl ab 1'
+
+  const time = parseNumber(d.time)
+  if (time === undefined || (time != null && !Number.isInteger(time))) errors.time = 'Minuten als ganze Zahl'
+
+  const nutrition: Nutrition = {}
+  for (const k of ['kcal', 'protein', 'carbs', 'fat'] as const) {
+    const v = parseNumber(d[k])
+    if (v === undefined) errors[k] = 'Zahl ab 0'
+    else if (v != null) nutrition[k] = v
+  }
+
+  const source = normalizeUrl(d.source)
+  if (source === undefined) errors.source = 'Keine gültige Adresse (https://…)'
+
+  const ingredients: IngredientSection[] = []
+  for (const s of d.ingredients) {
+    const items: Ingredient[] = []
+    for (const it of s.items) {
+      const text = it.text.trim()
+      const unit = it.unit.trim()
+      if (!text && !unit && !it.amount.trim()) continue // leere Zeile
+      const amount = it.raw && it.raw.text === it.amount.trim() ? it.raw.value : parseAmount(it.amount)
+      if (amount === undefined) {
+        errors[`ing:${it.key}`] = 'Menge nicht lesbar, z.B. 200, 1,5 oder ½'
+        continue
+      }
+      // "Name, Hinweis": am ersten Komma trennen
+      const comma = text.indexOf(',')
+      const nm = (comma >= 0 ? text.slice(0, comma) : text).trim()
+      const note = comma >= 0 ? text.slice(comma + 1).trim() : ''
+      if (!nm) {
+        errors[`ing:${it.key}`] = 'Welche Zutat?'
+        continue
+      }
+      const ing: Ingredient = { name: nm }
+      if (amount != null) ing.amount = amount
+      if (unit) ing.unit = unit
+      if (note) ing.note = note
+      items.push(ing)
+    }
+    if (items.length) ingredients.push({ title: s.title.trim(), items })
+  }
+
+  const steps: StepSection[] = []
+  for (const s of d.steps) {
+    const list = s.steps.map((x) => x.text.trim()).filter(Boolean)
+    if (list.length) steps.push({ title: s.title.trim(), steps: list })
+  }
+
+  if (Object.keys(errors).length) return { errors }
+
+  return {
+    fields: {
+      name,
+      description: opt(d.description),
+      category: opt(d.category),
+      servings: { amount: servings!, unit: d.servingsUnit.trim() || 'Portionen' },
+      time_min: time || undefined,
+      difficulty: d.difficulty,
+      tags: [...new Set(d.tags.split(',').map((t) => t.trim()).filter(Boolean))],
+      diet: d.diet,
+      allergens: d.allergens,
+      nutrition_per_serving: Object.keys(nutrition).length ? nutrition : undefined,
+      source: source ?? undefined,
+      tips: opt(d.tips),
+      ingredients,
+      steps,
+    },
+  }
+}
+
+export const EDITABLE = [
+  'name', 'description', 'category', 'servings', 'time_min', 'difficulty', 'tags', 'diet', 'allergens',
+  'nutrition_per_serving', 'source', 'tips', 'ingredients', 'steps',
+] as const satisfies readonly (keyof Recipe)[]
+
+export type EditableFields = Pick<Recipe, (typeof EDITABLE)[number]>
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * Nur die tatsächlich geänderten Felder auf den aktuellen Stand übertragen.
+ * So bleiben Änderungen erhalten, die während des Bearbeitens per Abgleich hereinkamen.
+ */
+export function applyEdit(current: Recipe, before: EditableFields, after: EditableFields): Recipe {
+  const next: Recipe = { ...current }
+  const out = next as unknown as Record<string, unknown>
+  for (const k of EDITABLE) {
+    if (same(before[k], after[k])) continue
+    if (after[k] === undefined) delete out[k]
+    else out[k] = after[k]
+  }
+  return next
+}
+
+export const changedFields = (before: EditableFields, after: EditableFields) => EDITABLE.filter((k) => !same(before[k], after[k]))
+
+// ---------- Listen umsortieren ----------
+
+export function move<T>(list: T[], from: number, to: number): T[] {
+  if (to < 0 || to >= list.length || from === to) return list
+  const next = [...list]
+  const [x] = next.splice(from, 1)
+  next.splice(to, 0, x)
+  return next
+}

@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest'
+import { amountText, applyEdit, changedFields, fromDraft, move, normalizeUrl, parseAmount, toDraft, type RecipeDraft } from '../../src/lib/edit.ts'
+import type { Recipe } from '../../src/lib/model.ts'
+
+const recipe = (): Recipe => ({
+  id: 'r-1',
+  slug: 'pfannkuchen',
+  name: 'Pfannkuchen',
+  description: 'Klassisch',
+  category: 'Backen & Süßspeisen',
+  servings: { amount: 4, unit: 'Stück' },
+  time_min: 30,
+  difficulty: 2,
+  tags: ['Frühstück', 'Schnell'],
+  diet: ['vegetarian'],
+  allergens: ['egg', 'milk', 'gluten'],
+  nutrition_per_serving: { kcal: 320, protein: 9.5 },
+  source: 'https://example.org/pfannkuchen',
+  created: '2026-01-01',
+  updated: '2026-01-02',
+  ingredients: [
+    { title: 'Teig', items: [{ amount: 250, unit: 'g', name: 'Mehl', note: 'gesiebt' }, { amount: 1 / 3, unit: 'TL', name: 'Salz' }] },
+    { title: 'Zum Braten', items: [{ name: 'Butter' }] },
+  ],
+  steps: [{ title: '', steps: ['Alles verrühren.', 'Ausbacken.\nWarm servieren.'] }],
+  tips: 'Mit Apfelmus.',
+  images: ['img-a'],
+  lastCooked: '2026-03-01T10:00:00Z',
+})
+
+const edit = (fn: (d: RecipeDraft) => void) => {
+  const d = toDraft(recipe())
+  fn(d)
+  return fromDraft(d)
+}
+
+describe('parseAmount', () => {
+  it.each([
+    ['200', 200], ['1,5', 1.5], ['1.5', 1.5], ['½', 0.5], ['1½', 1.5], ['1 ½', 1.5],
+    ['3/4', 0.75], ['1 1/2', 1.5], [' 2 ', 2],
+  ])('%s -> %d', (t, n) => expect(parseAmount(t)).toBeCloseTo(n))
+
+  it('leer bedeutet „ohne Menge“', () => expect(parseAmount('  ')).toBeNull())
+
+  it.each(['etwas', '2-3', '1/0', '12/4x', '1,2,3'])('„%s“ ist ungültig', (t) => expect(parseAmount(t)).toBeUndefined())
+
+  it('„12/4“ ist 3, nicht 1 + 2/4', () => expect(parseAmount('12/4')).toBe(3))
+})
+
+describe('amountText', () => {
+  it('deutsches Komma, ohne Tausenderpunkt', () => {
+    expect(amountText(1.5)).toBe('1,5')
+    expect(amountText(1500)).toBe('1500')
+    expect(amountText(undefined)).toBe('')
+  })
+})
+
+describe('normalizeUrl', () => {
+  it('ergänzt https:// bei fehlendem Schema', () => expect(normalizeUrl('chefkoch.de/rezept/1')).toBe('https://chefkoch.de/rezept/1'))
+  it('lässt gültige Adressen stehen', () => expect(normalizeUrl('http://a.de/x')).toBe('http://a.de/x'))
+  it('lehnt Unsinn und fremde Schemata ab', () => {
+    expect(normalizeUrl('Omas Kochbuch')).toBeUndefined()
+    expect(normalizeUrl('javascript:alert(1)')).toBeUndefined()
+  })
+  it('leer -> null', () => expect(normalizeUrl('')).toBeNull())
+})
+
+describe('toDraft / fromDraft', () => {
+  it('unverändert hin und zurück ergibt die gleichen Felder', () => {
+    const r = recipe()
+    const res = fromDraft(toDraft(r))
+    expect(res.errors).toBeUndefined()
+    const { fields } = res
+    expect(fields).toEqual({
+      name: r.name, description: r.description, category: r.category, servings: r.servings, time_min: r.time_min,
+      difficulty: r.difficulty, tags: r.tags, diet: r.diet, allergens: r.allergens, nutrition_per_serving: r.nutrition_per_serving,
+      source: r.source, tips: r.tips, ingredients: r.ingredients, steps: r.steps,
+    })
+  })
+
+  it('behält krumme Mengen exakt, solange das Mengenfeld unverändert ist', () => {
+    const res = edit(() => {})
+    expect(res.fields!.ingredients[0].items[1].amount).toBe(1 / 3)
+  })
+
+  it('Zutat „Name, Hinweis“ wird am ersten Komma getrennt', () => {
+    const res = edit((d) => {
+      d.ingredients[1].items.push({ key: 'x', amount: '1', unit: 'EL', text: 'Öl, neutral, z.B. Raps' })
+    })
+    expect(res.fields!.ingredients[1].items[1]).toEqual({ amount: 1, unit: 'EL', name: 'Öl', note: 'neutral, z.B. Raps' })
+  })
+
+  it('leere Zeilen, Schritte und Abschnitte entfallen', () => {
+    const res = edit((d) => {
+      d.ingredients.push({ key: 's', title: 'Leer', items: [{ key: 'e', amount: '', unit: '', text: '  ' }] })
+      d.steps[0].steps.push({ key: 'st', text: '   ' })
+      d.steps.push({ key: 's2', title: 'Nichts', steps: [] })
+    })
+    expect(res.fields!.ingredients).toHaveLength(2)
+    expect(res.fields!.steps).toEqual(recipe().steps)
+  })
+
+  it('leere optionale Felder werden entfernt', () => {
+    const res = edit((d) => {
+      d.description = ' '
+      d.category = ''
+      d.time = ''
+      d.kcal = ''
+      d.protein = ''
+      d.source = ''
+      d.tips = ''
+      d.tags = ' , '
+    })
+    const f = res.fields!
+    expect(f.description).toBeUndefined()
+    expect(f.category).toBeUndefined()
+    expect(f.time_min).toBeUndefined()
+    expect(f.nutrition_per_serving).toBeUndefined()
+    expect(f.source).toBeUndefined()
+    expect(f.tips).toBeUndefined()
+    expect(f.tags).toEqual([])
+  })
+
+  it('Tags: getrimmt und ohne Doppelte', () => {
+    expect(edit((d) => { d.tags = 'Schnell,  Party , Schnell' }).fields!.tags).toEqual(['Schnell', 'Party'])
+  })
+
+  it('meldet ungültige Eingaben pro Feld', () => {
+    const d = toDraft(recipe())
+    d.name = ' '
+    d.servingsAmount = '0'
+    d.time = '1,5'
+    d.kcal = 'viel'
+    d.source = 'Omas Buch'
+    d.ingredients[0].items[0].amount = 'etwas'
+    d.ingredients[0].items[1].text = ', nur Hinweis'
+    const res = fromDraft(d)
+    expect(res.errors).toEqual({
+      name: expect.any(String),
+      servings: expect.any(String),
+      time: expect.any(String),
+      kcal: expect.any(String),
+      source: expect.any(String),
+      [`ing:${d.ingredients[0].items[0].key}`]: expect.stringContaining('Menge'),
+      [`ing:${d.ingredients[0].items[1].key}`]: expect.any(String),
+    })
+  })
+
+  it('Rezept ohne Zutaten und Schritte bekommt je einen leeren Abschnitt', () => {
+    const d = toDraft({ ...recipe(), ingredients: [], steps: [] })
+    expect(d.ingredients).toHaveLength(1)
+    expect(d.steps).toHaveLength(1)
+    expect(fromDraft(d).fields!.ingredients).toEqual([])
+  })
+})
+
+describe('applyEdit', () => {
+  it('überträgt nur geänderte Felder und lässt Abgleich-Änderungen an anderen Feldern stehen', () => {
+    const base = recipe()
+    const before = fromDraft(toDraft(base)).fields!
+    const d = toDraft(base)
+    d.name = 'Omas Pfannkuchen'
+    d.description = ''
+    const after = fromDraft(d).fields!
+    expect(changedFields(before, after)).toEqual(['name', 'description'])
+
+    // inzwischen per Abgleich geändert: Tipps und ein Bild
+    const current = { ...base, tips: 'Neu aus dem Repo', images: ['img-a', 'img-b'] }
+    const next = applyEdit(current, before, after)
+    expect(next.name).toBe('Omas Pfannkuchen')
+    expect('description' in next).toBe(false)
+    expect(next.tips).toBe('Neu aus dem Repo')
+    expect(next.images).toEqual(['img-a', 'img-b'])
+    expect(next.slug).toBe('pfannkuchen') // Ordner im Repo bleibt gleich
+    expect(next.lastCooked).toBe(base.lastCooked)
+  })
+})
+
+describe('move', () => {
+  it('verschiebt innerhalb der Grenzen', () => {
+    expect(move([1, 2, 3], 0, 1)).toEqual([2, 1, 3])
+    expect(move([1, 2, 3], 2, 0)).toEqual([3, 1, 2])
+  })
+  it('ignoriert Verschieben über den Rand', () => {
+    const l = [1, 2]
+    expect(move(l, 0, -1)).toBe(l)
+    expect(move(l, 1, 2)).toBe(l)
+  })
+})

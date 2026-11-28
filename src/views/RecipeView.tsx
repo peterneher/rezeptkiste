@@ -94,6 +94,7 @@ export function RecipeView({ id }: { id: string }) {
         <div className="hero-bar">
           <button className="icon-btn float" onClick={() => back('/')} aria-label="Zurück"><Icon name="back" /></button>
           <div className="row gap-s">
+            {!readOnly && <button className="icon-btn float" onClick={() => go(`/r/${recipe.id}/bearbeiten`)} aria-label="Bearbeiten"><Icon name="edit" /></button>}
             {!readOnly && <button className="icon-btn float" onClick={() => fileRef.current?.click()} aria-label="Foto hinzufügen"><Icon name="camera" /></button>}
             <button className="icon-btn float" onClick={() => setMenuOpen(true)} aria-label="Weitere Aktionen"><Icon name="more" /></button>
           </div>
@@ -215,11 +216,11 @@ export function RecipeView({ id }: { id: string }) {
               </button>
             </li>
           ))}
-          <li>
-            <button className="list-row disabled" disabled>
-              <Icon name="edit" /><span className="grow">Bearbeiten <small>(nächster Schritt)</small></span>
+          {!readOnly && <li>
+            <button className="list-row" onClick={() => { setMenuOpen(false); go(`/r/${recipe.id}/bearbeiten`) }}>
+              <Icon name="edit" /><span className="grow">Bearbeiten</span>
             </button>
-          </li>
+          </li>}
           <li>
             <button className="list-row disabled" disabled>
               <Icon name="sparkle" /><span className="grow">Mit KI ändern <small>(nächster Schritt)</small></span>
