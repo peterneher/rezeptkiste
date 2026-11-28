@@ -17,7 +17,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 
 ### Sammlungen & Teilen
 - Mehrere Sammlungen. Jede neue Installation startet mit **Privat**: nur auf dem Gerät, sichtbar markiert mit „keine Sicherung“. Optional später mit einem eigenen Repo verbindbar.
-- Jede Sammlung lässt sich **als Standard festlegen**. Die Standard-Sammlung öffnet sich beim Start und nimmt neue Rezepte auf.
+- Jede Sammlung lässt sich **als Standard festlegen**. Die Standard-Sammlung öffnet sich beim Start. Neue Rezepte landen in der gerade geöffneten Sammlung.
 - Ein Rezept in eine andere Sammlung **kopieren**. Die Kopien sind danach unabhängig.
 - Teilen pro Sammlung per QR-Code oder Link, wahlweise **„kann bearbeiten“** oder **„kann nur ansehen“**.
 - Rezepte liegen **unverschlüsselt** im privaten Repo, damit sie auf GitHub lesbar und für KI-Assistenten bearbeitbar sind.
@@ -34,7 +34,11 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Anzeige mit Zutaten (inkl. Abschnitten), Schritten, Nährwerten pro Portion, Allergenen, Quelle. Jede Zutat mit Piktogramm (siehe Einkaufsliste), auch im Kochmodus.
 - **Portionen umrechnen.** Zutaten ohne Menge („n.B.“, „etwas“) bleiben unverändert.
 - **Kochmodus:** große Schrift, Schritt für Schritt, Bildschirm bleibt an.
-- **Bearbeiten** auf dem Handy: alle Felder, Zutaten und Schritte inkl. Abschnitten, Umsortieren.
+- **Bearbeiten** auf dem Handy (Stift im Rezept oder Menü): alle Felder, Zutaten und Schritte inkl. Abschnitten. Umsortieren, Einfügen und Entfernen über das ⋮-Menü jeder Zeile, auch über Abschnittsgrenzen hinweg.
+  - Mengen als `200`, `1,5`, `½`, `1 ½` oder `3/4`. Ein Hinweis zur Zutat folgt nach einem Komma: „Mehl, gesiebt“.
+  - Ungültige Eingaben werden markiert. Beim Abbrechen mit Änderungen fragt die App nach. Nach der Zurück-Geste bleibt der Entwurf erhalten, solange die App offen ist.
+  - Gespeichert werden nur die geänderten Felder, damit Änderungen aus einem zwischenzeitlichen Abgleich erhalten bleiben. Beim Umbenennen bleibt der Ordner im Repo gleich.
+- **Neues Rezept:** Plus-Knopf in der Galerie (bzw. „Rezept anlegen“ in einer leeren Sammlung), gleiches Formular, nur der Name ist Pflicht. Der Ordner im Repo entsteht aus dem Namen. Nicht in Nur-Ansehen-Sammlungen.
 - **Bilder:** hochladen oder mit der Kamera aufnehmen, automatisch verkleinert (JPEG, höchstens 1600 px). Bilder, die direkt ins Repo gelegt werden (z. B. PNG aus ChatGPT), wandelt der Abgleich ebenso um und ersetzt sie im Repo.
 - **Bild online suchen:** Suche nach frei lizenzierten Bildern bei Openverse und Wikimedia Commons, vorbelegt mit dem Rezeptnamen. Bild antippen, „Übernehmen“: Es wird zum Hauptbild. Urheber, Lizenz und Quelle werden als Bildnachweis im Rezept gespeichert (`image_credit`) und klein im Bild angezeigt. Ein eigenes Foto oder „Foto entfernen“ löscht den Nachweis. Kein Schlüssel, kein eigener Server nötig.
 
