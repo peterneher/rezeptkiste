@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { applyUpdate, checkForUpdate, commitUrl, CURRENT, formatStamp, formatTime, useUpdateState } from '../lib/appVersion.ts'
 import { addCollection, resetAll, setActiveCollection, useStore } from '../lib/store.ts'
 import { detectPlatform, INSTALL_STEPS, isStandalone, promptInstall, useInstallPrompt } from '../lib/install.ts'
 import { go } from '../lib/router.ts'
@@ -80,7 +81,7 @@ export function More() {
 
       <section className="panel">
         <h2>Über</h2>
-        <p className="muted">Rezeptkiste · Version {__APP_VERSION__}</p>
+        <AppVersion />
         <p className="muted">
           <a className="link" href="https://github.com/peterneher/rezeptkiste#readme" target="_blank" rel="noreferrer">Anleitung &amp; Quellcode</a>
         </p>
@@ -227,6 +228,59 @@ function Appearance() {
         ))}
       </div>
     </section>
+  )
+}
+
+/** Laufende Version und ob es eine neuere gibt */
+function AppVersion() {
+  const update = useUpdateState()
+  useEffect(() => {
+    void checkForUpdate()
+  }, [])
+  const stamp = formatStamp(CURRENT.date)
+
+  let status: ReactNode
+  switch (update.status) {
+    case 'idle':
+    case 'checking':
+      status = <span className="muted">Suche nach neuer Version …</span>
+      break
+    case 'current':
+      status = <span><Icon name="check" size={16} /> Neueste Version · geprüft um {formatTime(update.checkedAt)} Uhr</span>
+      break
+    case 'available':
+      status = <strong>Neue Version verfügbar{formatStamp(update.latest.date) && ` (Stand ${formatStamp(update.latest.date)})`}</strong>
+      break
+    case 'updating':
+      status = <span>Neue Version wird geladen …</span>
+      break
+    case 'offline':
+      status = <span className="warn-text">Offline – keine Prüfung möglich</span>
+      break
+    case 'error':
+      status = <span className="warn-text">Prüfung fehlgeschlagen</span>
+      break
+  }
+
+  return (
+    <div className="app-version" aria-label="App-Version">
+      <p>
+        <strong>Rezeptkiste {CURRENT.version}</strong>
+        <br />
+        <small className="muted">
+          {stamp && <>Stand {stamp}</>}
+          {CURRENT.commit && <> · <a className="link" href={commitUrl(CURRENT.commit)} target="_blank" rel="noreferrer">{CURRENT.commit}</a></>}
+        </small>
+      </p>
+      <p className="update-status" role="status">{status}</p>
+      {update.status === 'available' ? (
+        <button className="btn primary" onClick={() => applyUpdate()}>Jetzt aktualisieren</button>
+      ) : (
+        <button className="btn small" disabled={update.status === 'checking' || update.status === 'updating'} onClick={() => checkForUpdate(true)}>
+          Nach Updates suchen
+        </button>
+      )}
+    </div>
   )
 }
 
