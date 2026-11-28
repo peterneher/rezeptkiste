@@ -91,6 +91,12 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Die Rückfrage nennt, was verloren geht: Rezepte in Sammlungen ohne Repo (unwiederbringlich) und verbundene Sammlungen, die zuletzt nicht abgeglichen wurden. Verbundene Sammlungen bleiben im Repo erhalten.
 - „Alles löschen“ wird erst nach einem kurzen Moment antippbar, damit ein versehentlicher Doppeltipp nichts löscht.
 
+### App-Version & Updates
+- Unter **Mehr → Über** steht, welche Version läuft: Versionsnummer, Stand (Datum des Commits) und Commit-Kennung (verlinkt auf GitHub).
+- Beim Öffnen von „Mehr“ sieht die App nach, ob auf dem Server eine neuere Version liegt (`version.json`, wird nie zwischengespeichert). Angezeigt wird „Neueste Version“, „Neue Version verfügbar“ oder „Offline – keine Prüfung möglich“.
+- **Jetzt aktualisieren** lädt die neue Version und startet die App neu. **Nach Updates suchen** prüft sofort erneut.
+- Unabhängig davon holt sich die App neue Versionen weiterhin selbst beim nächsten Start.
+
 ### Altbestand
 - Ein JSON-Export der alten Rezept-App lässt sich mit `scripts/export-to-collection.ts` in ein Sammlungs-Repo umwandeln. Einen JSON-Import in der App gibt es nicht mehr.
 - Bilder werden dabei nicht übernommen (im Export sind nur Dateinamen enthalten).

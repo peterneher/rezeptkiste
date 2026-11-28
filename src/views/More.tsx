@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { applyUpdate, checkForUpdate, commitUrl, CURRENT, formatStamp, formatTime, useUpdateState } from '../lib/appVersion.ts'
 import { addCollection, resetAll, setActiveCollection, useStore } from '../lib/store.ts'
 import { detectPlatform, isStandalone, promptInstall, useInstallPrompt } from '../lib/install.ts'
 import { go } from '../lib/router.ts'
@@ -84,7 +85,7 @@ export function More() {
 
       <section className="panel">
         <h2>{t.more.about}</h2>
-        <p className="muted">{t.more.version(__APP_VERSION__)}</p>
+        <AppVersion />
         <p className="muted">
           <a className="link" href="https://github.com/peterneher/rezeptkiste#readme" target="_blank" rel="noreferrer">{t.more.guideAndSource}</a>
         </p>
@@ -255,5 +256,59 @@ function Language() {
       </div>
       {setting === 'auto' && <p className="hint">{t.more.languageFollows(LANG_NAMES[getLang()])}</p>}
     </section>
+  )
+}
+
+/** Laufende Version und ob es eine neuere gibt */
+function AppVersion() {
+  const t = useT()
+  const update = useUpdateState()
+  useEffect(() => {
+    void checkForUpdate()
+  }, [])
+  const stamp = formatStamp(CURRENT.date)
+
+  let status: ReactNode
+  switch (update.status) {
+    case 'idle':
+    case 'checking':
+      status = <span className="muted">{t.more.checking}</span>
+      break
+    case 'current':
+      status = <span><Icon name="check" size={16} /> {t.more.upToDate(formatTime(update.checkedAt))}</span>
+      break
+    case 'available':
+      status = <strong>{t.more.updateAvailable(formatStamp(update.latest.date))}</strong>
+      break
+    case 'updating':
+      status = <span>{t.more.updating}</span>
+      break
+    case 'offline':
+      status = <span className="warn-text">{t.more.updateOffline}</span>
+      break
+    case 'error':
+      status = <span className="warn-text">{t.more.updateFailed}</span>
+      break
+  }
+
+  return (
+    <div className="app-version" aria-label={t.more.versionAria}>
+      <p>
+        <strong>Rezeptkiste {CURRENT.version}</strong>
+        <br />
+        <small className="muted">
+          {stamp && <>{t.more.stamp(stamp)}</>}
+          {CURRENT.commit && <> · <a className="link" href={commitUrl(CURRENT.commit)} target="_blank" rel="noreferrer">{CURRENT.commit}</a></>}
+        </small>
+      </p>
+      <p className="update-status" role="status">{status}</p>
+      {update.status === 'available' ? (
+        <button className="btn primary" onClick={() => applyUpdate()}>{t.more.updateNow}</button>
+      ) : (
+        <button className="btn small" disabled={update.status === 'checking' || update.status === 'updating'} onClick={() => checkForUpdate(true)}>
+          {t.more.checkUpdates}
+        </button>
+      )}
+    </div>
   )
 }

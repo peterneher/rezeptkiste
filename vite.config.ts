@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA, type ManifestOptions } from 'vite-plugin-pwa'
@@ -43,8 +44,42 @@ function themedManifests(): Plugin {
   }
 }
 
+const git = (cmd: string) => {
+  try {
+    return execSync(`git ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return ''
+  }
+}
+
+/** Welcher Stand gebaut wurde – die App vergleicht das mit version.json auf dem Server */
+const build = {
+  version: process.env.npm_package_version ?? '0.1.0',
+  commit: (process.env.GITHUB_SHA ?? git('rev-parse HEAD')).slice(0, 7),
+  date: git('log -1 --format=%cI') || new Date().toISOString(),
+  built: new Date().toISOString(),
+}
+
+/** version.json neben der App ausliefern (Build und Dev-Server) */
+function versionFile(): Plugin {
+  const json = JSON.stringify(build)
+  return {
+    name: 'version-file',
+    configureServer(server) {
+      server.middlewares.use(`${base}version.json`, (_req, res) => {
+        res.setHeader('Content-Type', 'application/json')
+        res.setHeader('Cache-Control', 'no-store')
+        res.end(json)
+      })
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: json })
+    },
+  }
+}
+
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.1.0') },
+  define: { __APP_BUILD__: JSON.stringify(build) },
   base,
   plugins: [
     react(),
@@ -52,8 +87,11 @@ export default defineConfig({
       registerType: 'autoUpdate',
       // Favicons offline vorhalten; die PNGs braucht es nur beim Installieren
       includeAssets: ['icons/*.svg'],
+      // version.json nie aus dem Cache: daran erkennt die App neue Versionen
+      workbox: { globIgnores: ['**/version.json'] },
       manifest: manifest('terracotta-light', '#f7f1e6'),
     }),
     themedManifests(),
+    versionFile(),
   ],
 })
