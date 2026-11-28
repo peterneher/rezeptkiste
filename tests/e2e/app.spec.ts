@@ -1,0 +1,218 @@
+import { cards, expect, openRecipe, test } from './fixtures.ts'
+
+test.describe('Import & Galerie', () => {
+  test('importiert alle Rezepte in die Standard-Sammlung', async ({ app }) => {
+    await expect(app.locator('.collection-switch')).toHaveText(/Familie/)
+    await expect(cards(app)).toHaveCount(4)
+  })
+
+  test('Import überlebt sofortiges Neuladen', async ({ app }) => {
+    await app.reload()
+    await expect(cards(app)).toHaveCount(4)
+  })
+
+  test('erkennt doppelte Rezepte beim erneuten Import', async ({ app }) => {
+    await app.goto('#/mehr')
+    await app.locator('input[type=file][accept*=json]').setInputFiles(
+      (await import('./fixtures.ts')).EXPORT_FILE,
+    )
+    await app.getByRole('button', { name: 'Importieren', exact: true }).click()
+    await expect(app.getByText('0 Rezepte importiert, 4 schon vorhanden')).toBeVisible()
+    await expect(cards(app)).toHaveCount(4)
+  })
+
+  test('wechselt zwischen Liste und drei Kachelgrößen und merkt sich die Wahl', async ({ app }) => {
+    await app.getByRole('radio', { name: 'Liste' }).click()
+    await expect(app.locator('.recipe-list li')).toHaveCount(4)
+
+    for (const [label, size] of [['Kleine Kacheln', 's'], ['Mittlere Kacheln', 'm'], ['Große Kacheln', 'l']] as const) {
+      await app.getByRole('radio', { name: label }).click()
+      await expect(app.locator(`.gallery.size-${size} .card`)).toHaveCount(4)
+      await expect(app.getByRole('radio', { name: label })).toHaveAttribute('aria-checked', 'true')
+    }
+
+    await app.waitForTimeout(400) // Speichern ist entprellt
+    await app.reload()
+    await expect(app.locator('.gallery.size-l .card')).toHaveCount(4)
+  })
+
+  test('Listenansicht passt in die Bildschirmbreite', async ({ app }) => {
+    await app.getByRole('radio', { name: 'Liste' }).click()
+    const overflow = await app.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+  })
+})
+
+test.describe('Suche, Filter, Sortierung', () => {
+  test('Textsuche, auch ohne Umlaute', async ({ app }) => {
+    const search = app.getByPlaceholder('Rezept, Zutat oder Tag suchen')
+    await search.fill('pesto')
+    await expect(cards(app)).toHaveCount(1)
+    await search.fill('brotchen')
+    await expect(cards(app)).toHaveText([/Testbrötchen/])
+    await search.fill('gibtsnicht')
+    await expect(app.getByText('Nichts gefunden')).toBeVisible()
+    await app.getByRole('button', { name: 'Filter zurücksetzen' }).click()
+    await expect(cards(app)).toHaveCount(4)
+  })
+
+  test('Schnellfilter-Badges per Antippen', async ({ app }) => {
+    await app.locator('.chip-row').getByRole('button', { name: /bis 30 min/ }).click()
+    await expect(cards(app)).toHaveCount(2)
+    await expect(app.getByText('2 von 4 Rezepten')).toBeVisible()
+    await app.locator('.chip-row').getByRole('button', { name: 'Schnell', exact: true }).click()
+    await expect(cards(app)).toHaveCount(2)
+    // aktiven Filter wieder entfernen
+    await app.locator('.chip-row .chip.is-active', { hasText: 'bis 30 min' }).click()
+    await expect(cards(app)).toHaveCount(2)
+  })
+
+  test('Filter-Panel: Ernährung und Allergene', async ({ app }) => {
+    await app.locator('.chip-row').getByRole('button', { name: /^Filter/ }).click()
+    const sheet = app.getByRole('dialog', { name: 'Filter' })
+    await sheet.getByRole('button', { name: /Vegan/ }).click()
+    await expect(sheet.getByRole('button', { name: '2 Rezepte anzeigen' })).toBeVisible()
+    await sheet.getByRole('button', { name: /Nüsse/ }).click()
+    await sheet.getByRole('button', { name: '1 Rezepte anzeigen' }).click()
+    await expect(cards(app)).toHaveText([/Linsencurry/])
+    await expect(app.locator('.chip-row .chip', { hasText: 'ohne Nüsse' })).toBeVisible()
+  })
+
+  test('Badge im Rezept filtert die Galerie', async ({ app }) => {
+    await openRecipe(app, 'Linsencurry')
+    await app.locator('.badges').getByRole('button', { name: 'Schnell', exact: true }).click()
+    await expect(cards(app)).toHaveCount(2)
+  })
+
+  test('Sortierung', async ({ app }) => {
+    await app.locator('.chip-select select').selectOption('time')
+    await expect(cards(app).first()).toContainText('Schnelles Pesto')
+    await app.locator('.chip-select select').selectOption('name')
+    await expect(cards(app).first()).toContainText('Linsencurry')
+  })
+})
+
+test.describe('Rezept', () => {
+  test('zeigt Abschnitte und rechnet Portionen um', async ({ app }) => {
+    await openRecipe(app, 'Testbrötchen')
+    await expect(app.locator('.section-title', { hasText: 'Vorteig' }).first()).toBeVisible()
+    await expect(app.locator('.servings')).toContainText('12')
+    await expect(app.locator('.servings')).toContainText('Stück')
+    await app.getByRole('button', { name: 'mehr' }).click()
+    await expect(app.getByText('Umgerechnet von 12 auf 13 Stück')).toBeVisible()
+    const rows = app.locator('.ingredients li')
+    await expect(rows.filter({ hasText: 'Mehl' }).last()).toContainText('540 g')
+    await expect(rows.filter({ hasText: 'Ei' }).first()).toContainText('1')
+    await expect(rows.filter({ hasText: 'Ei' }).first()).not.toContainText('1,1')
+    await app.getByRole('button', { name: 'Original' }).click()
+    await expect(rows.filter({ hasText: 'Mehl' }).last()).toContainText('500 g')
+  })
+
+  test('Bring!-Link nur bei Rezepten mit Quelle', async ({ app }) => {
+    await openRecipe(app, 'Sonntagsbraten')
+    await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
+    const bring = app.getByRole('link', { name: /An Bring! senden/ })
+    await expect(bring).toHaveAttribute('href', /api\.getbring\.com.*example\.org.*baseQuantity=6&requestedQuantity=6/)
+    await app.keyboard.press('Escape')
+    await app.goBack()
+    await openRecipe(app, 'Linsencurry')
+    await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
+    await expect(app.getByRole('link', { name: /An Bring! senden/ })).toHaveCount(0)
+  })
+
+  test('Kochmodus Schritt für Schritt', async ({ app }) => {
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Kochen' }).click()
+    await expect(app.getByText('Schritt 1 von 4')).toBeVisible()
+    await expect(app.locator('.cook-section')).toHaveText('Vorteig')
+    await app.getByRole('button', { name: /Weiter/ }).click()
+    await expect(app.getByText('Schritt 2 von 4')).toBeVisible()
+    await app.getByRole('button', { name: /Zutaten/ }).click()
+    await expect(app.getByRole('dialog')).toContainText('Mehl')
+    await app.keyboard.press('Escape')
+    for (let i = 0; i < 3; i++) await app.getByRole('button', { name: /Weiter/ }).click()
+    await expect(app.getByText('Guten Appetit!')).toBeVisible()
+    await app.getByRole('button', { name: 'Fertig' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen' })).toBeVisible()
+  })
+
+  test('Rezept löschen mit Bestätigung', async ({ app }) => {
+    await openRecipe(app, 'Schnelles Pesto')
+    await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
+    await app.getByRole('button', { name: 'Rezept löschen' }).click()
+    await app.getByRole('button', { name: /Wirklich löschen/ }).click()
+    await expect(cards(app)).toHaveCount(3)
+  })
+})
+
+test.describe('Einkaufsliste', () => {
+  test('Zutaten aus Rezepten zusammenfassen, abhaken, leeren', async ({ app }) => {
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Einkaufen' }).click()
+    await expect(app.getByText('6 Zutaten auf der Einkaufsliste')).toBeVisible()
+    await app.getByRole('link', { name: /Einkauf/ }).click()
+
+    // Mehl aus Vorteig (100 g) und Hauptteig (500 g) zusammengefasst
+    const mehl = app.locator('.shop-row', { hasText: 'Mehl' })
+    await expect(mehl).toHaveCount(1)
+    await expect(mehl).toContainText('600 g')
+    await expect(app.locator('.tab-badge')).toHaveText('5')
+
+    await mehl.getByRole('button', { name: 'Abhaken' }).click()
+    await expect(app.getByText('Erledigt (1)')).toBeVisible()
+    await app.getByRole('button', { name: 'Leeren' }).click()
+    await expect(app.getByText(/Erledigt/)).toHaveCount(0)
+
+    await app.getByPlaceholder(/Hinzufügen/).fill('2 l Milch')
+    await app.getByRole('button', { name: 'Hinzufügen' }).click()
+    // 250 ml aus dem Rezept + 2 l von Hand = eine Zeile
+    const milch = app.locator('.shop-row', { hasText: 'Milch' })
+    await expect(milch).toHaveCount(1)
+    await expect(milch).toContainText('2,25 l')
+  })
+})
+
+test.describe('Wochenplan', () => {
+  test('Rezept einplanen und Wocheneinkauf erzeugen', async ({ app }) => {
+    await openRecipe(app, 'Linsencurry')
+    await app.getByRole('button', { name: 'Planen' }).click()
+    const sheet = app.getByRole('dialog', { name: 'In den Wochenplan' })
+    await sheet.getByRole('button', { name: 'Nächste Woche' }).click()
+    await sheet.locator('.day-pick').first().click()
+
+    await app.getByRole('link', { name: /Woche/ }).click()
+    await app.getByRole('button', { name: 'Nächste Woche' }).click()
+    await expect(app.locator('.plan-entry', { hasText: 'Linsencurry' })).toBeVisible()
+
+    await app.getByRole('button', { name: /Zutaten der Woche einkaufen/ }).click()
+    await expect(app.getByText('3 Zutaten auf der Einkaufsliste')).toBeVisible()
+  })
+
+  test('Notiz statt Rezept eintragen', async ({ app }) => {
+    await app.getByRole('link', { name: /Woche/ }).click()
+    await app.getByRole('button', { name: 'Nächste Woche' }).click()
+    await app.locator('.day-empty').first().click()
+    await app.getByPlaceholder(/Rezept suchen oder Notiz/).fill('Reste')
+    await app.getByRole('button', { name: /„Reste“ als Notiz/ }).click()
+    await expect(app.locator('.plan-entry', { hasText: 'Reste' })).toBeVisible()
+  })
+})
+
+test.describe('Sammlungen', () => {
+  test('neue Sammlung anlegen, Rezept hineinkopieren, wechseln', async ({ app }) => {
+    await app.getByRole('link', { name: /Mehr/ }).click()
+    await app.getByPlaceholder(/Neue Sammlung/).fill('Weihnachten')
+    await app.getByRole('button', { name: 'Anlegen' }).click()
+
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
+    await app.getByRole('button', { name: /Weihnachten kopieren/ }).click()
+    await expect(app.getByText('In „Weihnachten“ kopiert')).toBeVisible()
+
+    await app.getByRole('button', { name: 'Zurück' }).click()
+    await app.locator('.collection-switch').click()
+    await app.getByRole('dialog').getByRole('button', { name: /Weihnachten/ }).click()
+    await expect(cards(app)).toHaveText([/Testbrötchen/])
+  })
+})

@@ -1,0 +1,129 @@
+{
+  "exportedAt": "2026-11-28T10:00:00.000Z",
+  "count": 4,
+  "recipes": [
+    {
+      "recipe_id": 1,
+      "name": "Testbrötchen",
+      "description": "Weiche Brötchen mit Vorteig – Testrezept.",
+      "category_name": "Backen & Süßspeisen",
+      "create_date": "2026-11-01T09:00:00.000Z",
+      "source_url": null,
+      "time": "240",
+      "persons": "12",
+      "difficulty_id": 3,
+      "difficulty_name": "geht so",
+      "images": [],
+      "steps": [
+        { "step_id": 11, "order_no": 1, "description": "Vorteig anrühren und über Nacht reifen lassen.", "section": "Vorteig", "images": [] },
+        { "step_id": 12, "order_no": 2, "description": "Alle Zutaten zu einem glatten Teig kneten.", "section": "Hauptteig", "images": [] },
+        { "step_id": 13, "order_no": 3, "description": "Teig 2 Stunden gehen lassen.", "section": "Hauptteig", "images": [] },
+        { "step_id": 14, "order_no": 4, "description": "Brötchen formen und 20 Minuten bei 200 °C backen.", "section": "Backen", "images": [] }
+      ],
+      "ingredients": [
+        { "amount": "100", "order_no": 1, "section": "Vorteig", "unit_name": "g", "unit_description": "", "shortname": "Mehl" },
+        { "amount": "0.5", "order_no": 2, "section": "Vorteig", "unit_name": "g", "unit_description": "", "shortname": "Hefe" },
+        { "amount": "500", "order_no": 3, "section": "Hauptteig", "unit_name": "g", "unit_description": "", "shortname": "Mehl" },
+        { "amount": "1", "order_no": 4, "section": "Hauptteig", "unit_name": "", "unit_description": null, "shortname": "Ei" },
+        { "amount": "1", "order_no": 5, "section": "Hauptteig", "unit_name": "Prise", "unit_description": "", "shortname": "Salz" },
+        { "amount": "250", "order_no": 6, "section": "Hauptteig", "unit_name": "ml", "unit_description": "", "shortname": "Milch (lauwarm)" }
+      ],
+      "nutritionalValues": { "fat": 4, "carbohydrates": 40, "protein": 8, "calories": 230 },
+      "tags": [{ "value": 1, "display": "Hefeteig" }, { "value": 2, "display": "Brot & Brötchen" }],
+      "labels": [
+        { "id": 1, "key": "vegetarian", "type": "diet", "name": "Vegetarisch", "icon": "🥗", "isDefault": true },
+        { "id": 2, "key": "contains_gluten", "type": "allergen", "name": "Gluten", "icon": "🌾", "isDefault": true },
+        { "id": 3, "key": "contains_egg", "type": "allergen", "name": "Eier", "icon": "🥚", "isDefault": true },
+        { "id": 4, "key": "contains_milk", "type": "allergen", "name": "Milch (Laktose)", "icon": "🥛", "isDefault": true }
+      ],
+      "imageFiles": []
+    },
+    {
+      "recipe_id": 2,
+      "name": "Schnelles Pesto",
+      "description": "Mandel-Pesto in 15 Minuten.",
+      "category_name": "Saucen & Dips",
+      "create_date": "2026-11-20T09:00:00.000Z",
+      "source_url": null,
+      "time": "15",
+      "persons": "4",
+      "difficulty_id": 1,
+      "difficulty_name": "sehr leicht",
+      "images": [],
+      "steps": [
+        { "step_id": 21, "order_no": 1, "description": "Mandeln rösten.", "section": null, "images": [] },
+        { "step_id": 22, "order_no": 2, "description": "Alles fein pürieren.", "section": null, "images": [] }
+      ],
+      "ingredients": [
+        { "amount": "70", "order_no": 1, "section": null, "unit_name": "g", "unit_description": "", "shortname": "Mandeln (blanchierte)" },
+        { "amount": "2", "order_no": 2, "section": null, "unit_name": "EL", "unit_description": "", "shortname": "Olivenöl" },
+        { "amount": null, "order_no": 3, "section": null, "unit_name": "n.B.", "unit_description": "", "shortname": "Salz" }
+      ],
+      "nutritionalValues": { "fat": 18, "carbohydrates": 4, "protein": 6, "calories": 209 },
+      "tags": [{ "value": 3, "display": "Sauce" }, { "value": 4, "display": "Schnell" }],
+      "labels": [
+        { "id": 5, "key": "vegan", "type": "diet", "name": "Vegan", "icon": "🌱", "isDefault": true },
+        { "id": 6, "key": "contains_nuts", "type": "allergen", "name": "Schalenfrüchte (Nüsse)", "icon": "🌰", "isDefault": true }
+      ],
+      "imageFiles": []
+    },
+    {
+      "recipe_id": 3,
+      "name": "Linsencurry",
+      "description": "Rote Linsen mit Kokosmilch.",
+      "category_name": "Kochen & Braten",
+      "create_date": "2026-11-10T09:00:00.000Z",
+      "source_url": null,
+      "time": "30",
+      "persons": "4",
+      "difficulty_id": 2,
+      "difficulty_name": "leicht",
+      "images": [],
+      "steps": [
+        { "step_id": 31, "order_no": 1, "description": "Zwiebeln anschwitzen.", "section": null, "images": [] },
+        { "step_id": 32, "order_no": 2, "description": "Linsen und Kokosmilch zugeben und 20 Minuten köcheln.", "section": null, "images": [] }
+      ],
+      "ingredients": [
+        { "amount": "250", "order_no": 1, "section": null, "unit_name": "g", "unit_description": "", "shortname": "rote Linsen" },
+        { "amount": "400", "order_no": 2, "section": null, "unit_name": "ml", "unit_description": "", "shortname": "Kokosmilch" },
+        { "amount": "1", "order_no": 3, "section": null, "unit_name": "", "unit_description": null, "shortname": "Zwiebel" }
+      ],
+      "nutritionalValues": { "fat": 16, "carbohydrates": 48, "protein": 18, "calories": 420 },
+      "tags": [{ "value": 5, "display": "Indisch" }, { "value": 6, "display": "Curry" }, { "value": 4, "display": "Schnell" }],
+      "labels": [
+        { "id": 7, "key": "vegan", "type": "diet", "name": "Vegan", "icon": "🌱", "isDefault": true },
+        { "id": 8, "key": "gluten_free", "type": "diet", "name": "Glutenfrei", "icon": "🌾", "isDefault": true }
+      ],
+      "imageFiles": []
+    },
+    {
+      "recipe_id": 4,
+      "name": "Sonntagsbraten",
+      "description": "Schmorbraten mit Gemüse.",
+      "category_name": "Kochen & Braten",
+      "create_date": "2026-10-01T09:00:00.000Z",
+      "source_url": "https://www.example.org/rezepte/sonntagsbraten",
+      "time": "180",
+      "persons": "6",
+      "difficulty_id": 4,
+      "difficulty_name": "schwer",
+      "images": [],
+      "steps": [
+        { "step_id": 41, "order_no": 1, "description": "Fleisch scharf anbraten.", "section": null, "images": [] },
+        { "step_id": 42, "order_no": 2, "description": "Mit Brühe ablöschen und 3 Stunden schmoren.", "section": null, "images": [] }
+      ],
+      "ingredients": [
+        { "amount": "1.5", "order_no": 1, "section": null, "unit_name": "kg", "unit_description": "", "shortname": "Rinderbraten" },
+        { "amount": "1", "order_no": 2, "section": null, "unit_name": "l", "unit_description": "", "shortname": "Brühe" },
+        { "amount": "2", "order_no": 3, "section": null, "unit_name": "TL", "unit_description": "", "shortname": "Senf" }
+      ],
+      "nutritionalValues": { "fat": 0, "carbohydrates": 0, "protein": 0, "calories": 0 },
+      "tags": [{ "value": 7, "display": "Rind" }, { "value": 8, "display": "Familienrezept" }],
+      "labels": [
+        { "id": 9, "key": "contains_celery", "type": "allergen", "name": "Sellerie", "icon": "🥬", "isDefault": true },
+        { "id": 10, "key": "contains_mustard", "type": "allergen", "name": "Senf", "icon": "🟡", "isDefault": true }
+      ],
+      "imageFiles": []
+    }
+  ]
+}

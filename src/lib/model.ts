@@ -1,0 +1,114 @@
+// Datenmodell der App. Entspricht docs/FORMAT.md, aber normalisiert:
+// Zutaten und Schritte liegen immer als Abschnitte vor (title '' = ohne Überschrift).
+
+export const DIETS = ['vegan', 'vegetarian', 'pescetarian', 'gluten-free', 'lactose-free', 'sugar-free', 'low-carb'] as const
+export type Diet = (typeof DIETS)[number]
+
+export const ALLERGENS = [
+  'gluten', 'crustaceans', 'egg', 'fish', 'peanuts', 'soy', 'milk',
+  'nuts', 'celery', 'mustard', 'sesame', 'sulphites', 'lupin', 'molluscs',
+] as const
+export type Allergen = (typeof ALLERGENS)[number]
+
+export type Difficulty = 1 | 2 | 3 | 4
+
+export interface Ingredient {
+  amount?: number
+  unit?: string
+  name: string
+  note?: string
+}
+
+export interface IngredientSection {
+  title: string
+  items: Ingredient[]
+}
+
+export interface StepSection {
+  title: string
+  steps: string[]
+}
+
+export interface Nutrition {
+  kcal?: number
+  fat?: number
+  carbs?: number
+  protein?: number
+}
+
+export interface Recipe {
+  id: string
+  slug: string
+  name: string
+  description?: string
+  category?: string
+  servings: { amount: number; unit: string }
+  time_min?: number
+  difficulty?: Difficulty
+  tags: string[]
+  diet: Diet[]
+  allergens: Allergen[]
+  nutrition_per_serving?: Nutrition
+  source?: string
+  created: string
+  updated: string
+  ingredients: IngredientSection[]
+  steps: StepSection[]
+  tips?: string
+  /** Schlüssel der Bilder im Bildspeicher, erstes = Hauptbild */
+  images: string[]
+  /** lokal: wann zuletzt im Kochmodus geöffnet */
+  lastCooked?: string
+}
+
+export interface Collection {
+  id: string
+  name: string
+  icon: string
+  categories: string[]
+  /** z.B. "peterneher/rezeptkiste-familie" – noch nicht verbunden: undefined */
+  repo?: string
+}
+
+export interface PlanEntry {
+  id: string
+  meal: string
+  recipe?: string
+  text?: string
+  servings?: number
+}
+
+/** Schlüssel: ISO-Datum YYYY-MM-DD */
+export type Plan = Record<string, PlanEntry[]>
+
+export interface ShoppingItem {
+  id: string
+  name: string
+  amount?: number
+  unit?: string
+  done: boolean
+  recipes?: string[]
+}
+
+export const today = () => new Date().toISOString().slice(0, 10)
+
+export function newId(prefix: string) {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
+  const bytes = crypto.getRandomValues(new Uint8Array(8))
+  return prefix + '-' + Array.from(bytes, (b) => chars[b % chars.length]).join('')
+}
+
+export function slugify(name: string) {
+  return (
+    name
+      .toLowerCase()
+      .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+      .normalize('NFKD').replace(/\p{M}/gu, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'rezept'
+  )
+}
+
+export const allIngredients = (r: Recipe) => r.ingredients.flatMap((s) => s.items)
+export const allSteps = (r: Recipe) => r.steps.flatMap((s) => s.steps)

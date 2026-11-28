@@ -1,0 +1,184 @@
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { imageUrl } from '../lib/store.ts'
+import { recipeEmoji, recipeHue } from '../lib/labels.ts'
+import type { Recipe } from '../lib/model.ts'
+
+// ---------- Icons (inline SVG, 24px Raster) ----------
+
+const PATHS = {
+  book: 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5m0-15v15m0 0A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6',
+  calendar: 'M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 10h16M8 3v4m8-4v4',
+  cart: 'M3 4h2l2.2 10.2a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L19.5 8H6.2M9 19.5a1 1 0 1 0 0 .01M17 19.5a1 1 0 1 0 0 .01',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm9 2-4-4',
+  back: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  close: 'M6 6l12 12M18 6 6 18',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm0-13v4l3 2',
+  users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm-6 9c0-3.3 2.7-6 6-6s6 2.7 6 6m1-9a3 3 0 1 0-1.2-5.8M21 20c0-2.8-1.9-5.1-4.5-5.8',
+  flame: 'M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.6-5.6 3.6-8.8.4 1.6 1.2 2.6 2.3 3.2C11.9 6.4 13.5 4 15.5 3c-.4 2.8 3 5.6 3 10.2 0 4.6-2.8 7.8-6.5 7.8z',
+  filter: 'M4 6h16M7 12h10M10 18h4',
+  sort: 'M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  camera: 'M4 8.5A1.5 1.5 0 0 1 5.5 7h2.3l1.4-2h5.6l1.4 2h2.3A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+  play: 'M8 5.5v13l10.5-6.5z',
+  trash: 'M5 7h14M10 7V4.5h4V7m-7 0 .8 12.1a1 1 0 0 0 1 .9h6.4a1 1 0 0 0 1-.9L17 7',
+  link: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  copy: 'M8 8V5.5A1.5 1.5 0 0 1 9.5 4h9A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H16M5.5 8h9A1.5 1.5 0 0 1 16 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 18.5v-9A1.5 1.5 0 0 1 5.5 8z',
+  chevronDown: 'M6 9l6 6 6-6',
+  list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  upload: 'M12 15V4m0 0L8 8m4-4 4 4M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15',
+  share: 'M8.5 10.5l7-4m-7 7 7 4M18 7a2.5 2.5 0 1 0 0-.01M6 12a2.5 2.5 0 1 0 0-.01M18 17a2.5 2.5 0 1 0 0-.01',
+  sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+  gridS: 'M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 16h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z',
+  gridM: 'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z',
+  gridL: 'M4 4h16v10H4zm0 13h16v3H4z',
+  edit: 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zm9.5-13.5 4 4',
+} as const
+
+export type IconName = keyof typeof PATHS
+
+export function Icon({ name, size = 22, className }: { name: IconName; size?: number; className?: string }) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={PATHS[name]} />
+    </svg>
+  )
+}
+
+// ---------- Chip / Badge ----------
+
+export function Chip({ children, active, onClick, tone, removable }: {
+  children: ReactNode
+  active?: boolean
+  onClick?: () => void
+  tone?: 'green' | 'warn'
+  removable?: boolean
+}) {
+  const cls = ['chip', active && 'is-active', tone && `tone-${tone}`].filter(Boolean).join(' ')
+  if (!onClick) return <span className={cls}>{children}</span>
+  return (
+    <button type="button" className={cls} onClick={onClick} aria-pressed={active}>
+      {children}
+      {removable && <Icon name="close" size={14} />}
+    </button>
+  )
+}
+
+// ---------- Sheet (von unten einfahrendes Panel) ----------
+
+export function Sheet({ open, onClose, title, children, footer }: {
+  open: boolean
+  onClose: () => void
+  title?: string
+  children: ReactNode
+  footer?: ReactNode
+}) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    document.body.classList.add('no-scroll')
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.classList.remove('no-scroll')
+    }
+  }, [open, onClose])
+  if (!open) return null
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-handle" />
+        {title && (
+          <div className="sheet-head">
+            <h2>{title}</h2>
+            <button className="icon-btn" onClick={onClose} aria-label="Schließen"><Icon name="close" /></button>
+          </div>
+        )}
+        <div className="sheet-body">{children}</div>
+        {footer && <div className="sheet-foot">{footer}</div>}
+      </div>
+    </div>
+  )
+}
+
+// ---------- Toast ----------
+
+let toastMsg: { text: string; key: number } | null = null
+const toastListeners = new Set<() => void>()
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+
+export function toast(text: string) {
+  toastMsg = { text, key: Date.now() }
+  toastListeners.forEach((l) => l())
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    toastMsg = null
+    toastListeners.forEach((l) => l())
+  }, 2600)
+}
+
+export function Toaster() {
+  const msg = useSyncExternalStore(
+    (l) => {
+      toastListeners.add(l)
+      return () => toastListeners.delete(l)
+    },
+    () => toastMsg,
+  )
+  return (
+    <div className="toast-wrap" aria-live="polite">
+      {msg && <div key={msg.key} className="toast">{msg.text}</div>}
+    </div>
+  )
+}
+
+// ---------- Rezeptbild mit Platzhalter ----------
+
+export function RecipeImage({ recipe, className }: { recipe: Recipe; className?: string }) {
+  const key = recipe.images[0]
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    let live = true
+    setUrl(undefined)
+    if (key) imageUrl(key).then((u) => live && setUrl(u))
+    return () => {
+      live = false
+    }
+  }, [key])
+  const hue = recipeHue(recipe.id)
+  return (
+    <div className={`recipe-img ${className ?? ''}`} style={{ '--hue': hue } as React.CSSProperties}>
+      {url ? <img src={url} alt="" loading="lazy" /> : <span className="recipe-emoji" aria-hidden="true">{recipeEmoji(recipe)}</span>}
+    </div>
+  )
+}
+
+// ---------- Plus/Minus-Stepper ----------
+
+export function Stepper({ value, onChange, min = 1, label }: { value: number; onChange: (v: number) => void; min?: number; label: string }) {
+  return (
+    <div className="stepper" role="group" aria-label={label}>
+      <button type="button" onClick={() => onChange(Math.max(min, value - 1))} aria-label="weniger" disabled={value <= min}>
+        <Icon name="minus" size={18} />
+      </button>
+      <span className="stepper-value">{value}</span>
+      <button type="button" onClick={() => onChange(value + 1)} aria-label="mehr">
+        <Icon name="plus" size={18} />
+      </button>
+    </div>
+  )
+}
+
+export function Empty({ icon, title, children }: { icon: string; title: string; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      <div className="empty-icon" aria-hidden="true">{icon}</div>
+      <h2>{title}</h2>
+      {children}
+    </div>
+  )
+}
