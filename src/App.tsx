@@ -4,6 +4,7 @@ import { activeData, useStore } from './lib/store.ts'
 import { Icon, Toaster, type IconName } from './components/ui.tsx'
 import { Gallery } from './views/Gallery.tsx'
 import { RecipeView } from './views/RecipeView.tsx'
+import { RecipeEditor } from './views/RecipeEditor.tsx'
 import { CookMode } from './views/CookMode.tsx'
 import { Planner } from './views/Planner.tsx'
 import { Shopping } from './views/Shopping.tsx'
@@ -31,8 +32,12 @@ export function App() {
   if (!ready) return <div className="splash" aria-busy="true" />
 
   const cooking = route[0] === 'r' && route[2] === 'kochen'
+  const editing = (route[0] === 'r' && route[2] === 'bearbeiten') || route[0] === 'neu'
   let page
-  if (route[0] === 'r' && route[1]) page = cooking ? <CookMode id={route[1]} /> : <RecipeView id={route[1]} />
+  if (route[0] === 'r' && route[1]) {
+    page = cooking ? <CookMode id={route[1]} /> : editing ? <RecipeEditor key={route[1]} id={route[1]} /> : <RecipeView id={route[1]} />
+  }
+  else if (route[0] === 'neu') page = <RecipeEditor key="neu" />
   else if (route[0] === 'plan') page = <Planner />
   else if (route[0] === 'einkauf') page = <Shopping />
   else if (route[0] === 'mehr') page = <More />
@@ -42,8 +47,8 @@ export function App() {
 
   return (
     <>
-      <div className={cooking ? 'app is-cooking' : 'app'}>{page}</div>
-      {!cooking && (
+      <div className={cooking ? 'app is-cooking' : editing ? 'app is-editing' : 'app'}>{page}</div>
+      {!cooking && !editing && (
         <nav className="tabbar" aria-label="Hauptnavigation">
           {TABS.map((t) => {
             const on = t.match(route)

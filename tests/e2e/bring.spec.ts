@@ -78,6 +78,67 @@ test.describe('Bring!', () => {
     await expect(app.getByRole('button', { name: /Liste „Party“/ })).toBeVisible()
   })
 
+  test('Option: Zutaten aus Rezepten direkt an Bring! senden', async ({ app }) => {
+    const sent = await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+
+    await app.getByRole('button', { name: /Liste „Zuhause“/ }).click()
+    const direct = app.getByLabel(/direkt an Bring! senden/)
+    await expect(direct).not.toBeChecked()
+    await direct.check()
+    await app.keyboard.press('Escape')
+    await expect(app.getByText('verbunden · Zutaten direkt an Bring!')).toBeVisible()
+
+    // ganzes Rezept
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Einkaufen' }).click()
+    await expect(app.getByText(/Zutaten an „Zuhause“ gesendet/)).toBeVisible()
+    expect(sent).toHaveLength(1)
+    expect(sent[0].list).toBe('list-zuhause-1')
+    expect(sent[0].items).toContainEqual({ name: 'Mehl', spec: '600 g' })
+    // schon gesendet: Haken, kein zweites Senden
+    await app.getByRole('button', { name: 'Mehl ist an Bring! gesendet' }).first().click()
+    await expect(app.getByText('Mehl ist schon an Bring! gesendet')).toBeVisible()
+    expect(sent).toHaveLength(1)
+
+    // eigene Einkaufsliste bleibt leer
+    await app.getByRole('link', { name: /Einkauf/ }).click()
+    await expect(app.locator('.shop-row')).toHaveCount(0)
+
+    // bleibt nach dem Neuladen eingestellt; Option wieder aus -> eigene Liste
+    await app.reload()
+    await app.getByRole('link', { name: /Mehr/ }).click()
+    await app.getByRole('button', { name: /Liste „Zuhause“/ }).click()
+    await expect(app.getByLabel(/direkt an Bring! senden/)).toBeChecked()
+    await app.getByLabel(/direkt an Bring! senden/).uncheck()
+    await app.keyboard.press('Escape')
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Einkaufen' }).click()
+    await expect(app.getByText(/Zutaten auf der Einkaufsliste/)).toBeVisible()
+    expect(sent).toHaveLength(1)
+  })
+
+  test('direkt an Bring!, aber Bring! nicht erreichbar: landet auf der Einkaufsliste', async ({ app }) => {
+    await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+    await app.getByRole('button', { name: /Liste „Zuhause“/ }).click()
+    await app.getByLabel(/direkt an Bring! senden/).check()
+    await app.keyboard.press('Escape')
+
+    await app.route(`${WORKER}/items`, (route) => route.fulfill({
+      status: 502, headers: { 'access-control-allow-origin': '*' }, json: { error: 'Bring! antwortet nicht' },
+    }))
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Milch an Bring! senden' }).click()
+    await expect(app.getByText('Bring! nicht erreichbar – Milch auf der Einkaufsliste')).toBeVisible()
+    await expect(app.getByRole('button', { name: 'Milch von der Einkaufsliste nehmen' })).toBeVisible()
+  })
+
   test('falscher App-Schlüssel: verständliche Meldung', async ({ app }) => {
     await mockWorker(app)
     await setupOwnWorker(app, 'falsch')

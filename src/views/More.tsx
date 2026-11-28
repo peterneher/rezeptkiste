@@ -22,7 +22,7 @@ export function More() {
   const [connecting, setConnecting] = useState(false)
   const [newName, setNewName] = useState('')
   const [newIcon, setNewIcon] = useState(ICONS[1])
-  const [resetArmed, setResetArmed] = useState(false)
+  const [resetting, setResetting] = useState(false)
 
   return (
     <div className="page">
@@ -85,12 +85,10 @@ export function More() {
         <p className="muted">
           <a className="link" href="https://github.com/peterneher/rezeptkiste#readme" target="_blank" rel="noreferrer">Anleitung &amp; Quellcode</a>
         </p>
-        {resetArmed ? (
-          <button className="btn danger" onClick={resetAll}>Wirklich alles auf diesem Gerät löschen?</button>
-        ) : (
-          <button className="btn ghost" onClick={() => setResetArmed(true)}>Alle Daten auf diesem Gerät löschen</button>
-        )}
+        <button className="btn ghost" onClick={() => setResetting(true)}>Alle Daten auf diesem Gerät löschen</button>
       </section>
+
+      <ResetSheet open={resetting} onClose={() => setResetting(false)} />
 
       <CollectionSheet collectionId={options} onClose={() => setOptions(null)} />
 
@@ -130,6 +128,69 @@ export function More() {
 
       <ConnectSheet open={connecting} onClose={() => setConnecting(false)} />
     </div>
+  )
+}
+
+/** Wartezeit, bevor „Alles löschen“ antippbar wird – schützt vor versehentlichem Doppeltipp */
+const RESET_ARM_MS = 800
+
+/** Rückfrage vor dem Löschen aller Daten: zeigt, was dabei verloren geht */
+function ResetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const collections = useStore((s) => s.collections)
+  const data = useStore((s) => s.data)
+  const sync = useStore((s) => s.sync)
+  const [armed, setArmed] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    setArmed(false)
+    if (!open) return
+    const t = setTimeout(() => setArmed(true), RESET_ARM_MS)
+    return () => clearTimeout(t)
+  }, [open])
+
+  const local = collections.filter((c) => !c.repo)
+  const localRecipes = local.reduce((n, c) => n + (data[c.id]?.recipes.length ?? 0), 0)
+  const connected = collections.filter((c) => c.repo)
+  // ohne erfolgreichen Abgleich können lokale Änderungen noch nicht im Repo sein
+  const unsynced = connected.filter((c) => c.mode !== 'read' && sync[c.id]?.state !== 'ok')
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Alle Daten löschen?"
+      footer={
+        <div className="row gap">
+          <button className="btn grow" onClick={onClose}>Abbrechen</button>
+          <button
+            className="btn danger grow"
+            disabled={!armed || busy}
+            onClick={() => { setBusy(true); void resetAll() }}
+          >
+            Alles löschen
+          </button>
+        </div>
+      }
+    >
+      <p>Alle Sammlungen, Einkaufsliste, Wochenplan, Zugangsschlüssel, Bring!-Verbindung und Einstellungen werden von diesem Gerät entfernt. Die App startet danach neu.</p>
+      {localRecipes > 0 && (
+        <p className="warn-text">
+          <strong>Unwiederbringlich verloren:</strong> {localRecipes} {localRecipes === 1 ? 'Rezept' : 'Rezepte'} in{' '}
+          {local.map((c) => `${c.icon} ${c.name}`).join(', ')} – nur auf diesem Gerät gespeichert, ohne Sicherung.
+        </p>
+      )}
+      {connected.length > 0 && (
+        <p className="muted">
+          Verbundene Sammlungen ({connected.map((c) => c.name).join(', ')}) bleiben im Repo erhalten und lassen sich per Einladung wieder hinzufügen.
+        </p>
+      )}
+      {unsynced.length > 0 && (
+        <p className="warn-text">
+          Noch nicht abgeglichen: {unsynced.map((c) => c.name).join(', ')}. Änderungen seit dem letzten Abgleich gehen verloren.
+        </p>
+      )}
+    </Sheet>
   )
 }
 

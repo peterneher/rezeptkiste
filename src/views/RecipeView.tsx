@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  activeData, addPlanEntry, addToShopping, clearFilters, copyRecipeTo, deleteImage, deleteRecipe, findShoppingFor, getState, isReadOnly,
+  activeData, addPlanEntry, clearFilters, copyRecipeTo, deleteImage, deleteRecipe, findShoppingFor, getState, isReadOnly,
   saveRecipe, setFilters, storeImage, unshopIngredient, useStore,
 } from '../lib/store.ts'
+import { useSentToBring, useShop } from '../components/bring.tsx'
 import { ALLERGEN_LABELS, DIET_LABELS, DIFFICULTY_LABELS, formatTime } from '../lib/labels.ts'
 import { formatAmount, scaleFactor } from '../lib/scale.ts'
 import { Picto } from '../components/Picto.tsx'
@@ -21,6 +22,7 @@ export function RecipeView({ id }: { id: string }) {
   const collections = useStore((s) => s.collections)
   const active = useStore((s) => s.active)
   const readOnly = useStore((s) => isReadOnly(s))
+  const { shop, busy: shopping, canShop, direct } = useShop()
   const [servings, setServingsState] = useState(() => servingsMemory.get(id) ?? recipe?.servings.amount ?? 4)
   const [planOpen, setPlanOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -60,8 +62,7 @@ export function RecipeView({ id }: { id: string }) {
       unit: i.unit,
       recipes: [recipe.id],
     }))
-    addToShopping(items)
-    toast(`${items.length} Zutaten auf der Einkaufsliste`)
+    void shop(items, `${items.length} Zutaten`)
   }
 
   /** neues Hauptbild; der Bildnachweis gilt immer nur für das Hauptbild */
@@ -116,6 +117,7 @@ export function RecipeView({ id }: { id: string }) {
         <div className="hero-bar">
           <button className="icon-btn float" onClick={() => back('/')} aria-label="Zurück"><Icon name="back" /></button>
           <div className="row gap-s">
+            {!readOnly && <button className="icon-btn float" onClick={() => go(`/r/${recipe.id}/bearbeiten`)} aria-label="Bearbeiten"><Icon name="edit" /></button>}
             {!readOnly && <button className="icon-btn float" onClick={() => setSearchOpen(true)} aria-label="Bild online suchen"><Icon name="imageSearch" /></button>}
             {!readOnly && <button className="icon-btn float" onClick={() => fileRef.current?.click()} aria-label="Foto hinzufügen"><Icon name="camera" /></button>}
             <button className="icon-btn float" onClick={() => setMenuOpen(true)} aria-label="Weitere Aktionen"><Icon name="more" /></button>
@@ -144,7 +146,10 @@ export function RecipeView({ id }: { id: string }) {
 
         <div className="actions">
           <button className="btn primary" onClick={() => go(`/r/${recipe.id}/kochen`)}><Icon name="play" size={18} /> Kochen</button>
-          <button className="btn" onClick={toShopping} disabled={readOnly}><Icon name="cart" size={18} /> Einkaufen</button>
+          <button className="btn" onClick={toShopping} disabled={!canShop || shopping} aria-busy={shopping}
+            title={direct ? 'Zutaten direkt an Bring! senden' : 'Zutaten auf die Einkaufsliste'}>
+            {shopping ? <span className="spinner" aria-hidden /> : <Icon name="cart" size={18} />} Einkaufen
+          </button>
           <button className="btn" onClick={() => setPlanOpen(true)} disabled={readOnly}><Icon name="calendar" size={18} /> Planen</button>
         </div>
 
@@ -244,11 +249,11 @@ export function RecipeView({ id }: { id: string }) {
               </button>
             </li>
           ))}
-          <li>
-            <button className="list-row disabled" disabled>
-              <Icon name="edit" /><span className="grow">Bearbeiten <small>(nächster Schritt)</small></span>
+          {!readOnly && <li>
+            <button className="list-row" onClick={() => { setMenuOpen(false); go(`/r/${recipe.id}/bearbeiten`) }}>
+              <Icon name="edit" /><span className="grow">Bearbeiten</span>
             </button>
-          </li>
+          </li>}
           <li>
             <button className="list-row disabled" disabled>
               <Icon name="sparkle" /><span className="grow">Mit KI ändern <small>(nächster Schritt)</small></span>
@@ -273,21 +278,29 @@ export function RecipeView({ id }: { id: string }) {
 
 export function IngredientList({ recipe, factor }: { recipe: Recipe; factor: number }) {
   const shopping = useStore((s) => activeData(s).shopping)
-  const canShop = useStore((s) => !isReadOnly(s))
+  const readOnly = useStore((s) => isReadOnly(s))
+  const { shop, canShop, direct } = useShop()
+  const wasSent = useSentToBring()
+  const [pending, setPending] = useState<string>()
 
-  const toggleShop = (ing: Recipe['ingredients'][number]['items'][number], onList: boolean) => {
+  const toggleShop = async (ing: Recipe['ingredients'][number]['items'][number], onList: boolean, sent: boolean) => {
     if (onList) {
       if (unshopIngredient(ing.name, recipe.id)) toast(`${ing.name} von der Einkaufsliste genommen`)
       else toast(`${ing.name} steht auch für andere Rezepte auf der Liste`)
       return
     }
-    addToShopping([{
-      name: ing.name,
-      amount: ing.amount != null ? ing.amount * factor : undefined,
-      unit: ing.unit,
-      recipes: [recipe.id],
-    }])
-    toast(`${ing.name} auf der Einkaufsliste`)
+    if (sent) return toast(`${ing.name} ist schon an Bring! gesendet`)
+    setPending(ing.name)
+    try {
+      await shop([{
+        name: ing.name,
+        amount: ing.amount != null ? ing.amount * factor : undefined,
+        unit: ing.unit,
+        recipes: [recipe.id],
+      }], ing.name)
+    } finally {
+      setPending(undefined)
+    }
   }
 
   return (
@@ -298,7 +311,9 @@ export function IngredientList({ recipe, factor }: { recipe: Recipe; factor: num
           <ul className={`ingredients ${canShop ? 'can-shop' : ''}`}>
             {sec.items.map((ing, i) => {
               const a = formatAmount(ing, factor)
-              const onList = canShop && !!findShoppingFor(shopping, ing.name, recipe.id)
+              const onList = !readOnly && !!findShoppingFor(shopping, ing.name, recipe.id)
+              const sent = !onList && wasSent(recipe.id, ing.name)
+              const on = onList || sent
               return (
                 <li key={i}>
                   <Picto name={ing.name} />
@@ -309,12 +324,14 @@ export function IngredientList({ recipe, factor }: { recipe: Recipe; factor: num
                   </span>
                   {canShop && (
                     <button
-                      className={`icon-btn small ing-shop ${onList ? 'is-on' : ''}`}
-                      aria-pressed={onList}
-                      aria-label={onList ? `${ing.name} von der Einkaufsliste nehmen` : `${ing.name} auf die Einkaufsliste`}
-                      onClick={() => toggleShop(ing, onList)}
+                      className={`icon-btn small ing-shop ${on ? 'is-on' : ''}`}
+                      aria-pressed={on}
+                      aria-label={onList ? `${ing.name} von der Einkaufsliste nehmen` : sent ? `${ing.name} ist an Bring! gesendet` : direct ? `${ing.name} an Bring! senden` : `${ing.name} auf die Einkaufsliste`}
+                      disabled={pending === ing.name}
+                      aria-busy={pending === ing.name}
+                      onClick={() => void toggleShop(ing, onList, sent)}
                     >
-                      <Icon name={onList ? 'check' : 'cart'} size={18} />
+                      {pending === ing.name ? <span className="spinner" aria-hidden /> : <Icon name={on ? 'check' : 'cart'} size={18} />}
                     </button>
                   )}
                 </li>

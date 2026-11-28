@@ -66,8 +66,8 @@ export const test = base.extend<{ github: MockGitHub; blank: Page; app: Page }>(
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => {
       if (m.type() !== 'error') return
-      // erwartete Antworten der (simulierten) GitHub-API, z.B. 401 bei falschem Schlüssel
-      if (m.location().url.includes('api.github.com') || /status of (401|403|404|409|422)/.test(m.text())) return
+      // erwartete Antworten der (simulierten) GitHub-API bzw. des Bring-Workers, z.B. 401 bei falschem Schlüssel
+      if (m.location().url.includes('api.github.com') || m.location().url.includes('.workers.dev') || /status of (401|403|404|409|422)/.test(m.text())) return
       errors.push(m.text())
     })
     await page.goto('#/')

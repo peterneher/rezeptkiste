@@ -17,7 +17,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 
 ### Sammlungen & Teilen
 - Mehrere Sammlungen. Jede neue Installation startet mit **Privat**: nur auf dem Gerät, sichtbar markiert mit „keine Sicherung“. Optional später mit einem eigenen Repo verbindbar.
-- Jede Sammlung lässt sich **als Standard festlegen**. Die Standard-Sammlung öffnet sich beim Start und nimmt neue Rezepte auf.
+- Jede Sammlung lässt sich **als Standard festlegen**. Die Standard-Sammlung öffnet sich beim Start. Neue Rezepte landen in der gerade geöffneten Sammlung.
 - Ein Rezept in eine andere Sammlung **kopieren**. Die Kopien sind danach unabhängig.
 - Teilen pro Sammlung per QR-Code oder Link, wahlweise **„kann bearbeiten“** oder **„kann nur ansehen“**.
 - Rezepte liegen **unverschlüsselt** im privaten Repo, damit sie auf GitHub lesbar und für KI-Assistenten bearbeitbar sind.
@@ -34,7 +34,11 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Anzeige mit Zutaten (inkl. Abschnitten), Schritten, Nährwerten pro Portion, Allergenen, Quelle. Jede Zutat mit Piktogramm (siehe Einkaufsliste), auch im Kochmodus.
 - **Portionen umrechnen.** Zutaten ohne Menge („n.B.“, „etwas“) bleiben unverändert.
 - **Kochmodus:** große Schrift, Schritt für Schritt, Bildschirm bleibt an.
-- **Bearbeiten** auf dem Handy: alle Felder, Zutaten und Schritte inkl. Abschnitten, Umsortieren.
+- **Bearbeiten** auf dem Handy (Stift im Rezept oder Menü): alle Felder, Zutaten und Schritte inkl. Abschnitten. Umsortieren, Einfügen und Entfernen über das ⋮-Menü jeder Zeile, auch über Abschnittsgrenzen hinweg.
+  - Mengen als `200`, `1,5`, `½`, `1 ½` oder `3/4`. Ein Hinweis zur Zutat folgt nach einem Komma: „Mehl, gesiebt“.
+  - Ungültige Eingaben werden markiert. Beim Abbrechen mit Änderungen fragt die App nach. Nach der Zurück-Geste bleibt der Entwurf erhalten, solange die App offen ist.
+  - Gespeichert werden nur die geänderten Felder, damit Änderungen aus einem zwischenzeitlichen Abgleich erhalten bleiben. Beim Umbenennen bleibt der Ordner im Repo gleich.
+- **Neues Rezept:** Plus-Knopf in der Galerie (bzw. „Rezept anlegen“ in einer leeren Sammlung), gleiches Formular, nur der Name ist Pflicht. Der Ordner im Repo entsteht aus dem Namen. Nicht in Nur-Ansehen-Sammlungen.
 - **Bilder:** hochladen oder mit der Kamera aufnehmen, automatisch verkleinert (JPEG, höchstens 1600 px). Bilder, die direkt ins Repo gelegt werden (z. B. PNG aus ChatGPT), wandelt der Abgleich ebenso um und ersetzt sie im Repo.
 - **Bild online suchen:** Suche nach frei lizenzierten Bildern bei Openverse und Wikimedia Commons, vorbelegt mit dem Rezeptnamen. Bild antippen, „Übernehmen“: Es wird zum Hauptbild. Urheber, Lizenz und Quelle werden als Bildnachweis im Rezept gespeichert (`image_credit`) und klein im Bild angezeigt. Ein eigenes Foto oder „Foto entfernen“ löscht den Nachweis. Kein Schlüssel, kein eigener Server nötig.
 
@@ -54,6 +58,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
   - Läuft über einen kleinen, eigenen Cloudflare Worker (`bring-proxy/`), weil Bring keine Anfragen direkt aus dem Browser zulässt. Einrichtung: [BRING.md](BRING.md).
   - Ein Worker pro Haushalt: Er ist mit einem Bring-Konto verbunden, alle schreiben in dessen geteilte Liste.
   - Einrichten unter **Mehr → Bring!**. Weitergeben per eigenem QR-Code/Link oder gleich mit der Sammlungs-Einladung („Bring-Verbindung mitgeben“).
+  - **Zutaten direkt an Bring!** (Schalter unter **Mehr → Bring!**): „Einkaufen“ im Rezept, der Einkaufswagen an einzelnen Zutaten und „Zutaten der Woche einkaufen“ schicken die Zutaten dann sofort in die Bring-Liste statt auf die Einkaufsliste der Rezeptkiste. Gleiche Zutaten werden vorher zusammengefasst. Ist Bring! nicht erreichbar (z.B. offline), landen sie wie gewohnt auf der Einkaufsliste. Schon gesendete Zutaten bekommen einen Haken, damit sie nicht doppelt ankommen. Funktioniert auch in Sammlungen, die nur zum Ansehen freigegeben sind.
   - Gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen.
 
 ### KI-Anbindung (ChatGPT / Claude)
@@ -74,6 +79,11 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Sechs Farbthemen: Terrakotta (Standard), Basilikum, Minze, Zitrone, Himbeere, Blaubeere – jeweils mit heller und dunkler Variante, Kontraste nach WCAG AA.
 - Die Wahl gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen.
 - Das App-Icon (Browser-Tab, Home-Bildschirm) trägt die Farben des Themas. Auf dem Home-Bildschirm gilt das Thema, das beim Installieren aktiv war; danach das Thema zu wechseln, ändert das installierte Icon nicht zuverlässig (das entscheidet das Betriebssystem). Die Icons erzeugt `npm run icons` aus den Farben in `src/styles.css`.
+
+### Alle Daten löschen
+- Unter **Mehr → Über**: „Alle Daten auf diesem Gerät löschen“ öffnet eine Rückfrage mit „Abbrechen“.
+- Die Rückfrage nennt, was verloren geht: Rezepte in Sammlungen ohne Repo (unwiederbringlich) und verbundene Sammlungen, die zuletzt nicht abgeglichen wurden. Verbundene Sammlungen bleiben im Repo erhalten.
+- „Alles löschen“ wird erst nach einem kurzen Moment antippbar, damit ein versehentlicher Doppeltipp nichts löscht.
 
 ### App-Version & Updates
 - Unter **Mehr → Über** steht, welche Version läuft: Versionsnummer, Stand (Datum des Commits) und Commit-Kennung (verlinkt auf GitHub).
