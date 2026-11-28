@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { addCollection, resetAll, setActiveCollection, useStore } from '../lib/store.ts'
 import { detectPlatform, isStandalone, promptInstall, useInstallPrompt } from '../lib/install.ts'
 import { go } from '../lib/router.ts'
@@ -23,7 +23,7 @@ export function More() {
   const [connecting, setConnecting] = useState(false)
   const [newName, setNewName] = useState('')
   const [newIcon, setNewIcon] = useState(ICONS[1])
-  const [resetArmed, setResetArmed] = useState(false)
+  const [resetting, setResetting] = useState(false)
 
   return (
     <div className="page">
@@ -88,12 +88,10 @@ export function More() {
         <p className="muted">
           <a className="link" href="https://github.com/peterneher/rezeptkiste#readme" target="_blank" rel="noreferrer">{t.more.guideAndSource}</a>
         </p>
-        {resetArmed ? (
-          <button className="btn danger" onClick={resetAll}>{t.more.confirmReset}</button>
-        ) : (
-          <button className="btn ghost" onClick={() => setResetArmed(true)}>{t.more.reset}</button>
-        )}
+        <button className="btn ghost" onClick={() => setResetting(true)}>{t.more.reset}</button>
       </section>
+
+      <ResetSheet open={resetting} onClose={() => setResetting(false)} />
 
       <CollectionSheet collectionId={options} onClose={() => setOptions(null)} />
 
@@ -133,6 +131,69 @@ export function More() {
 
       <ConnectSheet open={connecting} onClose={() => setConnecting(false)} />
     </div>
+  )
+}
+
+/** Wartezeit, bevor „Alles löschen“ antippbar wird – schützt vor versehentlichem Doppeltipp */
+const RESET_ARM_MS = 800
+
+/** Rückfrage vor dem Löschen aller Daten: zeigt, was dabei verloren geht */
+function ResetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT()
+  const collections = useStore((s) => s.collections)
+  const data = useStore((s) => s.data)
+  const sync = useStore((s) => s.sync)
+  const [armed, setArmed] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    setArmed(false)
+    if (!open) return
+    const timer = setTimeout(() => setArmed(true), RESET_ARM_MS)
+    return () => clearTimeout(timer)
+  }, [open])
+
+  const local = collections.filter((c) => !c.repo)
+  const localRecipes = local.reduce((n, c) => n + (data[c.id]?.recipes.length ?? 0), 0)
+  const connected = collections.filter((c) => c.repo)
+  // ohne erfolgreichen Abgleich können lokale Änderungen noch nicht im Repo sein
+  const unsynced = connected.filter((c) => c.mode !== 'read' && sync[c.id]?.state !== 'ok')
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={t.more.resetTitle}
+      footer={
+        <div className="row gap">
+          <button className="btn grow" onClick={onClose}>{t.common.cancel}</button>
+          <button
+            className="btn danger grow"
+            disabled={!armed || busy}
+            onClick={() => { setBusy(true); void resetAll() }}
+          >
+            {t.more.resetConfirm}
+          </button>
+        </div>
+      }
+    >
+      <p>{t.more.resetText}</p>
+      {localRecipes > 0 && (
+        <p className="warn-text">
+          <Rich text={t.more.resetLost(t.common.recipes(localRecipes), local.map((c) => `${c.icon} ${c.name}`).join(', '))} />
+        </p>
+      )}
+      {connected.length > 0 && (
+        <p className="muted">
+          {t.more.resetConnected(connected.map((c) => c.name).join(', '))}
+        </p>
+      )}
+      {unsynced.length > 0 && (
+        <p className="warn-text">
+          {t.more.resetUnsynced(unsynced.map((c) => c.name).join(', '))}
+        </p>
+      )}
+    </Sheet>
   )
 }
 

@@ -86,6 +86,11 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Die Wahl gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen. Mahlzeiten im Wochenplan werden immer mit deutschem Namen gespeichert (siehe [FORMAT.md](FORMAT.md)) und nur in der Anzeige übersetzt.
 - Texte liegen in `src/lib/messages/de.ts` und `en.ts`; fehlt eine englische Übersetzung, schlägt `npm run build` fehl.
 
+### Alle Daten löschen
+- Unter **Mehr → Über**: „Alle Daten auf diesem Gerät löschen“ öffnet eine Rückfrage mit „Abbrechen“.
+- Die Rückfrage nennt, was verloren geht: Rezepte in Sammlungen ohne Repo (unwiederbringlich) und verbundene Sammlungen, die zuletzt nicht abgeglichen wurden. Verbundene Sammlungen bleiben im Repo erhalten.
+- „Alles löschen“ wird erst nach einem kurzen Moment antippbar, damit ein versehentlicher Doppeltipp nichts löscht.
+
 ### Altbestand
 - Ein JSON-Export der alten Rezept-App lässt sich mit `scripts/export-to-collection.ts` in ein Sammlungs-Repo umwandeln. Einen JSON-Import in der App gibt es nicht mehr.
 - Bilder werden dabei nicht übernommen (im Export sind nur Dateinamen enthalten).
