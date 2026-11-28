@@ -79,7 +79,7 @@ test.describe('Suche, Filter, Sortierung', () => {
     await sheet.getByRole('button', { name: /Vegan/ }).click()
     await expect(sheet.getByRole('button', { name: '2 Rezepte anzeigen' })).toBeVisible()
     await sheet.getByRole('button', { name: /Nüsse/ }).click()
-    await sheet.getByRole('button', { name: '1 Rezepte anzeigen' }).click()
+    await sheet.getByRole('button', { name: '1 Rezept anzeigen' }).click()
     await expect(cards(app)).toHaveText([/Linsencurry/])
     await expect(app.locator('.chip-row .chip', { hasText: 'ohne Nüsse' })).toBeVisible()
   })
