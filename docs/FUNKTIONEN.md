@@ -58,6 +58,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
   - Läuft über einen kleinen, eigenen Cloudflare Worker (`bring-proxy/`), weil Bring keine Anfragen direkt aus dem Browser zulässt. Einrichtung: [BRING.md](BRING.md).
   - Ein Worker pro Haushalt: Er ist mit einem Bring-Konto verbunden, alle schreiben in dessen geteilte Liste.
   - Einrichten unter **Mehr → Bring!**. Weitergeben per eigenem QR-Code/Link oder gleich mit der Sammlungs-Einladung („Bring-Verbindung mitgeben“).
+  - **Zutaten direkt an Bring!** (Schalter unter **Mehr → Bring!**): „Einkaufen“ im Rezept, der Einkaufswagen an einzelnen Zutaten und „Zutaten der Woche einkaufen“ schicken die Zutaten dann sofort in die Bring-Liste statt auf die Einkaufsliste der Rezeptkiste. Gleiche Zutaten werden vorher zusammengefasst. Ist Bring! nicht erreichbar (z.B. offline), landen sie wie gewohnt auf der Einkaufsliste. Schon gesendete Zutaten bekommen einen Haken, damit sie nicht doppelt ankommen. Funktioniert auch in Sammlungen, die nur zum Ansehen freigegeben sind.
   - Gilt pro Gerät und wird nicht mit den Sammlungen abgeglichen.
 
 ### KI-Anbindung (ChatGPT / Claude)

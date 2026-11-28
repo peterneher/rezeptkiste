@@ -25,10 +25,11 @@ export async function getBring() {
 
 export async function setBring(b: BringLink | null) {
   await load()
-  if (b) await set(KEY, b)
-  else await del(KEY)
+  // sofort anzeigen (z.B. Schalter), dann speichern
   current = b
   emit()
+  if (b) await set(KEY, b)
+  else await del(KEY)
 }
 
 export function useBring(): BringLink | null | undefined {
