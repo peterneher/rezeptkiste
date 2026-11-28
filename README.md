@@ -35,4 +35,4 @@ https://peterneher.github.io/rezeptkiste/
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md) – Nutzung, Änderung und Weitergabe sind für nicht-kommerzielle Zwecke erlaubt (z.B. privat, in der Familie, für gemeinnützige Organisationen). Kommerzielle Nutzung ist nicht gestattet.
 
-Required Notice: Copyright 2026 Peter Neher (https://github.com/peterneher)
+Required Notice: Copyright 2026 Peter Neher – Rezeptkiste (https://github.com/peterneher/rezeptkiste)

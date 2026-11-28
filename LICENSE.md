@@ -1,4 +1,4 @@
-Required Notice: Copyright 2026 Peter Neher (https://github.com/peterneher)
+Required Notice: Copyright 2026 Peter Neher – Rezeptkiste (https://github.com/peterneher/rezeptkiste)
 
 # PolyForm Noncommercial License 1.0.0
 
