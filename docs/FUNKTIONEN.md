@@ -31,7 +31,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - **Sortierung:** A–Z, neueste, kürzeste Zeit, Schwierigkeit, zuletzt gekocht, „Überrasch mich“ (zufällig).
 
 ### Rezept
-- Anzeige mit Zutaten (inkl. Abschnitten), Schritten, Nährwerten pro Portion, Allergenen, Quelle.
+- Anzeige mit Zutaten (inkl. Abschnitten), Schritten, Nährwerten pro Portion, Allergenen, Quelle. Jede Zutat mit Piktogramm (siehe Einkaufsliste), auch im Kochmodus.
 - **Portionen umrechnen.** Zutaten ohne Menge („n.B.“, „etwas“) bleiben unverändert.
 - **Kochmodus:** große Schrift, Schritt für Schritt, Bildschirm bleibt an.
 - **Bearbeiten** auf dem Handy: alle Felder, Zutaten und Schritte inkl. Abschnitten, Umsortieren.
@@ -45,6 +45,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 ### Einkaufsliste
 - Aus einzelnen Rezepten oder der ganzen Planwoche, gleiche Zutaten werden zusammengefasst.
 - Abhaken durch Wischen, eigene Einträge möglich.
+- Piktogramm pro Eintrag, automatisch aus dem Namen erkannt (z.B. Kirschtomaten → 🍅). Unbekanntes bekommt den Anfangsbuchstaben.
 - Bring!-Anbindung: siehe „Offen“.
 
 ### KI-Anbindung (ChatGPT / Claude)

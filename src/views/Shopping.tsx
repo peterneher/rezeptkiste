@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent } from 'react'
+import { Picto } from '../components/Picto.tsx'
 import { activeData, addToShopping, clearDoneShopping, isReadOnly, removeShopping, toggleShopping, useStore } from '../lib/store.ts'
 import { formatAmount } from '../lib/scale.ts'
 import type { ShoppingItem } from '../lib/model.ts'
@@ -107,6 +108,7 @@ function ShopRow({ item, hint }: { item: ShoppingItem; hint?: string }) {
         <button className="check" onClick={() => !swiping.current && toggleShopping(item.id)} aria-label={item.done ? 'Wieder offen' : 'Abhaken'}>
           {item.done && <Icon name="check" size={16} />}
         </button>
+        <Picto name={item.name} />
         <span className="shop-amount">{a.amount} {a.unit}</span>
         <span className="shop-name">
           {item.name}

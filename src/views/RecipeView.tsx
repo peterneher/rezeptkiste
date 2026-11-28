@@ -5,6 +5,7 @@ import {
 } from '../lib/store.ts'
 import { ALLERGEN_LABELS, DIET_LABELS, DIFFICULTY_LABELS, formatTime } from '../lib/labels.ts'
 import { formatAmount, scaleFactor } from '../lib/scale.ts'
+import { Picto } from '../components/Picto.tsx'
 import type { Recipe } from '../lib/model.ts'
 import { addDays, dayMonth, isoDate, mondayOf, weekdayShort } from '../lib/dates.ts'
 import { back, go } from '../lib/router.ts'
@@ -252,6 +253,7 @@ export function IngredientList({ recipe, factor }: { recipe: Recipe; factor: num
               const a = formatAmount(ing, factor)
               return (
                 <li key={i}>
+                  <Picto name={ing.name} />
                   <span className="ing-amount">{a.amount} {a.unit}</span>
                   <span className="ing-name">
                     {ing.name}
