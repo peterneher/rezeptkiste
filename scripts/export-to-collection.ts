@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { convertLegacy, isLegacyExport } from '../src/lib/legacyImport.ts'
 import { collectionToYaml, recipeToMarkdown, uniqueSlugs } from '../src/lib/format.ts'
 
-const [file, dir, name = 'Familie', icon = '🏠'] = process.argv.slice(2)
+const [file, dir, name = 'Rezepte', icon = '📚'] = process.argv.slice(2)
 if (!file || !dir) {
   console.error('Aufruf: export-to-collection.ts <export.json> <repo-ordner> [Name] [Icon]')
   process.exit(1)

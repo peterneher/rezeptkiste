@@ -27,8 +27,8 @@ Field names are English; all content (names, steps, units, tags) is German.
 
 ```yaml
 format: 1
-name: Familie
-icon: 🏠
+name: Unsere Rezepte
+icon: 📚
 categories: [Kochen & Braten, Backen & Süßspeisen, Saucen & Dips, Snacks]
 ```
 

@@ -3,7 +3,7 @@ import { encode } from 'uqr'
 import jsQR from 'jsqr'
 import { decodeInvite, encodeInvite, inviteLink, normalizeRepo, type Invite } from '../../src/lib/sync/invite.ts'
 
-const INV: Invite = { repo: 'peterneher/rezeptkiste-familie', token: 'github_pat_ABC_123', mode: 'write', name: 'Familie', icon: '🏠' }
+const INV: Invite = { repo: 'beispiel/meine-rezepte', token: 'github_pat_ABC_123', mode: 'write', name: 'Familie', icon: '🏠' }
 
 describe('Einladungscode', () => {
   it('Hin und zurück, inkl. Umlauten und Emoji', () => {
@@ -46,14 +46,14 @@ describe('Einladungscode', () => {
 
 describe('normalizeRepo', () => {
   it.each([
-    ['peterneher/rezeptkiste-familie', 'peterneher/rezeptkiste-familie'],
-    ['https://github.com/peterneher/rezeptkiste-familie', 'peterneher/rezeptkiste-familie'],
-    ['https://github.com/peterneher/rezeptkiste-familie.git', 'peterneher/rezeptkiste-familie'],
-    ['git@github.com:peterneher/rezeptkiste-familie.git', 'peterneher/rezeptkiste-familie'],
-    [' peterneher/rezeptkiste-familie/ ', 'peterneher/rezeptkiste-familie'],
+    ['beispiel/meine-rezepte', 'beispiel/meine-rezepte'],
+    ['https://github.com/beispiel/meine-rezepte', 'beispiel/meine-rezepte'],
+    ['https://github.com/beispiel/meine-rezepte.git', 'beispiel/meine-rezepte'],
+    ['git@github.com:beispiel/meine-rezepte.git', 'beispiel/meine-rezepte'],
+    [' beispiel/meine-rezepte/ ', 'beispiel/meine-rezepte'],
   ])('%s', (input, out) => expect(normalizeRepo(input)).toBe(out))
 
   it('lehnt unvollständige Angaben ab', () => {
-    expect(normalizeRepo('rezeptkiste-familie')).toBeNull()
+    expect(normalizeRepo('meine-rezepte')).toBeNull()
   })
 })

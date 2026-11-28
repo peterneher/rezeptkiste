@@ -6,28 +6,28 @@ Das Einrichten macht eine Person einmal am PC. Alle anderen werden danach per QR
 
 ## 1. Privates Repo anlegen
 
-Auf github.com: **+** → **New repository** → Name z.B. `rezeptkiste-familie` → **Private** → **Create repository**. Das Repo darf leer sein; die App legt den Inhalt beim ersten Abgleich an.
+Auf github.com: **+** → **New repository** → Name z.B. `meine-rezepte` → **Private** → **Create repository**. Das Repo darf leer sein; die App legt den Inhalt beim ersten Abgleich an.
 
 ## 2. Zugangsschlüssel zum Bearbeiten anlegen
 
 1. github.com → Profilbild oben rechts → **Settings**
 2. Links ganz unten **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**
 3. Ausfüllen:
-   - **Token name:** `Rezeptkiste Familie – bearbeiten`
+   - **Token name:** `Rezeptkiste – bearbeiten`
    - **Expiration:** z.B. *Custom* → in einem Jahr (danach neuen Schlüssel anlegen, siehe unten)
-   - **Repository access:** *Only select repositories* → `rezeptkiste-familie`
+   - **Repository access:** *Only select repositories* → `meine-rezepte`
    - **Permissions → Repository permissions → Contents:** *Read and write*
      (*Metadata: Read-only* wird automatisch gesetzt – mehr ist nicht nötig)
 4. **Generate token** und den Schlüssel (beginnt mit `github_pat_`) sofort kopieren – GitHub zeigt ihn nur einmal.
 
 ## 3. Optional: Schlüssel nur zum Ansehen
 
-Wie oben, aber **Token name** `Rezeptkiste Familie – ansehen` und **Contents:** *Read-only*. Diesen Schlüssel braucht man nur, um Einladungen „kann nur ansehen“ zu erstellen.
+Wie oben, aber **Token name** `Rezeptkiste – ansehen` und **Contents:** *Read-only*. Diesen Schlüssel braucht man nur, um Einladungen „kann nur ansehen“ zu erstellen.
 
 ## 4. In der App verbinden
 
 1. **Mehr → Sammlung hinzufügen → Einladung annehmen oder Repo verbinden**
-2. Reiter **Eigenes GitHub-Repo**: Repo (`peterneher/rezeptkiste-familie` oder der GitHub-Link) und den Schlüssel einfügen, **ansehen und bearbeiten** → **Verbinden**
+2. Reiter **Eigenes GitHub-Repo**: Repo (`benutzername/meine-rezepte` oder der GitHub-Link) und den Schlüssel einfügen, **ansehen und bearbeiten** → **Verbinden**
 3. Bei der Sammlung **… → Als Standard festlegen**, wenn neue Rezepte dort landen sollen
 
 Eine bestehende Sammlung (z.B. „Privat“) lässt sich über **… → Mit GitHub-Repo verbinden** genauso sichern – ihre Rezepte werden dabei ins Repo hochgeladen.

@@ -7,7 +7,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 ## Grundprinzip
 
 - **App:** statische Web-App, ausgeliefert über GitHub Pages aus diesem Repo. Installation über „Zum Home-Bildschirm“.
-- **Daten:** Jede Sammlung ist ein eigenes privates GitHub-Repo (z.B. `rezeptkiste-familie`). Die App hält eine Kopie auf dem Gerät und gleicht ab, sobald Netz da ist.
+- **Daten:** Jede Sammlung ist ein eigenes privates GitHub-Repo (z.B. `meine-rezepte`). Die App hält eine Kopie auf dem Gerät und gleicht ab, sobald Netz da ist.
 - **Zugang:** pro Sammlung ein Fine-grained Personal Access Token, beschränkt auf genau dieses Repo. Er wird per Einladung (QR-Code/Link) verteilt, Familienmitglieder brauchen kein GitHub-Konto.
 - **Format:** ein Ordner pro Rezept mit `recipe.md` (YAML-Kopfdaten + Markdown-Schritte), siehe [FORMAT.md](FORMAT.md).
 - **Konflikte:** Eine Datei pro Rezept bzw. pro Planwoche. Lehnt GitHub ein Update wegen einer zwischenzeitlichen Änderung ab, führt die App beide Stände zusammen oder fragt nach.
@@ -17,7 +17,6 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 
 ### Sammlungen & Teilen
 - Mehrere Sammlungen. Jede neue Installation startet mit **Privat**: nur auf dem Gerät, sichtbar markiert mit „keine Sicherung“. Optional später mit einem eigenen Repo verbindbar.
-- **Familie** (`rezeptkiste-familie`) wird verbunden statt importiert. Sie enthält die 69 Rezepte aus dem alten Export.
 - Jede Sammlung lässt sich **als Standard festlegen**. Die Standard-Sammlung öffnet sich beim Start und nimmt neue Rezepte auf.
 - Ein Rezept in eine andere Sammlung **kopieren**. Die Kopien sind danach unabhängig.
 - Teilen pro Sammlung per QR-Code oder Link, wahlweise **„kann bearbeiten“** oder **„kann nur ansehen“**.
@@ -39,7 +38,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - **Bilder:** hochladen oder mit der Kamera aufnehmen, automatisch verkleinert.
 
 ### Wochenplaner (eigener Tab)
-- Gehört zu einer Sammlung, der Plan in „Familie“ ist für alle gleich.
+- Gehört zu einer Sammlung, in einer geteilten Sammlung ist der Plan für alle gleich.
 - Pro Tag standardmäßig Abendessen, weitere Mahlzeiten per „+“. Auch Freitext-Einträge („Reste“, „Auswärts“).
 - Portionen pro Eintrag.
 
@@ -62,8 +61,8 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Fehlerhafte Dateien im Repo werden gemeldet, aber nicht überschrieben oder gelöscht.
 
 ### Altbestand
-- Die 69 Rezepte aus dem Export der alten Rezept-App liegen im Repo `rezeptkiste-familie` (umgewandelt mit `scripts/export-to-collection.ts`). Einen JSON-Import in der App gibt es nicht mehr.
-- Bilder aus dem Export werden später ergänzt (im Export sind nur Dateinamen enthalten).
+- Ein JSON-Export der alten Rezept-App lässt sich mit `scripts/export-to-collection.ts` in ein Sammlungs-Repo umwandeln. Einen JSON-Import in der App gibt es nicht mehr.
+- Bilder werden dabei nicht übernommen (im Export sind nur Dateinamen enthalten).
 
 ## Offen
 

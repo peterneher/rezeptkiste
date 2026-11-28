@@ -66,7 +66,7 @@ export interface Collection {
   name: string
   icon: string
   categories: string[]
-  /** z.B. "peterneher/rezeptkiste-familie" – noch nicht verbunden: undefined */
+  /** z.B. "benutzername/meine-rezepte" – noch nicht verbunden: undefined */
   repo?: string
   branch?: string
   /** 'read' = nur ansehen: Änderungen sind auf dem Gerät gesperrt und werden nie hochgeladen */

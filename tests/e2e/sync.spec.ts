@@ -52,7 +52,7 @@ test.describe('GitHub-Abgleich', () => {
   test('falscher Zugangsschlüssel: verständliche Meldung, keine Sammlung angelegt', async ({ blank, github }) => {
     await blank.getByRole('button', { name: 'Sammlung verbinden' }).click()
     await blank.getByRole('button', { name: 'Eigenes GitHub-Repo' }).click()
-    await blank.getByPlaceholder('peterneher/rezeptkiste-familie').fill(`https://github.com/${github.repo}.git`)
+    await blank.getByPlaceholder('benutzername/meine-rezepte').fill(`https://github.com/${github.repo}.git`)
     await blank.getByPlaceholder('github_pat_…').fill('github_pat_falsch')
     await blank.getByRole('button', { name: 'Verbinden', exact: true }).click()
     await expect(blank.getByText(/Zugangsschlüssel ungültig/)).toBeVisible()
@@ -92,7 +92,7 @@ test.describe('GitHub-Abgleich', () => {
     await collectionOptions(app, 'Privat')
     await app.getByRole('button', { name: /Mit GitHub-Repo verbinden/ }).click()
     await app.getByRole('button', { name: 'Eigenes GitHub-Repo' }).click()
-    await app.getByPlaceholder('peterneher/rezeptkiste-familie').fill(github.repo)
+    await app.getByPlaceholder('benutzername/meine-rezepte').fill(github.repo)
     await app.getByPlaceholder('github_pat_…').fill(github.token)
     await app.getByRole('button', { name: 'Verbinden', exact: true }).click()
     await expect(app.locator('.sync-badge.ok')).toContainText('abgeglichen')

@@ -1,4 +1,4 @@
-// Import des JSON-Exports der bisherigen Rezept-App (rezepte-stand-neu.json)
+// Import des JSON-Exports der bisherigen Rezept-App
 import type { Allergen, Diet, Difficulty, Ingredient, IngredientSection, Recipe, StepSection } from './model.ts'
 import { newId, slugify, today } from './model.ts'
 
