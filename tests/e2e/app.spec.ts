@@ -1,4 +1,12 @@
+import type { Page } from '@playwright/test'
 import { cards, expect, newLocalCollection, openRecipe, test } from './fixtures.ts'
+
+/**
+ * Wartet, bis die Zeilen im Wochenplan nach einem Ziehen an ihren Platz geglitten sind (FLIP-Animation).
+ * Wer vorher die Lage eines Griffs misst oder die Maus drückt, greift daneben.
+ */
+const planSettled = (page: Page) => page.waitForFunction(() =>
+  !document.getAnimations().some((a) => ((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest('.days')))
 
 test.describe('Galerie', () => {
   test('neue Installation: leere Sammlung „Privat“ mit Verbinden und Beispielen', async ({ blank }) => {
@@ -325,6 +333,7 @@ test.describe('Wochenplan', () => {
     }
     const day = (i: number) => app.locator('.days > .day').nth(i)
     const dragTo = async (name: string, target: number) => {
+      await planSettled(app)
       const h = (await app.getByRole('button', { name: `${name} verschieben` }).boundingBox())!
       const t = (await day(target).boundingBox())!
       const x = h.x + h.width / 2
@@ -380,6 +389,7 @@ test.describe('Wochenplan', () => {
     await expect(day(1)).toContainText('Suppe')
 
     // weg- und zurückziehen, am Ausgangstag loslassen: keine Änderung, kein Tipp-Modus
+    await planSettled(app) // Suppe gleitet nach dem Abbruch erst zurück an ihren Platz
     await app.mouse.move(x, y)
     await app.mouse.down()
     await app.mouse.move(x, t.y + t.height / 2, { steps: 8 })
