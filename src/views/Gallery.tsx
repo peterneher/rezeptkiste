@@ -51,6 +51,11 @@ export function Gallery() {
     () => sortRecipes(recipes.filter((r) => matches(r, filters, search)), sort, seed),
     [recipes, filters, search, sort, seed],
   )
+  // t wechselt mit der Sprache – dann ändern sich Gruppennamen und ihre Reihenfolge
+  const groups = useMemo(
+    () => (sort === 'group' ? groupRecipes(shown, (k) => t.labels.groups[k], locale()) : undefined),
+    [shown, sort, t],
+  )
   const tags = useMemo(() => tagCounts(recipes), [recipes])
   const count = filterCount(filters)
 
@@ -136,8 +141,8 @@ export function Gallery() {
           <p className="result-count">
             {count > 0 || search.trim() ? t.gallery.resultCount(shown.length, recipes.length) : t.common.recipes(recipes.length)}
           </p>
-          {sort === 'group' ? (
-            groupRecipes(shown, (k) => t.labels.groups[k], locale()).map((g) => (
+          {groups ? (
+            groups.map((g) => (
               <section key={g.key} className="recipe-group" aria-labelledby={`group-${g.key}`}>
                 <h2 id={`group-${g.key}`} className="group-heading">
                   {t.labels.groups[g.key]} <span className="group-count">{g.recipes.length}</span>

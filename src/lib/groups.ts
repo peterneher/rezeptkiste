@@ -20,7 +20,7 @@ const KEYWORDS: Record<Exclude<GroupKey, 'other'>, string[]> = {
   ],
   rice: ['(?<![pkg])reis(?!el)', 'risotto', 'paella', 'pilaw', 'pilau', 'biryani', 'biriyani', '\\brice\\b', 'jambalaya', 'bibimbap'],
   potatoes: [
-    'kartoffel', 'erdapfel', 'pommes', 'rosti', 'krokette', 'puree', 'knodel', 'kloss', 'schupfnudel', 'reibekuchen',
+    'kartoffel', 'erdapfel', 'pommes', 'rosti', 'krokette', 'knodel', 'kloss', 'schupfnudel', 'reibekuchen',
     'reiberdatschi', 'potato', 'wedges',
   ],
   soup: [
@@ -32,7 +32,7 @@ const KEYWORDS: Record<Exclude<GroupKey, 'other'>, string[]> = {
   meat: [
     'fleisch', 'hahnchen', 'huhn', 'huhner', 'chicken', 'pute', 'truthahn', '\\bente\\b', 'entenbrust', 'entenkeule',
     '\\bgans\\b', 'ganse', 'rind', 'schwein', 'lamm', 'kalb', 'hirsch', 'wildschwein', 'schnitzel', 'gulasch', 'braten\\b',
-    'steak', 'frikadelle', 'bulette', 'hack', 'kotelett', 'roulade', 'geschnetzeltes', 'wurst', 'cevapcici', 'kebab',
+    '(?<!fisch|lachs|kohl|tofu|gemuse|sellerie)steak', 'frikadelle', 'bulette', 'hack', 'kotelett', 'roulade', 'geschnetzeltes', 'wurst', 'cevapcici', 'kebab',
     'kebap', 'doner', 'meatball', 'pflanzerl',
   ],
   fish: [
@@ -42,7 +42,7 @@ const KEYWORDS: Record<Exclude<GroupKey, 'other'>, string[]> = {
   ],
   veg: [
     'gemuse', 'zucchini', 'aubergine', 'brokkoli', 'broccoli', 'blumenkohl', 'kohl', 'kurbis', 'spinat', 'paprika', 'pilz',
-    'champignon', 'pfifferling', 'spargel', 'mangold', 'fenchel', 'karotte', 'mohre', 'rote bete', 'rote beete', 'lauch',
+    'champignon', 'pfifferling', 'spargel', 'mangold', 'fenchel', 'karotte', 'mohre', 'rote bete', 'rote beete', '(?<!knob)lauch',
     'porree', 'tomate', 'linsen', 'bohnen', 'kichererbse', 'erbsen', 'tofu', 'tempeh', 'falafel', 'ratatouille',
     'vegetable', 'veggie', '\\bmais\\b', 'sellerie',
   ],
@@ -68,7 +68,7 @@ const KEYWORDS: Record<Exclude<GroupKey, 'other'>, string[]> = {
     'shakshuka', 'frittata',
   ],
   drinks: [
-    'smoothie', 'limonade', 'cocktail', 'punsch', 'gluhwein', 'sirup', 'eistee', 'lassi', 'shake\\b', 'kakao',
+    'smoothie', 'limonade', 'cocktail', 'punsch', 'gluhwein', 'sirup', 'eistee', '\\blassi\\b', 'shake\\b', 'kakao',
     'heisse schokolade', '\\bchai\\b', '\\bbowle\\b', 'likor',
   ],
   snacks: [
@@ -83,12 +83,27 @@ const KEYWORDS: Record<Exclude<GroupKey, 'other'>, string[]> = {
   ],
 }
 
-/** bei Zutaten nur die „Sättigungsbeilage“ als Hinweis werten, in dieser Rangfolge */
-const INGREDIENT_GROUPS: GroupKey[] = ['pasta', 'rice', 'potatoes']
+/**
+ * Zutaten verraten nur die „Sättigungsbeilage“ (Rangfolge wie hier). Strenger als beim Namen:
+ * das Stichwort muss am Wortende stehen – „Reisessig“, „Kartoffelstärke“ zählen nicht.
+ */
+const INGREDIENT_KEYWORDS: Partial<Record<GroupKey, string[]>> = {
+  pasta: [
+    'nudeln?\\b', 'pasta\\b', 'spaghetti', 'penne\\b', 'tagliatelle', 'fettuccine', 'linguine', 'fusilli', 'farfalle',
+    'rigatoni', 'maccheroni', 'makkaroni', 'macaroni', 'lasagne', 'tortellini', 'tortelloni', 'ravioli', 'cannelloni',
+    'gnocchi', 'spatzle', 'orecchiette', 'pappardelle', 'orzo\\b', 'kritharaki',
+  ],
+  rice: ['(?<![pkg])reis\\b', 'risotto', '\\brice\\b'],
+  potatoes: ['kartoffeln?\\b', 'erdapfel\\b', 'potato(es)?\\b'],
+}
 
-const PATTERNS = Object.entries(KEYWORDS).flatMap(([group, words]) =>
-  words.map((w) => ({ group: group as GroupKey, re: new RegExp(w, 'g') })),
-)
+type Pattern = { group: GroupKey; re: RegExp }
+const compile = (table: Partial<Record<GroupKey, string[]>>): Pattern[] =>
+  Object.entries(table).flatMap(([group, words]) => words!.map((w) => ({ group: group as GroupKey, re: new RegExp(w, 'g') })))
+
+const PATTERNS = compile(KEYWORDS)
+const INGREDIENT_PATTERNS = compile(INGREDIENT_KEYWORDS)
+const INGREDIENT_GROUPS = Object.keys(INGREDIENT_KEYWORDS) as GroupKey[]
 
 export const foldGroupText = (s: string) =>
   s.toLowerCase().replace(/ß/g, 'ss').normalize('NFKD').replace(/\p{M}/gu, '')
@@ -97,11 +112,10 @@ export const foldGroupText = (s: string) =>
  * Bestes Stichwort in einem Text: das am weitesten hinten endende (deutsches Kompositum:
  * „Nudelsalat“ ist ein Salat), bei Gleichstand das längere („Milchreis“ vor „Reis“).
  */
-export function bestGroup(text: string, only?: GroupKey[]): GroupKey | undefined {
+export function bestGroup(text: string, patterns: Pattern[] = PATTERNS): GroupKey | undefined {
   const s = foldGroupText(text)
   let best: { group: GroupKey; end: number; start: number } | undefined
-  for (const p of PATTERNS) {
-    if (only && !only.includes(p.group)) continue
+  for (const p of patterns) {
     for (const m of s.matchAll(p.re)) {
       const start = m.index, end = start + m[0].length
       if (!best || end > best.end || (end === best.end && start < best.start)) best = { group: p.group, end, start }
@@ -113,7 +127,19 @@ export function bestGroup(text: string, only?: GroupKey[]): GroupKey | undefined
 /** „Spaghetti mit Pesto“: der Teil vor „mit/in/an …“ ist das Gericht, der Rest die Beilage */
 const SPLIT = /\s(?:mit|in|an|auf|im|vom|von|nach|zu|zum|alla?|al|con|with)\s/i
 
-export function recipeGroup(r: Pick<Recipe, 'name' | 'tags' | 'ingredients'>): GroupKey {
+type GroupInput = Pick<Recipe, 'name' | 'tags' | 'ingredients'>
+
+// Rezepte sind unveränderlich (Änderungen erzeugen neue Objekte) – Ergebnis je Objekt merken,
+// damit Tippen in der Suche nicht jedes Mal alle Stichwörter durchprobiert
+const cache = new WeakMap<GroupInput, GroupKey>()
+
+export function recipeGroup(r: GroupInput): GroupKey {
+  let g = cache.get(r)
+  if (!g) cache.set(r, (g = detectGroup(r)))
+  return g
+}
+
+function detectGroup(r: GroupInput): GroupKey {
   const [head, ...rest] = r.name.split(SPLIT)
   const fromName = bestGroup(head) ?? (rest.length ? bestGroup(rest.join(' ')) : undefined)
   if (fromName) return fromName
@@ -121,7 +147,7 @@ export function recipeGroup(r: Pick<Recipe, 'name' | 'tags' | 'ingredients'>): G
     const g = bestGroup(tag)
     if (g) return g
   }
-  const found = new Set(r.ingredients.flatMap((s) => s.items).map((i) => bestGroup(i.name, INGREDIENT_GROUPS)))
+  const found = new Set(r.ingredients.flatMap((s) => s.items).map((i) => bestGroup(i.name, INGREDIENT_PATTERNS)))
   return INGREDIENT_GROUPS.find((g) => found.has(g)) ?? 'other'
 }
 
@@ -139,7 +165,9 @@ export function groupRecipes<R extends Pick<Recipe, 'name' | 'tags' | 'ingredien
   const map = new Map<GroupKey, R[]>()
   for (const r of list) {
     const k = recipeGroup(r)
-    map.set(k, [...(map.get(k) ?? []), r])
+    const list = map.get(k)
+    if (list) list.push(r)
+    else map.set(k, [r])
   }
   return [...map.entries()]
     .map(([key, recipes]) => ({ key, recipes }))

@@ -51,7 +51,17 @@ describe('recipeGroup', () => {
     ['Bircher Müsli', 'breakfast'],
     ['Erdbeer-Smoothie', 'drinks'],
     ['Crostini', 'snacks'],
+    // Fallen: Stichwort steckt in einem anderen Wort
+    ['Kartoffelsalat klassisch', 'salad'],
+    ['Spaghetti Knoblauch', 'pasta'],
+    ['Thunfischsteak', 'fish'],
+    ['Blumenkohlsteak', 'veg'],
+    ['Erbsenpüree', 'veg'],
   ])('%s → %s', (name, group) => expect(g(name)).toBe(group))
+
+  it('Tag „Klassiker“ ist kein Getränk', () => {
+    expect(g('Omas Spezial', ['Klassiker'])).toBe('other')
+  })
 
   it('nutzt Tags, wenn der Name nichts verrät', () => {
     expect(g('Omas Spezial', ['Familie', 'Pasta'])).toBe('pasta')
@@ -59,6 +69,17 @@ describe('recipeGroup', () => {
   it('nutzt die Sättigungsbeilage aus den Zutaten als letzten Hinweis', () => {
     expect(g('Ofen-Feta', [], ['Feta', 'Kirschtomaten', 'Nudeln'])).toBe('pasta')
     expect(g('Omas Spezial', [], ['Zwiebel', 'Kartoffeln'])).toBe('potatoes')
+    expect(g('Omas Spezial', [], ['Basmatireis', 'Zwiebel'])).toBe('rice')
+  })
+  it('Zutaten, die nur so heißen, sind keine Beilage', () => {
+    expect(g('Sommerrollen', [], ['Reispapier', 'Reisessig', 'Tomatenpüree', 'Kartoffelstärke', 'Nudelholz'])).toBe('other')
+  })
+  it('merkt sich das Ergebnis je Rezept-Objekt', () => {
+    const x = r('Lasagne')
+    expect(recipeGroup(x as never)).toBe('pasta')
+    x.name = 'Tomatensuppe' // Rezepte werden nie verändert, sondern ersetzt – daher bleibt der gemerkte Wert
+    expect(recipeGroup(x as never)).toBe('pasta')
+    expect(recipeGroup({ ...x } as never)).toBe('soup')
   })
   it('sonst „Sonstiges“', () => {
     expect(g('Omas Spezial', ['Familie'], ['Zwiebel'])).toBe('other')

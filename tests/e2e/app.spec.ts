@@ -110,6 +110,11 @@ test.describe('Suche, Filter, Sortierung', () => {
     await expect(app.locator('.chip-select select')).toHaveValue('group')
     await expect(app.locator('.group-heading')).toHaveCount(4)
     await expect(cards(app)).toHaveCount(4)
+
+    // auch in der Listenansicht
+    await app.getByRole('radio', { name: 'Liste' }).click()
+    await expect(app.locator('.group-heading')).toHaveCount(4)
+    await expect(app.locator('.recipe-group', { hasText: 'Fleisch' }).locator('.row-card')).toHaveText([/Sonntagsbraten/])
   })
 })
 
