@@ -831,7 +831,8 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
   border-top: 1px solid var(--line);
 }
 .list-row:disabled { opacity: .4; }
-.editor-where { margin: -4px var(--gutter) 10px; }
+.editor-where { margin: -4px var(--gutter) 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.editor-where .hint { margin: 0; }
 .fab {
   position: fixed; z-index: 15; right: max(var(--gutter), calc((100vw - 1100px) / 2 + var(--gutter)));
   bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 16px);
@@ -847,6 +848,14 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 .bring-lists { margin: 4px 0 14px; }
 .check-row { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; font-size: .9rem; color: var(--ink-2); }
 .check-row input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+
+/* ---------- Rezept-Import ---------- */
+.import-form .add-row { padding: 0 0 8px; }
+.import-form .field-error { margin: 0 0 8px; }
+.import-image { display: flex; align-items: center; gap: 12px; }
+.import-image img, .import-image-ph { flex: none; width: 72px; height: 54px; border-radius: 10px; object-fit: cover; background: var(--line); }
+.import-image .grow { display: grid; gap: 2px; min-width: 0; }
+.import-image small { overflow-wrap: anywhere; }
 
 /* ---------- Online-Bildsuche ---------- */
 .img-search-form { padding: 4px 0 0; }
