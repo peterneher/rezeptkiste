@@ -50,6 +50,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Gehört zu einer Sammlung, in einer geteilten Sammlung ist der Plan für alle gleich.
 - Pro Tag standardmäßig Abendessen, weitere Mahlzeiten per „+“. Auch Freitext-Einträge („Reste“, „Auswärts“).
 - Portionen pro Eintrag.
+- **Verschieben und Tauschen**: Pfeil-Knopf (↕) am Eintrag antippen, dann einen Tag („Hierher verschieben“) oder ein Gericht an einem anderen Tag („Tauschen“). Mahlzeit und Portionen bleiben erhalten. Während des Verschiebens lässt sich die Woche wechseln – so geht es auch in die nächste Woche. „Abbrechen“, erneutes Antippen des Eintrags oder Esc beendet den Modus.
 
 ### Einkaufsliste
 - Aus einzelnen Rezepten oder der ganzen Planwoche, gleiche Zutaten werden zusammengefasst.

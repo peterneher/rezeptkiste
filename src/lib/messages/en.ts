@@ -255,6 +255,13 @@ export const en: Messages = {
     shopWeek: 'Shop ingredients for the week',
     searchOrNote: 'Search recipe or enter a note',
     addNote: (text: string) => `Add “${text}” as a note`,
+    move: (name: string) => `Move ${name}`,
+    moving: (name: string) => `Move **${name}**: tap a day – or a dish to swap.`,
+    moveHere: 'Move here',
+    swapWith: (name: string) => `Swap with ${name}`,
+    swap: 'Swap',
+    moved: (day: string) => `Moved to ${day}`,
+    swapped: 'Swapped',
   },
   shopping: {
     title: 'Shopping list',

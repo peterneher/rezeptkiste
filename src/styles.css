@@ -565,6 +565,23 @@ button.chip:active { transform: scale(.96); }
 .plan-text small { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); }
 .plan-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .plan-entry .stepper { transform: scale(.85); }
+/* Verschiebe-Modus */
+.move-bar {
+  position: sticky; top: var(--safe-top); z-index: 5; display: flex; align-items: center; gap: 10px;
+  margin: 0 var(--gutter) 10px; padding: 8px 8px 8px 14px; border-radius: var(--radius-s);
+  background: var(--accent-soft); color: var(--ink); box-shadow: var(--shadow);
+}
+.move-bar > span { flex: 1; min-width: 0; font-size: .9rem; }
+.days.is-moving .day.is-past { opacity: 1; }
+button.plan-link { background: none; border: 1px solid transparent; padding: 4px; border-radius: var(--radius-s); text-align: left; color: inherit; font: inherit; }
+.plan-entry.is-source .plan-link { border-color: var(--accent); background: var(--accent-soft); }
+.plan-entry.is-target .plan-link { border-style: dashed; border-color: var(--line); }
+.plan-entry.is-idle { opacity: .5; }
+.plan-action { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--accent-text); font-size: .85rem; font-weight: 600; padding-right: 6px; }
+.day-drop {
+  background: none; border: 1px dashed var(--accent-text); color: var(--accent-text); font-weight: 600;
+  border-radius: var(--radius-s); width: calc(100% - 6px); padding: 10px; margin-top: 6px; text-align: left;
+}
 .page-actions { padding: 16px var(--gutter); }
 .week-switch { margin: 12px 0 8px; }
 .day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }

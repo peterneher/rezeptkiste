@@ -264,6 +264,13 @@ export const de = {
     shopWeek: 'Zutaten der Woche einkaufen',
     searchOrNote: 'Rezept suchen oder Notiz eingeben',
     addNote: (text: string) => `„${text}“ als Notiz eintragen`,
+    move: (name: string) => `${name} verschieben`,
+    moving: (name: string) => `**${name}** verschieben: Tag antippen – oder ein Gericht, um zu tauschen.`,
+    moveHere: 'Hierher verschieben',
+    swapWith: (name: string) => `Mit ${name} tauschen`,
+    swap: 'Tauschen',
+    moved: (day: string) => `Auf ${day} verschoben`,
+    swapped: 'Getauscht',
   },
   shopping: {
     title: 'Einkaufsliste',
