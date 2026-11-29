@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   activeData, addPlanEntry, insertPlanEntry, isReadOnly, movePlanEntry, removePlanEntry, swapPlanEntries, updatePlanEntry, useStore,
 } from '../lib/store.ts'
@@ -65,6 +65,7 @@ export function Planner() {
 
   // Drag & Drop am Griff: kurz antippen = Verschiebe-Modus, ziehen = einfügen, die anderen rücken nach
   const drag = useDragPlan((from, to) => {
+    if (!data.plan[from.date]?.some((e) => e.id === from.id)) return // inzwischen per Abgleich weg
     insertPlanEntry(from, to)
     movedToast(to)
   })
@@ -73,6 +74,9 @@ export function Planner() {
     ? previewInsert(data.plan, dragging.from, dragging.target)
     : data.plan
   const draggedEntry = dragging ? data.plan[dragging.from.date]?.find((e) => e.id === dragging.from.id) : undefined
+  // verschwindet der gezogene Eintrag während des Ziehens (Abgleich), das Ziehen beenden
+  const cancelDrag = drag.cancel
+  useEffect(() => { if (dragging && !draggedEntry) cancelDrag() }, [dragging, draggedEntry, cancelDrag])
 
   const weekEntries = days.flatMap((d) => (data.plan[isoDate(d)] ?? []).map((e) => ({ date: isoDate(d), e })))
 
@@ -235,7 +239,7 @@ function useDragPlan(onDrop: (from: PlanRef, to: string) => void) {
     raf: number
     unlisten: () => void
   } | null>(null)
-  const suppressClick = useRef(false)
+  const suppressClickUntil = useRef(0)
   const animateUntil = useRef(0)
   const onDropRef = useRef(onDrop)
   onDropRef.current = onDrop
@@ -281,7 +285,9 @@ function useDragPlan(onDrop: (from: PlanRef, to: string) => void) {
     cancelAnimationFrame(s.raf)
     s.unlisten()
     if (!s.started) return
-    suppressClick.current = true // der Klick nach dem Loslassen soll nicht den Tipp-Modus starten
+    // der Klick direkt nach dem Loslassen soll nicht den Tipp-Modus starten (nur kurz gültig,
+    // denn oft kommt gar keiner – sonst schluckte es später z. B. Enter auf dem Griff)
+    suppressClickUntil.current = performance.now() + 400
     document.body.classList.remove('is-dragging')
     animateUntil.current = performance.now() + 400
     setState(null)
@@ -290,7 +296,7 @@ function useDragPlan(onDrop: (from: PlanRef, to: string) => void) {
 
   const handle = (from: PlanRef) => ({
     onPointerDown: (ev: ReactPointerEvent<HTMLButtonElement>) => {
-      suppressClick.current = false
+      suppressClickUntil.current = 0
       if (session.current || (ev.pointerType === 'mouse' && ev.button !== 0)) return
       const handleEl = ev.currentTarget
       const pointerId = ev.pointerId
@@ -345,11 +351,14 @@ function useDragPlan(onDrop: (from: PlanRef, to: string) => void) {
     },
     /** true, wenn der Klick zum Ziehen gehörte und ignoriert werden soll */
     swallowClick: () => {
-      const s = suppressClick.current
-      suppressClick.current = false
+      const s = performance.now() < suppressClickUntil.current
+      suppressClickUntil.current = 0
       return s
     },
   })
+  const cancel = useCallback(() => endRef.current(false), [])
+  const endRef = useRef(end)
+  endRef.current = end
 
   // Esc bricht das Ziehen ab; beim Verlassen der Seite aufräumen
   useEffect(() => {
@@ -393,7 +402,7 @@ function useDragPlan(onDrop: (from: PlanRef, to: string) => void) {
     positions.current = next
   })
 
-  return { state, listRef, ghostRef, handle }
+  return { state, listRef, ghostRef, handle, cancel }
 }
 
 type PlanDrag = ReturnType<typeof useDragPlan>
