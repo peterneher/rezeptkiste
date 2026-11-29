@@ -286,5 +286,11 @@ describe('Katalog-Zuordnung (matchArticle)', () => {
     ['Olivenöl', 'Olivenöl', ''],
     ['Gemüse', 'Gemüse', ''], // Kategorie „Obst & Gemüse“ ist kein Artikel
     ['Pfeffer', 'Pfeffer', ''],
+    ['Thymian, frisch', 'Thymian', 'frisch'],
+    ['Zwiebel, fein gewürfelt', 'Zwiebeln', 'fein gewürfelt'],
+    ['Kirschtomaten, halbiert', 'Tomaten', 'Kirschtomaten, halbiert'],
+    ['rote Zwiebeln, in Ringen', 'Zwiebeln', 'rote, in Ringen'],
+    ['Pfeffer, schwarz', 'Pfeffer, schwarz', ''], // unbekannt: bleibt ganz
+    [',Milch', ',Milch', ''],
   ])('%s -> %s', (name, itemId, note) => expect(matchArticle(name, catalog)).toEqual({ itemId, note }))
 })

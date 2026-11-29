@@ -249,6 +249,7 @@ const PORTION_WORDS = /(zehen?|stangen?|stängel|stiele?|zweige?|blätter|blatt|
  * Rezeptkiste-Name -> Bring-Artikel.
  * 1. gleicher Name (auch Einzahl/Mehrzahl)  2. Zusatz abtrennen ("Mehl Type 550", "rote Zwiebeln")
  * 3. zusammengesetzte Wörter ("Kirschtomaten" -> Tomaten, "Knoblauchzehen" -> Knoblauch)
+ * Zusätze nach einem Komma ("Koriander, frisch") wandern in die Beschreibung.
  * Passt nichts, bleibt der Name unverändert (freier Eintrag).
  */
 export function matchArticle(name, catalog) {
@@ -258,6 +259,14 @@ export function matchArticle(name, catalog) {
 
   const exact = lookup(catalog, lower)
   if (exact) return { itemId: exact, note: '' }
+
+  const comma = clean.indexOf(',')
+  if (comma > 0) {
+    const head = matchArticle(clean.slice(0, comma), catalog)
+    if (catalog.byName.has(head.itemId.toLowerCase())) {
+      return { itemId: head.itemId, note: [head.note, clean.slice(comma + 1).trim()].filter(Boolean).join(', ') }
+    }
+  }
 
   // Wortfolgen von vorn oder hinten, längste zuerst
   const words = clean.split(' ')

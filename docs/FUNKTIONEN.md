@@ -61,8 +61,8 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
   - Gilt pro Sammlung und wird mit abgeglichen (`pantry.yaml`). Die Standardliste ist auf allen Geräten gleich (deutsch), unabhängig von der eingestellten Sprache.
 - Piktogramm pro Eintrag, automatisch aus dem Namen erkannt (z.B. Kirschtomaten → 🍅). Unbekanntes bekommt den Anfangsbuchstaben.
 - **An Bring! senden** (optional): Ein Knopf schickt alle offenen Einträge in eine feste Bring-Liste und hakt sie danach ab. Die Menge steht in Bring als Freitext unter dem Artikel („600 g“).
-  - Namen werden dem Bring-Artikelkatalog zugeordnet, damit Bild und Kategorie erscheinen (Ei → Eier, Kirschtomaten → Tomaten mit „Kirschtomaten“ in der Beschreibung).
-  - Steht ein Artikel schon auf der Bring-Liste, werden die Mengen zusammengeführt („1 l“ + „250 ml“ = „1,25 l“) statt überschrieben.
+  - Namen werden dem Bring-Artikelkatalog zugeordnet, damit Bild und Kategorie erscheinen (Ei → Eier, Kirschtomaten → Tomaten mit „Kirschtomaten“ in der Beschreibung; Zusätze nach einem Komma wie bei „Koriander, frisch“ landen ebenfalls in der Beschreibung).
+  - Steht ein Artikel schon auf der Bring-Liste, werden die Mengen zusammengeführt („1 l“ + „250 ml“ = „1,25 l“) statt überschrieben – auch bei Einträgen aus der Bring-App, ohne einen zweiten Eintrag anzulegen.
   - Läuft über einen kleinen, eigenen Cloudflare Worker (`bring-proxy/`), weil Bring keine Anfragen direkt aus dem Browser zulässt. Einrichtung: [BRING.md](BRING.md).
   - Ein Worker pro Haushalt: Er ist mit einem Bring-Konto verbunden, alle schreiben in dessen geteilte Liste.
   - Einrichten unter **Mehr → Bring!**. Weitergeben per eigenem QR-Code/Link oder gleich mit der Sammlungs-Einladung („Bring-Verbindung mitgeben“).
