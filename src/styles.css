@@ -822,7 +822,13 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 .edit-ing .field-error { grid-column: 1 / -1; }
 .edit-step { display: grid; grid-template-columns: 1.6em 1fr auto; gap: 6px; align-items: start; }
 .edit-step-no { padding-top: 10px; font-weight: 700; color: var(--accent-text); text-align: right; font-variant-numeric: tabular-nums; }
-.edit-step .icon-btn, .edit-ing .icon-btn { color: var(--ink-2); }
+/* ⋮ je Zeile: als Knopf erkennbar, damit Verschieben/Einfügen/Entfernen gefunden wird */
+.editor .row-menu {
+  width: 36px; height: 40px; border: 1px solid var(--line); border-radius: var(--radius-s);
+  background: var(--surface-2); color: var(--ink);
+}
+.editor .row-menu svg { stroke-width: 4; }
+.editor .row-menu:active { background: var(--line); }
 .editor-bar {
   position: sticky; bottom: 0; z-index: 10;
   display: flex; gap: 10px; padding: 12px var(--gutter) calc(var(--safe-bottom) + 12px);

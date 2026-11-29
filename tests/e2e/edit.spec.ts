@@ -128,6 +128,16 @@ test.describe('Rezept bearbeiten', () => {
     await expect(app.locator('.steps li')).toHaveText(['Alles fein pürieren.', 'Abschmecken.'])
   })
 
+  test('Zutat über das ⋮-Menü entfernen', async ({ app }) => {
+    await openEditor(app, 'Schnelles Pesto')
+    await rowAction(app, 'Zutat Olivenöl', 'Zutat entfernen')
+    await expect(app.getByLabel('Zutat', { exact: true })).toHaveCount(2)
+    await app.getByRole('button', { name: 'Speichern' }).click()
+
+    await expect(app.locator('.ingredients li')).toHaveCount(2)
+    await expect(app.locator('.ingredients')).not.toContainText('Olivenöl')
+  })
+
   test('Zutat über die Abschnittsgrenze verschieben und Abschnitt umbenennen', async ({ app }) => {
     await openEditor(app, 'Testbrötchen')
     const titles = app.getByLabel('Abschnitt', { exact: true })

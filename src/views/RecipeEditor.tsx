@@ -328,8 +328,8 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
                     <input className="ing-in-text" aria-label={t.editor.ingredient} placeholder={t.editor.ingredient} enterKeyHint="next"
                       data-focus={`${it.key}:text`} value={it.text} onChange={(e) => updIng(si, i, { text: e.target.value })}
                       onKeyDown={ingKeys(si, i, 'text')} />
-                    <button type="button" className="icon-btn small" aria-label={t.editor.ingredientActions(it.text || String(i + 1))} onClick={() => setMenu({ kind: 'ing', si, i })}>
-                      <Icon name="more" size={18} />
+                    <button type="button" className="icon-btn row-menu" aria-label={t.editor.ingredientActions(it.text || String(i + 1))} onClick={() => setMenu({ kind: 'ing', si, i })}>
+                      <Icon name="moreV" size={20} />
                     </button>
                     {err(`ing:${it.key}`)}
                   </li>
@@ -365,8 +365,8 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
                       <span className="edit-step-no" aria-hidden="true">{stepNo}</span>
                       <textarea aria-label={t.editor.stepLabel(stepNo)} rows={3} data-focus={`${st.key}:text`} value={st.text}
                         onChange={(e) => updStep(si, i, e.target.value)} />
-                      <button type="button" className="icon-btn small" aria-label={t.editor.stepActions(stepNo)} onClick={() => setMenu({ kind: 'step', si, i })}>
-                        <Icon name="more" size={18} />
+                      <button type="button" className="icon-btn row-menu" aria-label={t.editor.stepActions(stepNo)} onClick={() => setMenu({ kind: 'step', si, i })}>
+                        <Icon name="moreV" size={20} />
                       </button>
                     </li>
                   )
@@ -481,8 +481,8 @@ function SectionHead({ value, focusKey, onChange, onMenu }: { value: string; foc
   return (
     <div className="edit-section-head">
       <input aria-label={t.editor.section} placeholder={t.editor.sectionPlaceholder} data-focus={focusKey} value={value} onChange={(e) => onChange(e.target.value)} />
-      <button type="button" className="icon-btn small" aria-label={t.editor.sectionActions(value)} onClick={onMenu}>
-        <Icon name="more" size={18} />
+      <button type="button" className="icon-btn row-menu" aria-label={t.editor.sectionActions(value)} onClick={onMenu}>
+        <Icon name="moreV" size={20} />
       </button>
     </div>
   )
