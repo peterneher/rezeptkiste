@@ -10,7 +10,7 @@ import { THEME_KEY } from './theme.ts'
 import { t } from './i18n.ts'
 import { mergeShopping, norm, type NewShoppingItem } from './shop.ts'
 import { cleanPantry } from './pantry.ts'
-import { movePlanEntry as movePlan, swapPlanEntries as swapPlan, type PlanRef } from './plan.ts'
+import { insertPlanEntry as insertPlan, movePlanEntry as movePlan, swapPlanEntries as swapPlan, type PlanRef } from './plan.ts'
 
 export type { CollectionData }
 
@@ -480,6 +480,10 @@ export function movePlanEntry(from: PlanRef, to: string) {
 }
 export function swapPlanEntries(a: PlanRef, b: PlanRef) {
   updateActive((d) => ({ ...d, plan: swapPlan(d.plan, a, b) }))
+}
+/** Drag & Drop: auf einen Tag ziehen, die anderen rücken nach (siehe plan.ts) */
+export function insertPlanEntry(from: PlanRef, to: string) {
+  updateActive((d) => ({ ...d, plan: insertPlan(d.plan, from, to) }))
 }
 
 // ---------- Einkaufsliste ----------

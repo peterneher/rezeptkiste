@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Plan } from '../../src/lib/model.ts'
-import { movePlanEntry, swapPlanEntries } from '../../src/lib/plan.ts'
+import { insertPlanEntry, movePlanEntry, swapPlanEntries } from '../../src/lib/plan.ts'
 
 const plan = (): Plan => ({
   '2026-11-30': [
@@ -63,5 +63,73 @@ describe('swapPlanEntries', () => {
     const p0 = plan()
     expect(swapPlanEntries(p0, { date: '2026-11-30', id: 'p1' }, { date: '2026-11-30', id: 'p2' })).toBe(p0)
     expect(swapPlanEntries(p0, { date: '2026-11-30', id: 'p1' }, { date: '2026-12-01', id: 'xx' })).toBe(p0)
+  })
+})
+
+describe('insertPlanEntry', () => {
+  // Mo–So, 30.11.–6.12.2026: je ein Abendessen als Notiz
+  const D = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']
+  const dinner = (id: string) => ({ id, meal: 'Abendessen', text: id })
+  const week = (...ids: (string | null)[]): Plan =>
+    Object.fromEntries(ids.flatMap((id, i) => (id ? [[D[i], [dinner(id)]]] : [])))
+  const ids = (p: Plan) => D.map((d) => (p[d] ?? []).map((e) => e.id).join('+') || '-')
+
+  it('nach oben ziehen: die anderen rutschen einen Tag runter', () => {
+    const p = insertPlanEntry(week('A', 'B', 'C', 'D'), { date: D[3], id: 'D' }, D[0])
+    expect(ids(p)).toEqual(['D', 'A', 'B', 'C', '-', '-', '-'])
+  })
+
+  it('nach unten ziehen: die anderen rutschen einen Tag hoch', () => {
+    const p = insertPlanEntry(week('A', 'B', 'C', 'D'), { date: D[0], id: 'A' }, D[2])
+    expect(ids(p)).toEqual(['B', 'C', 'A', 'D', '-', '-', '-'])
+  })
+
+  it('das Nachrücken endet an der nächsten Lücke', () => {
+    const p = insertPlanEntry(week('A', 'B', null, 'C', 'D'), { date: D[4], id: 'D' }, D[0])
+    expect(ids(p)).toEqual(['D', 'A', 'B', 'C', '-', '-', '-'])
+    const q = insertPlanEntry(week('A', null, 'B', 'C', 'D'), { date: D[4], id: 'D' }, D[0])
+    expect(ids(q)).toEqual(['D', 'A', 'B', 'C', '-', '-', '-'])
+  })
+
+  it('auf einen leeren Tag: nur verschieben, sonst rückt nichts', () => {
+    const p = insertPlanEntry(week('A', 'B', null, 'C'), { date: D[0], id: 'A' }, D[2])
+    expect(ids(p)).toEqual(['-', 'B', 'A', 'C', '-', '-', '-'])
+  })
+
+  it('andere Mahlzeiten bleiben stehen und behalten ihren Platz', () => {
+    const p0: Plan = {
+      [D[0]]: [{ id: 'L', meal: 'Mittagessen', text: 'L' }, dinner('A')],
+      [D[1]]: [dinner('B'), { id: 'F', meal: 'Frühstück', text: 'F' }],
+    }
+    const p = insertPlanEntry(p0, { date: D[1], id: 'B' }, D[0])
+    expect(p[D[0]].map((e) => e.id)).toEqual(['L', 'B'])
+    expect(p[D[1]].map((e) => e.id)).toEqual(['A', 'F'])
+    // Mittagessen auf einen Tag mit Abendessen: nichts wird verdrängt
+    const q = insertPlanEntry(p0, { date: D[0], id: 'L' }, D[1])
+    expect(q[D[0]].map((e) => e.id)).toEqual(['A'])
+    expect(q[D[1]].map((e) => e.id)).toEqual(['B', 'F', 'L'])
+  })
+
+  it('mehrere Einträge derselben Mahlzeit rücken gemeinsam; am Ausgangstag endet die Kette', () => {
+    const p0: Plan = { [D[0]]: [dinner('A1'), dinner('A2')], [D[1]]: [dinner('B'), dinner('B2')] }
+    const p = insertPlanEntry(p0, { date: D[1], id: 'B' }, D[0])
+    expect(p[D[0]].map((e) => e.id)).toEqual(['B'])
+    expect(p[D[1]].map((e) => e.id)).toEqual(['A1', 'A2', 'B2'])
+  })
+
+  it('funktioniert über Monats- und Wochengrenzen und verändert den Ausgangsplan nicht', () => {
+    const p0: Plan = { '2026-11-29': [dinner('A')], '2026-11-30': [dinner('B')], '2026-12-01': [dinner('C')] }
+    const before = structuredClone(p0)
+    const p = insertPlanEntry(p0, { date: '2026-12-01', id: 'C' }, '2026-11-29')
+    expect(p['2026-11-29'][0].id).toBe('C')
+    expect(p['2026-11-30'][0].id).toBe('A')
+    expect(p['2026-12-01'][0].id).toBe('B')
+    expect(p0).toEqual(before)
+  })
+
+  it('ändert nichts bei gleichem Tag oder unbekanntem Eintrag', () => {
+    const p0 = week('A', 'B')
+    expect(insertPlanEntry(p0, { date: D[0], id: 'A' }, D[0])).toBe(p0)
+    expect(insertPlanEntry(p0, { date: D[0], id: 'x' }, D[1])).toBe(p0)
   })
 })

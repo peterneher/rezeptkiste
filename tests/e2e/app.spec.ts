@@ -312,6 +312,44 @@ test.describe('Wochenplan', () => {
     await app.getByRole('button', { name: 'Vorherige Woche' }).click()
     await expect(app.locator('.days')).not.toContainText('Pizza')
   })
+
+  test('Drag & Drop: hochziehen, die anderen rutschen nach', async ({ app }) => {
+    await app.getByRole('link', { name: /Woche/ }).click()
+    await app.getByRole('button', { name: 'Nächste Woche' }).click()
+    for (const note of ['Nudeln', 'Suppe', 'Curry']) {
+      await app.locator('.day-empty').first().click()
+      await app.getByPlaceholder(/Rezept suchen oder Notiz/).fill(note)
+      await app.getByRole('button', { name: `„${note}“ als Notiz eintragen` }).click()
+    }
+    const day = (i: number) => app.locator('.days > .day').nth(i)
+    const dragTo = async (name: string, target: number) => {
+      const h = (await app.getByRole('button', { name: `${name} verschieben` }).boundingBox())!
+      const t = (await day(target).boundingBox())!
+      const x = h.x + h.width / 2
+      await app.mouse.move(x, h.y + h.height / 2)
+      await app.mouse.down()
+      await app.mouse.move(x, h.y + h.height / 2 + 12, { steps: 3 })
+      await expect(app.locator('.drag-ghost')).toBeVisible()
+      await app.mouse.move(x, t.y + t.height / 2, { steps: 12 })
+      await expect(day(target)).toHaveClass(/is-drop-target/)
+      await app.mouse.up()
+      await expect(app.locator('.drag-ghost')).toHaveCount(0)
+    }
+    const texts = async () => Promise.all([0, 1, 2].map(async (i) => (await day(i).locator('.plan-entry').innerText()).split('\n').pop()))
+
+    // Mittwoch auf Montag: Montag und Dienstag rutschen einen Tag runter
+    await dragTo('Curry', 0)
+    await expect.poll(texts).toEqual(['Curry', 'Nudeln', 'Suppe'])
+    await expect(app.getByText(/Auf Montag, .* verschoben/)).toBeVisible()
+
+    // und zurück nach unten: die anderen rutschen wieder hoch
+    await dragTo('Curry', 2)
+    await expect.poll(texts).toEqual(['Nudeln', 'Suppe', 'Curry'])
+
+    // kurz antippen startet weiterhin den Tipp-Modus
+    await app.getByRole('button', { name: 'Curry verschieben' }).click()
+    await expect(app.locator('.move-bar')).toBeVisible()
+  })
 })
 
 test.describe('Sammlungen', () => {

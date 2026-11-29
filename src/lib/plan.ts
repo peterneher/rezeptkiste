@@ -3,6 +3,7 @@
 // Löschen + Neu. Über Wochengrenzen (eigene Dateien) ist es Löschen + Neu; ändert ein anderes Gerät
 // den Eintrag gleichzeitig, kann er danach doppelt im Plan stehen (selten, von Hand löschbar).
 import type { Plan, PlanEntry } from './model.ts'
+import { addDays, isoDate, parseDate } from './dates.ts'
 
 export interface PlanRef {
   date: string
@@ -24,6 +25,39 @@ export function movePlanEntry(plan: Plan, from: PlanRef, to: string): Plan {
   const out = { ...plan }
   setDay(out, from.date, (plan[from.date] ?? []).filter((e) => e.id !== from.id))
   setDay(out, to, [...(plan[to] ?? []), entry])
+  return out
+}
+
+/**
+ * Eintrag auf einen anderen Tag ziehen (Drag & Drop): Steht dort schon etwas zur selben Mahlzeit,
+ * rückt es einen Tag in Richtung Ausgangstag weiter, das dort Stehende ebenso – bis zur nächsten
+ * Lücke, spätestens bis zum Ausgangstag. Andere Mahlzeiten bleiben, wo sie sind.
+ */
+export function insertPlanEntry(plan: Plan, from: PlanRef, to: string): Plan {
+  const entry = findEntry(plan, from)
+  if (!entry || from.date === to) return plan
+  const out = { ...plan }
+  const srcAt = plan[from.date].indexOf(entry)
+  setDay(out, from.date, plan[from.date].filter((e) => e.id !== from.id))
+  const step = to < from.date ? 1 : -1
+  let carry = [entry]
+  let date = to
+  for (;;) {
+    const list = out[date] ?? []
+    if (date === from.date) {
+      // am Ausgangstag endet die Kette: Nachgerücktes kommt an die frei gewordene Stelle
+      setDay(out, date, [...list.slice(0, srcAt), ...carry, ...list.slice(srcAt)])
+      break
+    }
+    const bumped = list.filter((e) => e.meal === entry.meal)
+    // an die Stelle der verdrängten Einträge setzen, sonst hinten anhängen
+    const at = list.findIndex((e) => e.meal === entry.meal)
+    const rest = list.filter((e) => e.meal !== entry.meal)
+    setDay(out, date, at < 0 ? [...rest, ...carry] : [...rest.slice(0, at), ...carry, ...rest.slice(at)])
+    if (!bumped.length) break
+    carry = bumped
+    date = isoDate(addDays(parseDate(date), step))
+  }
   return out
 }
 
