@@ -24,6 +24,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 
 ### Rezepte ansehen & finden
 - **Galerie** der Rezepte einer Sammlung: Kacheln mit Bild, Name, Zeit und Ernährungs-Badges.
+- **Anzahl** über der Galerie: „85 Rezepte“, bei aktiver Suche oder aktivem Filter „12 von 85 Rezepten“.
 - **Badge-Filter** durch Antippen, mehrere Badges müssen alle zutreffen:
   - Tags, Kategorie, Ernährung (vegan, vegetarisch …), Schwierigkeit, Zeit (≤ 30 / ≤ 60 min)
   - Allergene als Ausschluss („ohne Nüsse“)
