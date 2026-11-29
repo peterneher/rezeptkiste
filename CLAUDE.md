@@ -44,7 +44,7 @@ Die UI-Tests sind langsam (Build + jeder Test auf zwei Geräten) – deshalb gez
 - **Sicherheitsnetz:** Auf `main` laufen in GitHub Actions immer alle Tests; veröffentlicht wird nur, wenn alle grün sind.
 
 Zuordnung Bereich → Spec: Galerie/Suche/Rezept/Kochmodus/Plan/Einkauf/Darstellung → `app.spec.ts`, Abgleich/Einladungen → `sync.spec.ts`,
-Rezepte bearbeiten/neu anlegen → `edit.spec.ts`, Bring! → `bring.spec.ts`, Bildsuche → `imageSearch.spec.ts`, App-Version → `version.spec.ts`.
+Rezepte bearbeiten/neu anlegen → `edit.spec.ts`, Bring! → `bring.spec.ts`, Bildsuche → `imageSearch.spec.ts`, App-Version → `version.spec.ts`, Exportieren/Drucken → `export.spec.ts`.
 
 Playwright startet den Preview-Server pro Worktree auf einem eigenen Port (aus dem Ordnerpfad berechnet, `PW_PORT` überschreibt ihn) und übernimmt nie einen schon laufenden Server – so testen parallele Chats nicht versehentlich den Stand eines anderen Worktrees. Ist der Port belegt, schlägt der Lauf mit einer Meldung fehl.
 

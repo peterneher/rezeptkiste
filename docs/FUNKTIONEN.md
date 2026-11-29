@@ -47,6 +47,16 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - **Bilder:** hochladen oder mit der Kamera aufnehmen, automatisch verkleinert (JPEG, höchstens 1600 px). Bilder, die direkt ins Repo gelegt werden (z. B. PNG aus ChatGPT), wandelt der Abgleich ebenso um und ersetzt sie im Repo.
 - **Bild online suchen:** Suche nach frei lizenzierten Bildern bei Openverse und Wikimedia Commons, vorbelegt mit dem Rezeptnamen. Bild antippen, „Übernehmen“: Es wird zum Hauptbild. Urheber, Lizenz und Quelle werden als Bildnachweis im Rezept gespeichert (`image_credit`) und klein im Bild angezeigt. Ein eigenes Foto oder „Foto entfernen“ löscht den Nachweis. Kein Schlüssel, kein eigener Server nötig.
 
+### Exportieren & drucken
+- **Einzelnes Rezept:** im Rezept über **⋯ → Exportieren & drucken**, auch in Nur-Ansehen-Sammlungen.
+  - **Drucken oder als PDF speichern:** öffnet den Druckdialog des Geräts; dort „Als PDF speichern“ wählen. Gedruckt wird ein schlichtes Rezeptblatt (immer hell, ohne Knöpfe und Navigation) mit der gerade gewählten Portionszahl. Der Rezeptname wird zum Dateinamen des PDFs.
+  - **Als Text teilen:** Name, Portionen, Zeit, Zutaten (umgerechnet), Schritte, Tipps und Quelle als einfacher Text – auf dem Handy über das Teilen-Menü (Messenger, E-Mail, Notizen), am Computer in die Zwischenablage.
+  - **Rezept-Datei (Markdown):** die `recipe.md` im Rezeptkiste-Format ([FORMAT.md](FORMAT.md)), ohne Bilder. Lässt sich als `recipes/<ordner>/recipe.md` in ein anderes Sammlungs-Repo legen. Für eine Kopie in derselben Sammlung vorher die Zeile `id:` löschen (die App vergibt dann eine neue), sonst meldet der Abgleich eine doppelte id.
+- **Ganze Sammlung:** unter **Mehr → ⋯ an der Sammlung → Sammlung exportieren**. Die App baut ein ZIP und bietet es danach zum Speichern an (Handy: Teilen-Menü bzw. Downloads, Computer: Download). Zwei Formate:
+  - **Rezeptkiste-Format:** genau die Dateien eines Sammlungs-Repos – `collection.yaml`, `FORMAT.md`, alle Rezepte mit allen Bildern, Wochenplan, Einkaufsliste und „Immer im Haus“ (falls geändert). Entpackt in ein neues, leeres Repo legen und dieses als **neue** Sammlung hinzufügen (**Mehr → Sammlung hinzufügen → Einladung annehmen oder Repo verbinden**) – zum Umziehen, Archivieren oder Weitergeben. Die bisherige Sammlung danach bei Bedarf vom Gerät entfernen. Nicht die exportierte Sammlung selbst mit diesem Repo verbinden: Der erste Abgleich kennt die Fotos dann noch nicht und legt sie doppelt an. Um eine Sammlung „nur auf diesem Gerät“ zu sichern, reicht ohnehin **Mit GitHub-Repo verbinden** mit einem leeren Repo.
+  - **Für andere Rezept-Apps:** ein Ordner pro Rezept mit `recipe.json` nach [schema.org/Recipe](https://schema.org/Recipe) und dem Hauptbild als `full.jpg` – der Aufbau von Nextcloud Kochbuch, den u. a. Mealie und Tandoor importieren. Abschnittsüberschriften der Schritte stehen vor dem ersten Schritt des Abschnitts, Tipps am Ende der Beschreibung; Zutaten-Abschnitte, Allergene und weitere Bilder gehen dabei verloren.
+- Das ZIP entsteht auf dem Gerät, ohne Netz und ohne Server.
+
 ### Wochenplaner (eigener Tab)
 - Gehört zu einer Sammlung, in einer geteilten Sammlung ist der Plan für alle gleich.
 - Pro Tag standardmäßig Abendessen, weitere Mahlzeiten per „+“. Auch Freitext-Einträge („Reste“, „Auswärts“).

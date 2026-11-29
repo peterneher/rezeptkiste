@@ -925,3 +925,36 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 .app-version p { margin: 0; }
 .update-status { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
 .update-status svg { color: var(--green); flex: none; }
+
+/* ---------- Export ---------- */
+.export-ready { display: grid; gap: 10px; }
+.export-ready p { margin: 0 0 4px; }
+.export-file { overflow-wrap: anywhere; }
+
+/* ---------- Drucken (Rezept → Exportieren & drucken → Drucken oder als PDF) ----------
+   Schlichtes Rezeptblatt: hell, ohne Bedienelemente, Zutaten und Schritte nicht zerrissen. */
+@media print {
+  :root {
+    --bg: #fff !important; --surface: #f4f4f4 !important; --surface-2: #ececec !important;
+    --ink: #000 !important; --ink-2: #444 !important; --ink-3: #666 !important; --line: #d9d9d9 !important;
+    --accent-text: #000 !important; --accent-soft: #ececec !important;
+    --green: #666 !important; --green-soft: #ececec !important; --warn: #000 !important; --warn-soft: #f4f4f4 !important;
+    color-scheme: light;
+  }
+  @page { margin: 14mm; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body, body.no-scroll { overflow: visible !important; background: #fff; }
+  .app { min-height: 0; padding-bottom: 0; }
+  .tabbar, .toast-wrap, .sheet-backdrop, .hero-bar, .actions, .ing-shop, .stepper button, .hint .link { display: none !important; }
+  .recipe-page { max-width: none; }
+  .hero-img { aspect-ratio: auto; height: 7cm; max-height: none; border-radius: 10px; }
+  .hero-img:not(:has(img)) { display: none; }
+  .hero-credit { bottom: 6px; }
+  .recipe { margin-top: 0; padding: 14px 0 0; border-radius: 0; }
+  .stepper { border: 0; background: none; }
+  .block { margin-top: 18px; }
+  .block h2, .section-title { break-after: avoid; }
+  .ingredients li, .steps li, .nutrition, .tips p { break-inside: avoid; }
+  .steps li::before { top: 0; } /* sonst ragt die Nummer über einen Seitenumbruch */
+  .source a::after { content: ' (' attr(href) ')'; font-size: .85em; word-break: break-all; }
+}
