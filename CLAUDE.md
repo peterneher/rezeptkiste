@@ -27,6 +27,7 @@ npm test           # Unit-Tests (Vitest, tests/unit/)
 npm run test:e2e   # Build + Playwright (Android-Chrome + iPhone-WebKit, tests/e2e/)
 npm run test:all   # beides
 npm run screens    # Screenshots erzeugen (@screens)
+npm run screens:readme  # README-Screenshots nach docs/screenshots/ (@readme, nur Android)
 npm run icons      # App-Icons neu erzeugen (scripts/make-icons.mjs)
 ```
 

@@ -7,8 +7,8 @@ const PORT = Number(process.env.PW_PORT) || worktreePort()
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  // Screenshot-Runde nur auf Anfrage (npm run screens)
-  grepInvert: process.argv.some((a) => a.includes('@screens')) ? undefined : /@screens/,
+  // Screenshot-Runden nur auf Anfrage (npm run screens, npm run screens:readme)
+  grepInvert: process.argv.some((a) => /@screens|@readme/.test(a)) ? undefined : /@screens|@readme/,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

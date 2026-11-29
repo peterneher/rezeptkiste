@@ -2,6 +2,6 @@ node_modules
 dist
 dev-dist
 *.local
-screenshots
+/screenshots
 test-results
 playwright-report
