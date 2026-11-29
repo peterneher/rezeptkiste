@@ -84,7 +84,7 @@ function num(v: unknown): number | undefined {
   if (typeof v === 'number') return Number.isFinite(v) ? v : undefined
   if (typeof v !== 'string' || !v.trim()) return undefined
   const n = Number(v.trim().replace(',', '.')) // deutsches Komma erlauben
-  return Number.isNaN(n) ? undefined : n
+  return Number.isFinite(n) ? n : undefined // auch "Infinity" ablehnen
 }
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : undefined)
 const strList = (v: unknown) => (Array.isArray(v) ? v.map(str).filter((x): x is string => !!x) : [])
@@ -172,7 +172,9 @@ export function markdownToRecipe(text: string, slug: string): Recipe {
   if (!id) throw new FormatError(t().errors.missingField(slug, 'id'))
   if (!name) throw new FormatError(t().errors.missingField(slug, 'name'))
 
-  const servings = (fm.servings ?? {}) as Record<string, unknown>
+  // üblich { amount, unit }; eine bloße Zahl ("servings: 6") ist auch erlaubt und gilt als Portionen
+  const servings = (fm.servings && typeof fm.servings === 'object' ? fm.servings : { amount: fm.servings }) as Record<string, unknown>
+  const servingsAmount = num(servings.amount)
   const nutrition = fm.nutrition_per_serving as Record<string, unknown> | undefined
   const difficulty = num(fm.difficulty)
   const { steps, tips } = parseBody(m[2])
@@ -181,7 +183,7 @@ export function markdownToRecipe(text: string, slug: string): Recipe {
     id,
     slug: slug || slugify(name),
     name,
-    servings: { amount: num(servings.amount) ?? 4, unit: str(servings.unit) ?? 'Portionen' },
+    servings: { amount: servingsAmount && servingsAmount > 0 ? servingsAmount : 4, unit: str(servings.unit) ?? 'Portionen' },
     tags: strList(fm.tags),
     diet: strList(fm.diet).filter((d): d is Diet => (DIETS as readonly string[]).includes(d)),
     allergens: strList(fm.allergens).filter((a): a is Allergen => (ALLERGENS as readonly string[]).includes(a)),
@@ -222,8 +224,9 @@ export function yamlToCollection(text: string, id: string): Collection {
 export function uniqueSlugs(recipes: Recipe[]): Recipe[] {
   const used = new Set<string>()
   return recipes.map((r) => {
-    let s = r.slug || slugify(r.name)
-    for (let n = 2; used.has(s); n++) s = `${r.slug}-${n}`
+    const base = r.slug || slugify(r.name)
+    let s = base
+    for (let n = 2; used.has(s); n++) s = `${base}-${n}`
     used.add(s)
     return { ...r, slug: s }
   })

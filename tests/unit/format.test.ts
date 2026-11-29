@@ -89,6 +89,21 @@ Mit Apfelmus servieren.
     expect(() => markdownToRecipe('---\nname: X\n---\n', 'ohne-id')).toThrow(/ohne-id: Feld "id" fehlt/)
     expect(() => markdownToRecipe('---\nid: [unclosed\n---\n', 'yaml')).toThrow(/YAML-Fehler/)
   })
+
+  it('Portionen als bloße Zahl, unsinnige Werte fallen auf 4 zurück', () => {
+    const fm = (servings: string) => markdownToRecipe(`---\nid: r-1\nname: X\nservings: ${servings}\n---\n`, 'x').servings
+    expect(fm('6')).toEqual({ amount: 6, unit: 'Portionen' })
+    expect(fm('{ amount: 0, unit: Stück }')).toEqual({ amount: 4, unit: 'Stück' })
+    expect(fm('{ amount: -2 }').amount).toBe(4)
+    expect(fm('{ amount: Infinity }').amount).toBe(4)
+    expect(fm('viele').amount).toBe(4)
+  })
+
+  it('Zahlen: "Infinity" gilt nicht als Zahl', () => {
+    const r = markdownToRecipe('---\nid: r-1\nname: X\ntime_min: "Infinity"\nnutrition_per_serving: { kcal: "1e999" }\n---\n', 'x')
+    expect(r.time_min).toBeUndefined()
+    expect(r.nutrition_per_serving).toBeUndefined()
+  })
 })
 
 describe('Sammlung', () => {
@@ -103,5 +118,10 @@ describe('Sammlung', () => {
     const r = recipes[0]
     const out = uniqueSlugs([r, { ...r, id: 'r-2' }, { ...r, id: 'r-3' }])
     expect(out.map((x) => x.slug)).toEqual([r.slug, `${r.slug}-2`, `${r.slug}-3`])
+  })
+
+  it('eindeutige Ordnernamen auch ohne gesetzten slug', () => {
+    const r = { ...recipes[0], slug: '', name: 'Suppe' }
+    expect(uniqueSlugs([r, { ...r, id: 'r-2' }]).map((x) => x.slug)).toEqual(['suppe', 'suppe-2'])
   })
 })

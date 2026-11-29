@@ -68,7 +68,7 @@ export async function handle(request, env, fetchImpl = fetch) {
       const wanted = items
         .filter((i) => i && typeof i.name === 'string' && i.name.trim())
         .slice(0, MAX_ITEMS)
-        .map((i) => ({ name: i.name.trim().slice(0, 100), spec: typeof i.spec === 'string' ? i.spec.trim() : '' }))
+        .map((i) => ({ name: i.name.trim().slice(0, 100), spec: typeof i.spec === 'string' ? i.spec.trim().slice(0, 100) : '' }))
 
       // Bring ersetzt die Beschreibung eines Artikels, der schon auf der Liste steht –
       // deshalb die vorhandene Menge lesen und mit der neuen zusammenführen
@@ -278,6 +278,9 @@ const FRACTIONS = { '¼': 0.25, '⅓': 1 / 3, '½': 0.5, '⅔': 2 / 3, '¾': 0.7
 
 /** "1,5 kg" | "½ TL" | "1 ½ EL" | "3" -> { n, unit } in Grundeinheit (g, ml); sonst null */
 export function parseSpec(s) {
+  // Längenbegrenzung: der Ausdruck unten braucht bei langen Texten mit Zeilenumbruch kubische Zeit
+  // (Angaben stammen auch aus der Bring-Liste selbst, nicht nur von der Rezeptkiste)
+  if (s.length > 100) return null
   const m = s.trim().match(/^(?:(\d+(?:[.,]\d+)?)\s*([¼⅓½⅔¾])?|([¼⅓½⅔¾]))(?:\s+(.+?))?$/)
   if (!m) return null
   let n = (m[1] ? Number(m[1].replace(',', '.')) : 0) + (FRACTIONS[m[2] ?? m[3]] ?? 0)
