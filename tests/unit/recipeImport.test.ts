@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cleanText, findUrl, fromSchemaRecipe, parseDuration, parseIngredient, parseInstructions, parseYield,
-  shareTargetRoute, shareUrlFromRoute,
+  cleanText, findUrl, fromSchemaRecipe, parseCalories, parseDuration, parseIngredient, parseInstructions, parseYield,
+  shareTargetRoute, shareUrlFromRoute, workerErrorMessage,
 } from '../../src/lib/recipeImport.ts'
 // @ts-expect-error – reines JavaScript ohne Typen
 import { extractRecipes, handle, publicUrl } from '../../bring-proxy/worker.js'
@@ -53,7 +53,23 @@ describe('Zutaten-Zeilen', () => {
     ['400 g Spaghetti (oder Tortellini)', { amount: 400, unit: 'g', name: 'Spaghetti', note: 'oder Tortellini' }],
     ['4 Eigelb', { amount: 4, name: 'Eigelb' }],
     ['Salz und Pfeffer', { name: 'Salz und Pfeffer' }],
-    ['1 Prise(n) Muskat', { amount: 1, unit: 'Prise(n)', name: 'Muskat' }],
+    ['1 Prise(n) Muskat', { amount: 1, unit: 'Prise', name: 'Muskat' }],
+    // Pluralmarker wie bei Chefkoch: Einzahl bei 1, sonst Mehrzahl
+    ['2 Zwiebel(n)', { amount: 2, name: 'Zwiebeln' }],
+    ['1 Zwiebel(n), rot', { amount: 1, name: 'Zwiebel', note: 'rot' }],
+    ['4 Ei(er)', { amount: 4, name: 'Eier' }],
+    ['3 Tomate(n), gewürfelt', { amount: 3, name: 'Tomaten', note: 'gewürfelt' }],
+    ['1 Zehe/n Knoblauch', { amount: 1, unit: 'Zehe', name: 'Knoblauch' }],
+    ['2 Dose/n Tomaten (à 400 g)', { amount: 2, unit: 'Dosen', name: 'Tomaten', note: 'à 400 g' }],
+    ['3 Scheibe/n Toast', { amount: 3, unit: 'Scheiben', name: 'Toast' }],
+    ['n. B. Paprikaschote(n)', { unit: 'n.B.', name: 'Paprikaschoten' }],
+    // Einheit mit überzähligem Punkt, Bruchstrich, verschachtelte Klammern, Aufzählung
+    ['200 g. Mehl', { amount: 200, unit: 'g', name: 'Mehl' }],
+    ['2 EL. Zucker', { amount: 2, unit: 'EL', name: 'Zucker' }],
+    ['1⁄2 cup milk', { amount: 0.5, unit: 'cup', name: 'milk' }],
+    ['200 g Mehl (Type 405 (Weizen))', { amount: 200, unit: 'g', name: 'Mehl', note: 'Type 405 (Weizen)' }],
+    ['Salz, Pfeffer', { name: 'Salz, Pfeffer' }],
+    ['Kartoffeln, festkochend', { name: 'Kartoffeln', note: 'festkochend' }],
     ['n. B. Parmesan, frisch geriebener', { unit: 'n.B.', name: 'Parmesan', note: 'frisch geriebener' }],
     ['etwas Öl', { unit: 'etwas', name: 'Öl' }],
     ['1,5 kg Kartoffeln, mehligkochend', { amount: 1.5, unit: 'kg', name: 'Kartoffeln', note: 'mehligkochend' }],
@@ -62,7 +78,7 @@ describe('Zutaten-Zeilen', () => {
     ['2 1/2 cups flour', { amount: 2.5, unit: 'cups', name: 'flour' }],
     ['3/4 l Milch', { amount: 0.75, unit: 'l', name: 'Milch' }],
     ['250g Butter', { amount: 250, unit: 'g', name: 'Butter' }],
-    ['2-3 Zehe(n) Knoblauch', { amount: 2, unit: 'Zehe(n)', name: 'Knoblauch', note: '2–3' }],
+    ['2-3 Zehe(n) Knoblauch', { amount: 2, unit: 'Zehen', name: 'Knoblauch', note: '2–3' }],
     ['1 Dose &amp; Tomaten', { amount: 1, unit: 'Dose', name: '& Tomaten' }],
     ['- 2 Stk. Zwiebeln', { amount: 2, unit: 'Stück', name: 'Zwiebeln' }],
   ])('%s', (line, expected) => {
@@ -78,7 +94,7 @@ describe('Zutaten-Zeilen', () => {
 describe('Zeiten und Portionen', () => {
   it.each([
     ['PT20M', 20], ['PT1H30M', 90], ['P0DT0H45M', 45], ['PT2H', 120], ['PT90M', 90], ['45', 45], ['45 Min.', 45],
-    ['', undefined], ['PT', undefined], ['PT0M', undefined], ['bald', undefined],
+    ['', undefined], ['PT', undefined], ['PT0M', undefined], ['PT20S', undefined], ['bald', undefined],
   ])('%s -> %s', (iso, min) => {
     expect(parseDuration(iso)).toBe(min)
   })
@@ -90,6 +106,11 @@ describe('Zeiten und Portionen', () => {
     ['Für 12 Stück', { amount: 12, unit: 'Stück' }],
     ['1 Kuchen (26 cm)', { amount: 1, unit: 'Kuchen' }],
     ['6 servings', { amount: 6, unit: 'servings' }],
+    ['2 bis 3 Personen', { amount: 2, unit: 'Personen' }],
+    ['4 servings, 2 cups each', { amount: 4, unit: 'servings' }],
+    // Portionen sind ganze Zahlen ab 1
+    ['2,5 Liter', { amount: 3, unit: 'Liter' }],
+    ['0.5', { amount: 1, unit: 'Portionen' }],
   ])('%j', (v, expected) => {
     expect(parseYield(v, 'Portionen')).toEqual(expected)
   })
@@ -107,6 +128,21 @@ describe('Arbeitsschritte', () => {
 
   it('nummerierter Fließtext', () => {
     expect(parseInstructions('1. Schneiden. 2. Braten. 3. Essen.')).toEqual([{ title: '', steps: ['Schneiden.', 'Braten.', 'Essen.'] }])
+  })
+
+  it('Ordnungszahlen mitten im Satz trennen nicht', () => {
+    const text = 'Den Ofen vorheizen. Die Form mit 2. Lage Butter fetten und auf Stufe 3. backen.'
+    expect(parseInstructions(text)).toEqual([{ title: '', steps: [text] }])
+    // nummeriert, aber mit Ordnungszahl im Schritt: nur fortlaufende Nummern trennen
+    expect(parseInstructions('1. Teig kneten. 2. Zum 2. Mal ruhen lassen. 3. Backen.'))
+      .toEqual([{ title: '', steps: ['Teig kneten.', 'Zum 2. Mal ruhen lassen.', 'Backen.'] }])
+  })
+
+  it('ItemList mit ListItem.item', () => {
+    expect(parseInstructions({
+      '@type': 'ItemList',
+      itemListElement: [{ '@type': 'ListItem', item: { '@type': 'HowToStep', text: 'Eins.' } }, { '@type': 'ListItem', item: 'Zwei.' }],
+    })).toEqual([{ title: '', steps: ['Eins.', 'Zwei.'] }])
   })
 
   it('Liste von Texten und HowToSteps', () => {
@@ -144,6 +180,26 @@ describe('Worker: Rezeptdaten aus HTML', () => {
 
   it('ohne Rezeptdaten: leer', () => {
     expect(extractRecipes('<html><title>Nix</title></html>').recipes).toEqual([])
+  })
+
+  it('verschachtelte Rezepte: WebPage.mainEntity, ItemList > ListItem.item', () => {
+    const a = `<script type="application/ld+json">{"@type":"WebPage","mainEntity":{"@type":"Recipe","name":"A"}}</script>`
+    const b = `<script type="application/ld+json">{"@type":"ItemList","itemListElement":[{"@type":"ListItem","item":{"@type":"Recipe","name":"B"}}]}</script>`
+    expect(extractRecipes(a + b).recipes.map((r: { name: string }) => r.name)).toEqual(['A', 'B'])
+  })
+
+  it('rohe Zeilenumbrüche in JSON-Texten (WordPress)', () => {
+    const html = `<script type="application/ld+json">{"@type":"Recipe","name":"Zeile\neins\tzwei"}</script>`
+    expect(extractRecipes(html).recipes[0].name).toBe('Zeile eins zwei')
+  })
+
+  it('präparierte Seiten bleiben schnell (Skripte ohne Ende, viele Verweise)', () => {
+    const start = Date.now()
+    extractRecipes('<script type="application/ld+json">{'.repeat(40_000))
+    const refs = Array.from({ length: 300 }, (_, i) => ({ '@id': `#n${i}`, a: Array.from({ length: 300 }, (_, k) => ({ '@id': `#n${k}` })) }))
+    const html = `<script type="application/ld+json">${JSON.stringify({ '@graph': [{ '@type': 'Recipe', x: refs.map((r) => ({ '@id': r['@id'] })) }, ...refs] })}</script>`
+    expect(extractRecipes(html).recipes).toHaveLength(1)
+    expect(Date.now() - start).toBeLessThan(2000)
   })
 
   it('Verweise im Kreis brechen ab', () => {
@@ -203,13 +259,47 @@ describe('Rezept aus schema.org-Daten', () => {
 describe('Hilfen', () => {
   it('cleanText entfernt HTML und Entities', () => {
     expect(cleanText('Pfanne &amp; Topf<br/>&#8211; heiß&nbsp;machen')).toBe('Pfanne & Topf\n– heiß machen')
+    expect(cleanText('Bei 180 &deg;C &ndash; K&auml;se &frac12; Stunde&hellip;')).toBe('Bei 180 °C – Käse ½ Stunde…')
+    // doppelt kodiertes HTML
+    expect(cleanText('&lt;b&gt;fett&lt;/b&gt;')).toBe('fett')
+    // spitze Klammern im Text bleiben
+    expect(cleanText('unter < 5 °C lagern, > 100 g')).toBe('unter < 5 °C lagern, > 100 g')
     expect(cleanText(undefined)).toBe('')
+  })
+
+  it('Kalorien', () => {
+    expect(parseCalories('564 kcal')).toBe(564)
+    expect(parseCalories('1500 kJ / 358 kcal')).toBe(358)
+    expect(parseCalories('1000 kJ')).toBe(239)
+    expect(parseCalories('1,234 calories')).toBe(1234)
+    expect(parseCalories('350')).toBe(350)
+    expect(parseCalories(undefined)).toBeUndefined()
+  })
+
+  it('relative Bildadressen werden aufgelöst', () => {
+    const page = 'https://blog.example/rezepte/suppe/'
+    expect(fromSchemaRecipe({ name: 'A', image: '/wp-content/a.jpg' }, page).imageUrl).toBe('https://blog.example/wp-content/a.jpg')
+    expect(fromSchemaRecipe({ name: 'B', image: '//cdn.example/b.jpg' }, page).imageUrl).toBe('https://cdn.example/b.jpg')
+    expect(fromSchemaRecipe({ name: 'C' }, page, { image: 'c.jpg' }).imageUrl).toBe('https://blog.example/rezepte/suppe/c.jpg')
+    expect(fromSchemaRecipe({ name: 'D', image: 'javascript:alert(1)' }, page).imageUrl).toBeUndefined()
   })
 
   it('findUrl im geteilten Text', () => {
     expect(findUrl('Schau mal: https://www.chefkoch.de/rezepte/1/x.html.')).toBe('https://www.chefkoch.de/rezepte/1/x.html')
+    expect(findUrl('(siehe https://de.wikipedia.org/wiki/Kuchen_(Gebäck))')).toBe('https://de.wikipedia.org/wiki/Kuchen_(Gebäck)')
+    expect(findUrl('(https://a.example/x)')).toBe('https://a.example/x')
     expect(findUrl('kein Link')).toBeUndefined()
     expect(findUrl('javascript:alert(1)')).toBeUndefined()
+  })
+
+  it('Fehler des Workers werden übersetzt', () => {
+    expect(workerErrorMessage(502, { error: 'Seite antwortet mit Fehler 403', code: 'site_status', status: 403 }))
+      .toBe('Die Rezeptseite antwortet mit Fehler 403. Manche Seiten sperren Abrufe über den Worker.')
+    expect(workerErrorMessage(422, { code: 'no_recipe' })).toBe('Auf dieser Seite wurden keine Rezeptdaten gefunden')
+    expect(workerErrorMessage(401, {})).toBe('App-Schlüssel falsch')
+    // alter Worker ohne Import: 404 ohne Code
+    expect(workerErrorMessage(404, { error: 'Unbekannter Pfad' })).toMatch(/kennt den Import noch nicht/)
+    expect(workerErrorMessage(500, {})).toBe('Bring-Vermittler: Fehler 500')
   })
 
   it('Teilen: Parameter -> Route und zurück', () => {
@@ -287,6 +377,45 @@ describe('Worker: /recipe und /image', () => {
     expect((await handle(get('/image?url=https%3A%2F%2Fimg.example%2Fa.html'), ENV, web.fetchImpl)).status).toBe(415)
   })
 
+  it('Fehler mit Code für die App', async () => {
+    const web = fakeWeb({
+      'https://gesperrt.example/': () => new Response('nein', { status: 403 }),
+      'https://leer.example/': () => new Response('<html></html>'),
+    })
+    const blocked = await handle(get('/recipe?url=https%3A%2F%2Fgesperrt.example%2F'), ENV, web.fetchImpl)
+    expect(blocked.status).toBe(502)
+    expect(await blocked.json()).toMatchObject({ code: 'site_status', status: 403 })
+    expect(await (await handle(get('/recipe?url=https%3A%2F%2Fleer.example%2F'), ENV, web.fetchImpl)).json()).toMatchObject({ code: 'no_recipe' })
+    expect(await (await handle(get('/recipe?url=ftp%3A%2F%2Fx.example'), ENV, web.fetchImpl)).json()).toMatchObject({ code: 'invalid_url' })
+  })
+
+  it('Bilder mit allgemeinem Typ werden an den ersten Bytes erkannt', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10])
+    const web = fakeWeb({
+      'https://s3.example/a': () => new Response(jpeg, { headers: { 'Content-Type': 'binary/octet-stream' } }),
+      'https://s3.example/b': () => new Response('kein bild', { headers: { 'Content-Type': 'application/octet-stream' } }),
+      'https://s3.example/c': () => new Response('<html>', { headers: { 'Content-Type': 'image/jpeg' } }),
+    })
+    const ok = await handle(get('/image?url=https%3A%2F%2Fs3.example%2Fa'), ENV, web.fetchImpl)
+    expect(ok.headers.get('Content-Type')).toBe('image/jpeg')
+    expect((await handle(get('/image?url=https%3A%2F%2Fs3.example%2Fb'), ENV, web.fetchImpl)).status).toBe(415)
+    // angeblich ein Bild, aber HTML: abgelehnt
+    expect((await handle(get('/image?url=https%3A%2F%2Fs3.example%2Fc'), ENV, web.fetchImpl)).status).toBe(415)
+  })
+
+  it('Zeichensatz der Seite (ISO-8859-1)', async () => {
+    const latin1 = (s: string) => new Uint8Array([...s].map((c) => c.charCodeAt(0)))
+    const page = `<script type="application/ld+json">{"@type":"Recipe","name":"Käsespätzle"}</script>`
+    const web = fakeWeb({
+      'https://alt.example/': () => new Response(latin1(page), { headers: { 'Content-Type': 'text/html; charset=ISO-8859-1' } }),
+      'https://meta.example/': () => new Response(latin1(`<meta charset="windows-1252">${page}`), { headers: { 'Content-Type': 'text/html' } }),
+    })
+    for (const u of ['https://alt.example/', 'https://meta.example/']) {
+      const data = await (await handle(get(`/recipe?url=${encodeURIComponent(u)}`), ENV, web.fetchImpl)).json()
+      expect(data.recipes[0].name).toBe('Käsespätzle')
+    }
+  })
+
   it('zu große Seiten werden abgebrochen', async () => {
     const big = 'x'.repeat(6_000_000)
     const web = fakeWeb({ 'https://gross.example/': () => new Response(big) })
@@ -309,6 +438,11 @@ describe('Worker: /recipe und /image', () => {
     ['https://example.org:8080/a', false],
     ['https://user:pw@example.org/a', false],
     ['https://8.8.8.8/a', true],
+    ['http://localhost./a', false],
+    ['http://fritz.box/a', false],
+    ['http://router.home.arpa/a', false],
+    ['http://198.18.0.1/a', false],
+    ['http://2130706433/a', false], // = 127.0.0.1 (URL normalisiert die Schreibweise)
   ])('publicUrl(%s) = %s', (url, ok) => {
     expect(!!publicUrl(url)).toBe(ok)
   })

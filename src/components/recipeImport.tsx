@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchImportImage, findUrl, ImportError, importRecipe } from '../lib/recipeImport.ts'
 import { useBring } from '../lib/bringSettings.ts'
-import { imageUrl, storeImage } from '../lib/store.ts'
+import { deleteImage, imageUrl, storeImage } from '../lib/store.ts'
 import type { Recipe } from '../lib/model.ts'
 import { go } from '../lib/router.ts'
 import { messages, useT } from '../lib/i18n.ts'
@@ -29,18 +29,46 @@ export function ImportSheet({ open, onClose, initialUrl = '', autoStart = false,
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const started = useRef(false)
+  // Ergebnisse eines Imports nur übernehmen, solange er der aktuelle ist und der Editor noch offen
+  const alive = useRef(true)
+  const runs = useRef(0)
+  const ctrl = useRef<AbortController>(undefined)
+
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      // Editor verlassen (z.B. Zurück-Geste): laufenden Import abbrechen.
+      // started zurücksetzen: StrictMode baut im Entwicklungsmodus einmal ab und wieder auf.
+      alive.current = false
+      runs.current++
+      ctrl.current?.abort()
+      started.current = false
+    }
+  }, [])
 
   const run = async (input: string) => {
     if (!bring) return
+    const id = ++runs.current
+    ctrl.current?.abort()
+    const c = new AbortController()
+    ctrl.current = c
+    const current = () => alive.current && runs.current === id
     setBusy(true)
     setError('')
     try {
-      const { recipe, imageUrl: img } = await importRecipe(bring, input)
+      const { recipe, imageUrl: img } = await importRecipe(bring, input, c.signal)
+      if (!current()) return
       let imageFailed = false
       if (img) {
         try {
-          recipe.images = [await storeImage(await fetchImportImage(bring, img))]
+          const blob = await fetchImportImage(bring, img, c.signal)
+          if (!current()) return
+          const key = await storeImage(blob)
+          // zu spät fertig: Bild nicht verwaisen lassen
+          if (!current()) return void deleteImage(key)
+          recipe.images = [key]
         } catch {
+          if (!current()) return
           imageFailed = true
           delete recipe.image_credit
         }
@@ -50,9 +78,9 @@ export function ImportSheet({ open, onClose, initialUrl = '', autoStart = false,
       setUrl('')
       onClose()
     } catch (e) {
-      setError(e instanceof ImportError ? e.message : messages().importRecipe.siteError(String(e)))
+      if (current()) setError(e instanceof ImportError ? e.message : messages().importRecipe.siteError(String(e)))
     } finally {
-      setBusy(false)
+      if (current()) setBusy(false)
     }
   }
 

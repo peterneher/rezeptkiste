@@ -42,9 +42,10 @@ export function App() {
     page = cooking ? <CookMode id={route[1]} /> : editing ? <RecipeEditor key={route[1]} id={route[1]} /> : <RecipeView id={route[1]} />
   }
   else if (route[0] === 'neu') {
-    // #/neu/import/<Adresse, kodiert>: per „Teilen“ geschickter Link – gleich importieren
+    // #/neu/import/<Adresse, kodiert>: per „Teilen“ geschickter Link – gleich importieren.
+    // Gleicher key: der Editor ersetzt die Route gleich durch #/neu und bleibt dabei bestehen.
     const importUrl = route[1] === 'import' ? shareUrlFromRoute(route[2]) : undefined
-    page = <RecipeEditor key={importUrl ? `import:${importUrl}` : 'neu'} importUrl={importUrl} />
+    page = <RecipeEditor key="neu" importUrl={importUrl} />
   }
   else if (route[0] === 'plan') page = <Planner />
   else if (route[0] === 'einkauf') page = <Shopping />

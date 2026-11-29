@@ -285,9 +285,44 @@ test.describe('Rezept-Import', () => {
 
     await app.goto(`./?share_title=Suppe&share_text=${encodeURIComponent(`Lecker! ${RECIPE_PAGE}`)}`)
     await expect(app.getByLabel('Name')).toHaveValue('Kartoffelsuppe')
-    // die Teilen-Parameter verschwinden aus der Adresse
+    // Teilen-Parameter und Import-Route verschwinden aus der Adresse: Neuladen importiert nicht erneut
     expect(new URL(app.url()).search).toBe('')
-    expect(new URL(app.url()).hash).toBe(`#/neu/import/${encodeURIComponent(RECIPE_PAGE)}`)
+    await expect.poll(() => new URL(app.url()).hash).toBe('#/neu')
+    await app.reload()
+    await expect(app.getByRole('heading', { level: 1, name: 'Neues Rezept' })).toBeVisible()
+    await expect(app.getByRole('dialog')).toHaveCount(0)
+  })
+
+  test('geteilter Link, während eine Nur-Ansehen-Sammlung offen ist: Sammlung wählen, dann Import', async ({ app }) => {
+    await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+    // zusätzliche Sammlung „Familie“ (nur ansehen) anlegen und öffnen. Vorher neu laden:
+    // die App speichert Ausstehendes beim Verlassen und würde den Eintrag sonst überschreiben
+    await app.reload()
+    await expect(app.locator('.tabbar')).toBeVisible()
+    await app.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((res, rej) => {
+        const r = indexedDB.open('keyval-store')
+        r.onsuccess = () => res(r.result)
+        r.onerror = () => rej(r.error)
+      })
+      const store = () => db.transaction('keyval', 'readwrite').objectStore('keyval')
+      const st = await new Promise<Record<string, unknown>>((res) => {
+        const r = store().get('rezeptkiste-state')
+        r.onsuccess = () => res(r.result)
+      })
+      const collections = [...(st.collections as object[]), { id: 'familie', name: 'Familie', icon: '🏠', categories: [], mode: 'read' }]
+      const data = { ...(st.data as object), familie: { recipes: [], plan: {}, shopping: [] } }
+      await new Promise((res) => { store().put({ ...st, collections, data, active: 'familie', defaultCollection: 'familie' }, 'rezeptkiste-state').onsuccess = res })
+      db.close()
+    })
+
+    await app.goto(`./?share_url=${encodeURIComponent(RECIPE_PAGE)}`)
+    await expect(app.getByRole('heading', { name: 'Nur zum Ansehen' })).toBeVisible()
+    await app.getByRole('button', { name: 'In 🔒 Privat anlegen' }).click()
+    await expect(app.getByLabel('Name')).toHaveValue('Kartoffelsuppe')
+    await expect(app.getByText('in 🔒 Privat')).toBeVisible()
   })
 })
 

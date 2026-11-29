@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { activeCollection, activeData, addRecipes, deleteImage, getState, isReadOnly, saveRecipe, toggleIn, useStore } from '../lib/store.ts'
+import {
+  activeCollection, activeData, addRecipes, deleteImage, getState, isReadOnly, saveRecipe, setActiveCollection, toggleIn, useStore,
+} from '../lib/store.ts'
 import {
   applyEdit, blankRecipe, changedFields, draftKey, emptyIngredient, emptyStep, fromDraft, move, toDraft,
   type DraftErrors, type IngredientDraft, type RecipeDraft, type StepDraft,
@@ -47,6 +49,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   const stored = useStore((s) => (id ? activeData(s).recipes.find((r) => r.id === id) : undefined))
   const readOnly = useStore((s) => isReadOnly(s))
   const collection = useStore(activeCollection)
+  const collections = useStore((s) => s.collections)
   const recipes = useStore((s) => activeData(s).recipes)
 
   const [state] = useState(() => {
@@ -66,7 +69,10 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   const [errors, setErrors] = useState<DraftErrors>({})
   const [menu, setMenu] = useState<Menu | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
-  const [importOpen, setImportOpen] = useState(isNew && !!importUrl)
+  // geteilter Link: einmal merken, die Route gleich durch #/neu ersetzen – sonst importierten
+  // Zurück-Geste oder Neuladen ihn erneut
+  const [shareUrl] = useState(isNew ? importUrl : undefined)
+  const [importOpen, setImportOpen] = useState(!!shareUrl)
   const [focus, setFocus] = useState<string>()
   const done = useRef(false)
 
@@ -75,6 +81,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   useEffect(() => {
     window.scrollTo(0, 0)
     if (state.restored) toast(messages().editor.restored)
+    if (shareUrl) replace('/neu')
   }, [])
 
   // Entwurf merken, falls die Seite ohne Speichern verlassen wird
@@ -119,6 +126,12 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
       <div className="page">
         <Empty icon="👁" title={t.editor.readOnlyTitle}>
           <p>{t.editor.readOnlyText}</p>
+          {/* neues Rezept (z.B. geteilter Link): in eine beschreibbare Sammlung wechseln */}
+          {isNew && collections.filter((c) => c.mode !== 'read').map((c) => (
+            <button key={c.id} className="btn primary" onClick={() => setActiveCollection(c.id)}>
+              {t.editor.createIn(`${c.icon} ${c.name}`)}
+            </button>
+          ))}
           <button className="btn" onClick={() => back(isNew ? '/' : `/r/${id}`)}>{t.common.back}</button>
         </Empty>
       </div>
@@ -453,8 +466,8 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
         <ImportSheet
           open={importOpen}
           onClose={() => setImportOpen(false)}
-          initialUrl={importUrl}
-          autoStart={!!importUrl}
+          initialUrl={shareUrl}
+          autoStart={!!shareUrl}
           replaces={dirty}
           onImported={onImported}
         />
