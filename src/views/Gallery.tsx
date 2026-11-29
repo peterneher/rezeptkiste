@@ -132,7 +132,9 @@ export function Gallery() {
         </Empty>
       ) : (
         <>
-          {(count > 0 || search) && <p className="result-count">{t.gallery.resultCount(shown.length, recipes.length)}</p>}
+          <p className="result-count">
+            {count > 0 || search.trim() ? t.gallery.resultCount(shown.length, recipes.length) : t.common.recipes(recipes.length)}
+          </p>
           {view === 'list' ? (
             <ul className="recipe-list">
               {shown.map((r) => <RecipeRow key={r.id} recipe={r} />)}

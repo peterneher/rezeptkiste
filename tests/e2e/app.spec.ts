@@ -12,6 +12,7 @@ test.describe('Galerie', () => {
   test('zeigt die Rezepte der Standard-Sammlung „Privat“', async ({ app }) => {
     await expect(app.locator('.collection-switch')).toHaveText(/Privat/)
     await expect(cards(app)).toHaveCount(4)
+    await expect(app.locator('.result-count')).toHaveText('4 Rezepte')
   })
 
   test('zeigt an, dass eine lokale Sammlung keine Sicherung hat', async ({ app }) => {
@@ -60,6 +61,7 @@ test.describe('Suche, Filter, Sortierung', () => {
     await expect(app.getByText('Nichts gefunden')).toBeVisible()
     await app.getByRole('button', { name: 'Filter zurücksetzen' }).click()
     await expect(cards(app)).toHaveCount(4)
+    await expect(app.locator('.result-count')).toHaveText('4 Rezepte')
   })
 
   test('Schnellfilter-Badges per Antippen', async ({ app }) => {
