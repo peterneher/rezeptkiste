@@ -107,6 +107,24 @@ test.describe('Suche, Filter, Sortierung', () => {
     await app.locator('.chip-select select').selectOption('name')
     await expect(cards(app).first()).toContainText('Linsencurry')
   })
+
+  test('Nach Gruppen: Überschriften je Gruppe, Sortierung bleibt nach Neustart, Filter nicht', async ({ app }) => {
+    await app.locator('.chip-select select').selectOption('group')
+    await expect(app.locator('.group-heading')).toHaveText(['Brot & Brötchen 1', 'Currys 1', 'Fleisch 1', 'Saucen, Dips & Aufstriche 1'])
+    await expect(app.locator('.recipe-group', { hasText: 'Currys' }).locator('.card')).toHaveText([/Linsencurry/])
+    await app.locator('.chip-row .chip', { hasText: 'bis 30' }).click()
+    await expect(cards(app)).toHaveCount(2)
+
+    await app.reload()
+    await expect(app.locator('.chip-select select')).toHaveValue('group')
+    await expect(app.locator('.group-heading')).toHaveCount(4)
+    await expect(cards(app)).toHaveCount(4)
+
+    // auch in der Listenansicht
+    await app.getByRole('radio', { name: 'Liste' }).click()
+    await expect(app.locator('.group-heading')).toHaveCount(4)
+    await expect(app.locator('.recipe-group', { hasText: 'Fleisch' }).locator('.row-card')).toHaveText([/Sonntagsbraten/])
+  })
 })
 
 test.describe('Rezept', () => {

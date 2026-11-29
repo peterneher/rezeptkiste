@@ -7,6 +7,7 @@ import { emptyMeta, rebase, syncCollection, type CollectionData, type ImageStore
 import { GitHubBackend } from './sync/github.ts'
 import { SyncError } from './sync/backend.ts'
 import { THEME_KEY } from './theme.ts'
+import { SORT_KEYS } from './query.ts'
 import { t } from './i18n.ts'
 import { mergeShopping, norm, type NewShoppingItem } from './shop.ts'
 import { cleanPantry } from './pantry.ts'
@@ -14,7 +15,7 @@ import { insertPlanEntry as insertPlan, movePlanEntry as movePlan, swapPlanEntri
 
 export type { CollectionData }
 
-export type SortKey = 'name' | 'newest' | 'time' | 'difficulty' | 'cooked' | 'random'
+export type SortKey = 'name' | 'group' | 'newest' | 'time' | 'difficulty' | 'cooked' | 'random'
 
 export interface Filters {
   category?: string
@@ -40,6 +41,8 @@ export interface SyncStatus {
 interface Persisted {
   version: 1
   view: ViewMode
+  /** zuletzt gewählte Sortierung – Filter und Suche starten dagegen immer leer */
+  sort?: SortKey
   collections: Collection[]
   /** Sammlung, die beim Start geöffnet wird und neue Rezepte aufnimmt */
   defaultCollection: string
@@ -103,9 +106,9 @@ async function save() {
   clearTimeout(saveTimer)
   saveTimer = undefined
   if (resetting) return
-  const { version, view, collections, defaultCollection, active, data } = state
+  const { version, view, sort, collections, defaultCollection, active, data } = state
   try {
-    await set(KEY, { version, view, collections, defaultCollection, active, data } satisfies Persisted)
+    await set(KEY, { version, view, sort, collections, defaultCollection, active, data } satisfies Persisted)
   } catch (e) {
     console.error('Speichern fehlgeschlagen', e)
   }
@@ -124,7 +127,8 @@ export async function loadState() {
   try {
     const p = (await get(KEY)) as Persisted | undefined
     if (p?.version === 1) {
-      state = { ...state, ...p }
+      // unbekannte Sortierung (z. B. aus einer neueren Version) → Standard
+      state = { ...state, ...p, sort: p.sort && SORT_KEYS.includes(p.sort) ? p.sort : state.sort }
       // ältere Stände ohne Standard-Sammlung: erste Sammlung nehmen
       if (!state.collections.some((c) => c.id === state.defaultCollection)) state.defaultCollection = state.collections[0].id
       // beim Start die Standard-Sammlung zeigen – außer die App wurde auf einer Rezeptseite neu geladen
@@ -293,7 +297,7 @@ export function setSearch(search: string) {
   update((s) => ({ ...s, search }), false)
 }
 export function setSort(sort: SortKey) {
-  update((s) => ({ ...s, sort, randomSeed: sort === 'random' ? Math.random() : s.randomSeed }), false)
+  update((s) => ({ ...s, sort, randomSeed: sort === 'random' ? Math.random() : s.randomSeed }), 'now')
 }
 export function setFilters(fn: (f: Filters) => Filters) {
   update((s) => ({ ...s, filters: fn(s.filters) }), false)
