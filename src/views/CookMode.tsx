@@ -8,7 +8,11 @@ import { useT } from '../lib/i18n.ts'
 
 export function CookMode({ id }: { id: string }) {
   const t = useT()
-  const recipe = useStore((s) => activeData(s).recipes.find((r) => r.id === id))
+  const stored = useStore((s) => activeData(s).recipes.find((r) => r.id === id))
+  // Wird das Rezept während des Kochens per Abgleich gelöscht, weiter den letzten Stand zeigen
+  const lastSeen = useRef(stored)
+  if (stored) lastSeen.current = stored
+  const recipe = stored ?? lastSeen.current
   const [i, setI] = useState(0)
   const [ingOpen, setIngOpen] = useState(false)
   const touchX = useRef<number | null>(null)
@@ -16,11 +20,19 @@ export function CookMode({ id }: { id: string }) {
   // Bildschirm anlassen, solange gekocht wird
   useEffect(() => {
     let lock: WakeLockSentinel | undefined
-    const request = () => navigator.wakeLock?.request('screen').then((l) => (lock = l)).catch(() => {})
+    let live = true
+    const request = () => navigator.wakeLock?.request('screen')
+      .then((l) => {
+        // erst nach dem Verlassen erteilt: gleich wieder freigeben, sonst bleibt der Bildschirm an
+        if (live) lock = l
+        else l.release().catch(() => {})
+      })
+      .catch(() => {})
     request()
     const onVis = () => document.visibilityState === 'visible' && request()
     document.addEventListener('visibilitychange', onVis)
     return () => {
+      live = false
       document.removeEventListener('visibilitychange', onVis)
       lock?.release().catch(() => {})
     }
@@ -48,7 +60,8 @@ export function CookMode({ id }: { id: string }) {
   return (
     <div
       className="cook"
-      onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
+      // Wischen in der Zutatenliste (Sheet) blättert nicht die Schritte um
+      onTouchStart={(e) => (touchX.current = ingOpen ? null : e.touches[0].clientX)}
       onTouchEnd={(e) => {
         if (touchX.current == null) return
         const dx = e.changedTouches[0].clientX - touchX.current

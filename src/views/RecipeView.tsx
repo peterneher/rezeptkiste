@@ -10,6 +10,7 @@ import { locale, messages, useT } from '../lib/i18n.ts'
 import { Picto } from '../components/Picto.tsx'
 import type { ImageCredit, Recipe } from '../lib/model.ts'
 import { creditLabel } from '../lib/imageSearch.ts'
+import { httpUrl } from '../lib/url.ts'
 import { ImageSearchSheet } from '../components/imageSearch.tsx'
 import { addDays, dayMonth, isoDate, mondayOf, weekdayShort } from '../lib/dates.ts'
 import { back, go } from '../lib/router.ts'
@@ -70,7 +71,13 @@ export function RecipeView({ id }: { id: string }) {
   /** neues Hauptbild; der Bildnachweis gilt immer nur für das Hauptbild */
   const addMainImage = async (file: Blob, credit?: ImageCredit) => {
     const key = await storeImage(file)
-    const fresh = activeData(getState()).recipes.find((r) => r.id === id) ?? recipe
+    // nicht auf `recipe` zurückfallen: inzwischen gelöscht oder andere Sammlung geöffnet –
+    // saveRecipe würde das Rezept sonst (erneut) in die gerade geöffnete Sammlung schreiben
+    const fresh = activeData(getState()).recipes.find((r) => r.id === id)
+    if (!fresh) {
+      await deleteImage(key)
+      throw new Error(messages().recipe.notFound)
+    }
     saveRecipe({ ...fresh, images: [key, ...fresh.images], image_credit: credit })
   }
 
@@ -101,9 +108,12 @@ export function RecipeView({ id }: { id: string }) {
   }
 
   const credit = recipe.images.length > 0 ? recipe.image_credit : undefined
+  const creditUrl = httpUrl(credit?.url)
+  // Quelle kann aus Repo-Dateien oder Importen beliebiger Text sein – nur echte Adressen verlinken
+  const sourceUrl = httpUrl(recipe.source)
 
-  const bringUrl = recipe.source
-    ? `https://api.getbring.com/rest/bringrecipes/deeplink?url=${encodeURIComponent(recipe.source)}&source=web&baseQuantity=${recipe.servings.amount}&requestedQuantity=${servings}`
+  const bringUrl = sourceUrl
+    ? `https://api.getbring.com/rest/bringrecipes/deeplink?url=${encodeURIComponent(sourceUrl.href)}&source=web&baseQuantity=${recipe.servings.amount}&requestedQuantity=${servings}`
     : undefined
 
   const otherCollections = collections.filter((c) => c.id !== active)
@@ -113,8 +123,8 @@ export function RecipeView({ id }: { id: string }) {
     <div className="page recipe-page">
       <div className="hero">
         <RecipeImage recipe={recipe} className="hero-img" />
-        {credit && (credit.url
-          ? <a className="hero-credit" href={credit.url} target="_blank" rel="noreferrer">{creditLabel(credit)}</a>
+        {credit && (creditUrl
+          ? <a className="hero-credit" href={creditUrl.href} target="_blank" rel="noreferrer">{creditLabel(credit)}</a>
           : <span className="hero-credit">{creditLabel(credit)}</span>)}
         <div className="hero-bar">
           <button className="icon-btn float" onClick={() => back('/')} aria-label={t.common.back}><Icon name="back" /></button>
@@ -210,7 +220,10 @@ export function RecipeView({ id }: { id: string }) {
 
         {recipe.source && (
           <p className="source">
-            {t.recipe.source} <a href={recipe.source} target="_blank" rel="noreferrer">{new URL(recipe.source).hostname.replace(/^www\./, '')}</a>
+            {t.recipe.source}{' '}
+            {sourceUrl
+              ? <a href={sourceUrl.href} target="_blank" rel="noreferrer">{sourceUrl.hostname.replace(/^www\./, '')}</a>
+              : recipe.source}
           </p>
         )}
       </article>

@@ -24,6 +24,9 @@ export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
   const [selected, setSelected] = useState<WebImage>()
   const [saving, setSaving] = useState(false)
   const abort = useRef<AbortController>(undefined)
+  /** aktueller Stand von open – für Antworten, die erst nach dem Schließen eintreffen */
+  const isOpen = useRef(open)
+  isOpen.current = open
 
   const run = async (q: string, p: number) => {
     abort.current?.abort()
@@ -67,6 +70,7 @@ export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
     setSaving(true)
     try {
       const blob = await downloadImage(selected)
+      if (!isOpen.current) return // inzwischen abgebrochen: nicht mehr übernehmen
       await onPick(blob, selected.credit)
       onClose()
     } catch (e) {

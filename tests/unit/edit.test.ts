@@ -90,6 +90,17 @@ describe('toDraft / fromDraft', () => {
     expect(res.fields!.ingredients[1].items[1]).toEqual({ amount: 1, unit: 'EL', name: 'Öl', note: 'neutral, z.B. Raps' })
   })
 
+  it('Name mit Komma bleibt ganz, solange die Zeile nicht geändert wird', () => {
+    const r = { ...recipe(), ingredients: [{ title: '', items: [{ name: 'Salz, Pfeffer' }, { amount: 1, name: 'Ei' }] }] }
+    const d = toDraft(r)
+    d.ingredients[0].items[1].amount = '2' // andere Zeile ändern
+    const items = fromDraft(d).fields!.ingredients[0].items
+    expect(items[0]).toEqual({ name: 'Salz, Pfeffer' })
+    // wird die Zeile selbst bearbeitet, gilt wieder „Name, Hinweis“
+    d.ingredients[0].items[0].text = 'Salz, grob'
+    expect(fromDraft(d).fields!.ingredients[0].items[0]).toEqual({ name: 'Salz', note: 'grob' })
+  })
+
   it('leere Zeilen, Schritte und Abschnitte entfallen', () => {
     const res = edit((d) => {
       d.ingredients.push({ key: 's', title: 'Leer', items: [{ key: 'e', amount: '', unit: '', text: '  ' }] })

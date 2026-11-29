@@ -11,6 +11,8 @@ export interface IngredientDraft {
   text: string
   /** ursprüngliche Menge, solange der Mengen-Text unverändert ist (keine Rundungsverluste) */
   raw?: { text: string; value: number }
+  /** ursprünglicher Name/Hinweis, solange der Text unverändert ist (Namen mit Komma bleiben ganz) */
+  rawText?: { text: string; name: string; note?: string }
 }
 
 export interface IngredientSectionDraft {
@@ -107,12 +109,14 @@ export const emptyStep = (): StepDraft => ({ key: draftKey(), text: '' })
 
 function ingredientDraft(i: Ingredient): IngredientDraft {
   const amount = amountText(i.amount)
+  const text = i.note ? `${i.name}, ${i.note}` : i.name
   return {
     key: draftKey(),
     amount,
     unit: i.unit ?? '',
-    text: i.note ? `${i.name}, ${i.note}` : i.name,
+    text,
     raw: i.amount != null ? { text: amount, value: i.amount } : undefined,
+    rawText: { text, name: i.name, note: i.note },
   }
 }
 
@@ -207,10 +211,12 @@ export function fromDraft(d: RecipeDraft): { fields: EditableFields; errors?: un
         errors[`ing:${it.key}`] = t().editor.errors.amount
         continue
       }
-      // "Name, Hinweis": am ersten Komma trennen
+      // "Name, Hinweis": am ersten Komma trennen – außer der Text ist unverändert, dann bleibt
+      // die ursprüngliche Aufteilung (sonst würde aus dem Namen "Salz, Pfeffer" Name + Hinweis)
+      const kept = it.rawText?.text === text ? it.rawText : undefined
       const comma = text.indexOf(',')
-      const nm = (comma >= 0 ? text.slice(0, comma) : text).trim()
-      const note = comma >= 0 ? text.slice(comma + 1).trim() : ''
+      const nm = kept ? kept.name : (comma >= 0 ? text.slice(0, comma) : text).trim()
+      const note = kept ? (kept.note ?? '') : comma >= 0 ? text.slice(comma + 1).trim() : ''
       if (!nm) {
         errors[`ing:${it.key}`] = t().editor.errors.ingredient
         continue

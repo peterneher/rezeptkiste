@@ -67,8 +67,41 @@ export async function syncCollection(input: SyncInput, attempts = 3): Promise<Sy
   }
 }
 
-async function syncOnce({ backend, collection, data, meta, readOnly = false, images }: SyncInput): Promise<SyncResult> {
+/**
+ * Ein Versuch mit aufgeschobenen Nebenwirkungen: Bilder werden erst gelöscht, wenn der Abgleich
+ * (samt Commit) geklappt hat. Scheitert er, werden die schon heruntergeladenen Bilder wieder
+ * entfernt – sonst verweisen Rezepte auf gelöschte Bilder bzw. bleiben verwaiste Bilder liegen.
+ */
+async function syncOnce(input: SyncInput): Promise<SyncResult> {
+  const stored: string[] = []
+  const removals: string[] = []
+  const images: ImageStore = {
+    ...input.images,
+    store: async (bytes) => {
+      const key = await input.images.store(bytes)
+      stored.push(key)
+      return key
+    },
+    remove: async (key) => {
+      removals.push(key)
+    },
+  }
+  let result: SyncResult
+  try {
+    result = await syncAttempt({ ...input, images })
+  } catch (e) {
+    for (const key of stored) await input.images.remove(key).catch(() => {})
+    throw e
+  }
+  for (const key of new Set(removals)) await input.images.remove(key)
+  return result
+}
+
+async function syncAttempt({ backend, collection, data, meta, readOnly = false, images }: SyncInput): Promise<SyncResult> {
   const head = await backend.headCommit()
+  // Repo inzwischen leer (z. B. neu angelegt), obwohl schon abgeglichen wurde: nicht alles als
+  // „im Repo gelöscht“ werten, sondern wie beim ersten Abgleich neu hochladen.
+  if (head === null && meta.head !== null) meta = { ...emptyMeta(), lastSync: meta.lastSync }
   const conflicts: string[] = []
   const errors: string[] = []
   let pulled = 0
@@ -184,11 +217,12 @@ async function syncOnce({ backend, collection, data, meta, readOnly = false, ima
         removedLocally.push(l)
         continue
       }
+      // Kopien: slug und images werden unten angepasst, der App-Zustand darf sich dabei nicht ändern
       if (readOnly) {
-        finalRecipes.push(l) // nur lokal, wird nie hochgeladen
+        finalRecipes.push({ ...l }) // nur lokal, wird nie hochgeladen
         continue
       }
-      finalRecipes.push(l) // neu oder lokal geändert -> hochladen
+      finalRecipes.push({ ...l }) // neu oder lokal geändert -> hochladen
       continue
     }
     if (!l && r) {
@@ -215,7 +249,7 @@ async function syncOnce({ backend, collection, data, meta, readOnly = false, ima
       finalPath.set(id, rr.path)
       pulled++
     } else if (!remoteChanged || brokenIds.has(id)) {
-      finalRecipes.push(lr)
+      finalRecipes.push({ ...lr })
       if (slugOf(rr.path) === lr.slug || (b && slugOf(b.path) === lr.slug)) finalPath.set(id, rr.path)
     } else {
       const base = b ? markdownToRecipe(b.text, slugOf(b.path)) : undefined
@@ -361,15 +395,22 @@ async function syncOnce({ backend, collection, data, meta, readOnly = false, ima
           if (pending < 0 || !holder) pushedImages++
         }
       }
+      const missing = new Set<string>()
       for (const key of keys) {
         if (mapped.has(key)) continue
         const bytes = await images.read(key)
-        if (!bytes) continue
+        if (!bytes) {
+          // Bild gibt es auf dem Gerät nicht mehr: Verweis entfernen, sonst gälte die Sammlung
+          // bei jedem Abgleich als lokal geändert
+          missing.add(key)
+          continue
+        }
         const p = freePath()
         changes.push({ path: p, binary: bytes })
         newMeta.images[p] = { sha: await gitBlobSha(bytes), key }
         pushedImages++
       }
+      if (missing.size) keys = keys.filter((k) => !missing.has(k))
     }
     rec.images = keys
   }
@@ -414,8 +455,13 @@ async function syncOnce({ backend, collection, data, meta, readOnly = false, ima
   let coll = pick(collection)
   const remoteColl = remoteFiles.get(COLLECTION_PATH)
   if (remoteColl) {
-    const c = yamlToCollection(remoteColl.text, collection.id)
-    coll = { name: c.name, icon: c.icon, categories: c.categories.length ? c.categories : collection.categories }
+    try {
+      const c = yamlToCollection(remoteColl.text, collection.id)
+      coll = { name: c.name, icon: c.icon, categories: c.categories.length ? c.categories : collection.categories }
+    } catch (e) {
+      // kaputte Datei im Repo: Abgleich nicht blockieren, bisherige Werte behalten
+      errors.push(`${COLLECTION_PATH}: ${(e as Error).message}`)
+    }
     newMeta.files[COLLECTION_PATH] = remoteColl
   } else if (!readOnly) {
     const text = collectionToYaml(collection)

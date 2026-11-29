@@ -5,7 +5,7 @@ import {
   type BringLink, type BringList,
 } from '../lib/bring.ts'
 import { getBring, setBring, useBring } from '../lib/bringSettings.ts'
-import { addToShopping, getState, isReadOnly, toggleShopping, useStore } from '../lib/store.ts'
+import { addToShopping, getState, isReadOnly, markShoppingDone, useStore } from '../lib/store.ts'
 import {
   bringDirect, getSentVersion, shopIngredients, shopMessage, subscribeSent, wasSentToBring, type NewShoppingItem, type ShopResult,
 } from '../lib/shop.ts'
@@ -30,7 +30,7 @@ export function BringSendButton({ items }: { items: ShoppingItem[] }) {
     setBusy(true)
     try {
       const n = await sendToBring(bring, toBringItems(items))
-      items.forEach((i) => toggleShopping(i.id))
+      markShoppingDone(items.map((i) => i.id))
       toast(messages().bring.sent(n, bring.listName ?? 'Bring!'))
     } catch (e) {
       toast(e instanceof BringError ? e.message : messages().bring.sendFailed)

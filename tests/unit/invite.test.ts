@@ -56,4 +56,11 @@ describe('normalizeRepo', () => {
   it('lehnt unvollständige Angaben ab', () => {
     expect(normalizeRepo('meine-rezepte')).toBeNull()
   })
+
+  it('lehnt Pfad-Teile wie ".." ab (Name landet in der API-Adresse)', () => {
+    expect(normalizeRepo('../user')).toBeNull()
+    expect(normalizeRepo('beispiel/..')).toBeNull()
+    expect(normalizeRepo('beispiel/.rezepte')).toBe('beispiel/.rezepte')
+    expect(decodeInvite(encodeInvite({ ...INV, repo: '../..' }))).toBeNull()
+  })
 })

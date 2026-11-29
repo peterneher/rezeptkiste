@@ -4,7 +4,7 @@ import { addCollection, resetAll, setActiveCollection, useStore } from '../lib/s
 import { detectPlatform, isStandalone, promptInstall, useInstallPrompt } from '../lib/install.ts'
 import { go } from '../lib/router.ts'
 import { PALETTES, setTheme, useTheme } from '../lib/theme.ts'
-import { getLang, LANG_NAMES, setLanguage, useLanguageSetting, useT, type LangSetting } from '../lib/i18n.ts'
+import { getLang, LANG_NAMES, messages, setLanguage, useLanguageSetting, useT, type LangSetting } from '../lib/i18n.ts'
 import { Icon, Rich, Sheet, toast } from '../components/ui.tsx'
 import { CollectionSheet, ConnectSheet, statusText } from '../components/sync.tsx'
 import { BringPanel } from '../components/bring.tsx'
@@ -171,7 +171,13 @@ function ResetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
           <button
             className="btn danger grow"
             disabled={!armed || busy}
-            onClick={() => { setBusy(true); void resetAll() }}
+            onClick={() => {
+              setBusy(true)
+              resetAll().catch(() => {
+                setBusy(false)
+                toast(messages().more.resetFailed)
+              })
+            }}
           >
             {t.more.resetConfirm}
           </button>

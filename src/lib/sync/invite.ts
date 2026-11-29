@@ -28,7 +28,7 @@ export function decodeInvite(input: string): Invite | null {
   try {
     const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/')
     const o = JSON.parse(fromUtf8(fromBase64(b64 + '='.repeat((4 - (b64.length % 4)) % 4))))
-    if (typeof o.r !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(o.r) || typeof o.t !== 'string' || !o.t) return null
+    if (typeof o.r !== 'string' || !validRepo(o.r) || typeof o.t !== 'string' || !o.t) return null
     const bring = unpackBring(o.g)
     return {
       repo: o.r, token: o.t, mode: o.m === 'r' ? 'read' : 'write',
@@ -46,9 +46,19 @@ export function inviteLink(inv: Invite, base = location.origin + location.pathna
   return `${base}#/einladen/${encodeInvite(inv)}`
 }
 
+/**
+ * "owner/name" – nur Zeichen, die GitHub erlaubt, und keine Pfad-Teile wie "." oder "..":
+ * der Name landet in der API-Adresse (/repos/owner/name/...).
+ */
+export function validRepo(repo: string): boolean {
+  const m = repo.match(/^([\w.-]+)\/([\w.-]+)$/)
+  return !!m && ![m[1], m[2]].some((part) => /^\.+$/.test(part))
+}
+
 /** "https://github.com/a/b(.git)" oder "a/b" -> "a/b" */
 export function normalizeRepo(input: string): string | null {
   const s = input.trim().replace(/\.git$/, '').replace(/\/+$/, '')
   const m = s.match(/(?:github\.com[/:])?([\w.-]+)\/([\w.-]+)$/)
-  return m ? `${m[1]}/${m[2]}` : null
+  const repo = m ? `${m[1]}/${m[2]}` : null
+  return repo && validRepo(repo) ? repo : null
 }
