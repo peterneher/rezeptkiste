@@ -90,7 +90,11 @@ export async function handle(request, env, fetchImpl = fetch) {
       if (wanted.length) {
         catalog = await loadCatalog(env, fetchImpl)
         const current = await bring(env, fetchImpl, 'GET', `/v2/bringlists/${list}`)
-        for (const it of purchaseItems(current)) onList.set(it.name.toLowerCase(), it)
+        for (const it of purchaseItems(current)) {
+          // steht ein Artikel schon doppelt da, den ersten mit ID nehmen
+          const key = it.name.toLowerCase()
+          if (!onList.get(key)?.uuid) onList.set(key, it)
+        }
       }
       const merged = new Map()
       for (const w of wanted) {
@@ -101,10 +105,13 @@ export async function handle(request, env, fetchImpl = fetch) {
         const prev = merged.get(key) ?? onList.get(key)
         merged.set(key, { name: prev?.name ?? itemId, uuid: prev?.uuid, spec: mergeSpec(prev?.spec ?? '', spec) })
       }
+      // Nur eine bekannte ID mitschicken: Eine neue, zufällige ID legt bei Bring einen zweiten Eintrag an,
+      // falls der Artikel doch schon auf der Liste steht (z. B. in der Bring-App eingetragen und in der
+      // gelesenen Liste ohne ID). Ohne ID ordnet Bring den Eintrag selbst über den Namen zu.
       const changes = [...merged.values()].map((m) => ({
         itemId: m.name,
         spec: m.spec.slice(0, 100),
-        uuid: m.uuid ?? crypto.randomUUID(),
+        uuid: m.uuid ?? null,
         operation: 'TO_PURCHASE',
         accuracy: '0.0',
         altitude: '0.0',
@@ -242,6 +249,7 @@ const PORTION_WORDS = /(zehen?|stangen?|stängel|stiele?|zweige?|blätter|blatt|
  * Rezeptkiste-Name -> Bring-Artikel.
  * 1. gleicher Name (auch Einzahl/Mehrzahl)  2. Zusatz abtrennen ("Mehl Type 550", "rote Zwiebeln")
  * 3. zusammengesetzte Wörter ("Kirschtomaten" -> Tomaten, "Knoblauchzehen" -> Knoblauch)
+ * Zusätze nach einem Komma ("Koriander, frisch") wandern in die Beschreibung.
  * Passt nichts, bleibt der Name unverändert (freier Eintrag).
  */
 export function matchArticle(name, catalog) {
@@ -251,6 +259,14 @@ export function matchArticle(name, catalog) {
 
   const exact = lookup(catalog, lower)
   if (exact) return { itemId: exact, note: '' }
+
+  const comma = clean.indexOf(',')
+  if (comma > 0) {
+    const head = matchArticle(clean.slice(0, comma), catalog)
+    if (catalog.byName.has(head.itemId.toLowerCase())) {
+      return { itemId: head.itemId, note: [head.note, clean.slice(comma + 1).trim()].filter(Boolean).join(', ') }
+    }
+  }
 
   // Wortfolgen von vorn oder hinten, längste zuerst
   const words = clean.split(' ')
@@ -283,7 +299,7 @@ export function matchArticle(name, catalog) {
 export function purchaseItems(data) {
   const raw = data?.items?.purchase ?? data?.purchase ?? []
   return (Array.isArray(raw) ? raw : [])
-    .map((i) => ({ name: String(i?.itemId ?? i?.name ?? '').trim(), spec: String(i?.specification ?? '').trim(), uuid: i?.uuid }))
+    .map((i) => ({ name: String(i?.itemId ?? i?.name ?? '').trim(), spec: String(i?.specification ?? '').trim(), uuid: typeof i?.uuid === 'string' && i.uuid ? i.uuid : undefined }))
     .filter((i) => i.name)
 }
 

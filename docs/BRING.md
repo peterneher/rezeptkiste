@@ -103,10 +103,11 @@ Rezeptkiste  ──►  dein Worker  ──►  Rezeptseite (z.B. chefkoch.de)
 | Ei, Zwiebel, Apfel | Eier, Zwiebeln, Äpfel | Menge |
 | Mehl Type 550, rote Zwiebeln | Mehl, Zwiebeln | „Type 550 · 500 g“, „rote · 2“ |
 | Kirschtomaten, Knoblauchzehen | Tomaten, Knoblauch | „Kirschtomaten · 200 g“ |
+| Koriander, frisch | Koriander | „frisch · 1 Bund“ |
 
 Passt nichts, kommt der Name unverändert als freier Eintrag an, ohne Bild.
 
-**Steht der Artikel schon auf der Bring-Liste?** Dann führt der Worker die Mengen zusammen. Bring selbst würde die alte Angabe sonst einfach ersetzen.
+**Steht der Artikel schon auf der Bring-Liste?** Dann führt der Worker die Mengen zusammen. Bring selbst würde die alte Angabe sonst einfach ersetzen. Auch Einträge, die in der Bring-App angelegt wurden, werden ergänzt statt verdoppelt.
 - Gleiche Einheit wird addiert: „1 l“ und „250 ml“ ergibt „1,25 l“.
 - Sonst werden die Angaben angehängt: „1 Packung + 250 ml“.
 - Ohne neue Menge bleibt die vorhandene Angabe stehen.

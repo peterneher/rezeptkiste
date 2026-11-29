@@ -76,7 +76,7 @@ const ARTICLES = {
   Knoblauch: 'Knoblauch', Peperoni: 'Paprika', Äpfel: 'Äpfel', Öl: 'Öl', Olivenöl: 'Olivenöl', 'Obst & Gemüse': 'Obst & Gemüse', Thymian: 'Thymian',
 }
 
-function fakeBring(onList: { itemId: string; specification: string; uuid: string }[] = []) {
+function fakeBring(onList: { itemId: string; specification: string; uuid?: string }[] = []) {
   const calls: { method: string; url: string; body?: string; auth?: string | null }[] = []
   let token = 'tok-1'
   let logins = 0
@@ -190,6 +190,21 @@ describe('Bring-Worker', () => {
     expect(body.changes.find((c: { itemId: string }) => c.itemId === 'Milch').uuid).toBe('u-milch')
   })
 
+  it('schickt nur bekannte IDs – sonst legt Bring einen zweiten Eintrag an', async () => {
+    const bring = fakeBring([
+      { itemId: 'Thymian', specification: '1 Bund' }, // in der Bring-App eingetragen, ohne ID gelesen
+      { itemId: 'Milch', specification: '', uuid: '' },
+      { itemId: 'Milch', specification: '1 l', uuid: 'u-milch' }, // doppelt: der mit ID zählt
+    ])
+    const items = [{ name: 'Thymian', spec: '1 Bund' }, { name: 'Milch', spec: '500 ml' }, { name: 'Mehl', spec: '1 kg' }]
+    await handle(req('POST', '/items', { list: 'list-default-1', items }), ENV, bring.fetchImpl)
+    const body = JSON.parse(bring.calls.find((c) => c.method === 'PUT')!.body!)
+    const byId = Object.fromEntries(body.changes.map((c: { itemId: string }) => [c.itemId, c]))
+    expect(byId.Thymian).toMatchObject({ spec: '2 Bund', uuid: null })
+    expect(byId.Milch).toMatchObject({ spec: '1,5 l', uuid: 'u-milch' })
+    expect(byId.Mehl).toMatchObject({ spec: '1 kg', uuid: null })
+  })
+
   it('ohne Katalog (nicht erreichbar) gehen die Namen unverändert raus', async () => {
     const bring = fakeBring()
     const fetchImpl = (url: string, init?: RequestInit) =>
@@ -271,5 +286,11 @@ describe('Katalog-Zuordnung (matchArticle)', () => {
     ['Olivenöl', 'Olivenöl', ''],
     ['Gemüse', 'Gemüse', ''], // Kategorie „Obst & Gemüse“ ist kein Artikel
     ['Pfeffer', 'Pfeffer', ''],
+    ['Thymian, frisch', 'Thymian', 'frisch'],
+    ['Zwiebel, fein gewürfelt', 'Zwiebeln', 'fein gewürfelt'],
+    ['Kirschtomaten, halbiert', 'Tomaten', 'Kirschtomaten, halbiert'],
+    ['rote Zwiebeln, in Ringen', 'Zwiebeln', 'rote, in Ringen'],
+    ['Pfeffer, schwarz', 'Pfeffer, schwarz', ''], // unbekannt: bleibt ganz
+    [',Milch', ',Milch', ''],
   ])('%s -> %s', (name, itemId, note) => expect(matchArticle(name, catalog)).toEqual({ itemId, note }))
 })
