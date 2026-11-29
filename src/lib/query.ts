@@ -36,6 +36,8 @@ export function sortRecipes(list: Recipe[], sort: SortKey, seed: number) {
   const byName = (a: Recipe, b: Recipe) => a.name.localeCompare(b.name, 'de')
   const cmp: Record<SortKey, (a: Recipe, b: Recipe) => number> = {
     name: byName,
+    // die Gruppen selbst bildet groupRecipes (lib/groups.ts); innerhalb einer Gruppe A–Z
+    group: byName,
     newest: (a, b) => b.created.localeCompare(a.created) || byName(a, b),
     time: (a, b) => last(a.time_min) - last(b.time_min) || byName(a, b),
     difficulty: (a, b) => last(a.difficulty) - last(b.difficulty) || byName(a, b),
@@ -46,7 +48,7 @@ export function sortRecipes(list: Recipe[], sort: SortKey, seed: number) {
 }
 
 /** Reihenfolge im Sortier-Menü; Namen: messages (labels.sort) */
-export const SORT_KEYS: SortKey[] = ['name', 'newest', 'time', 'difficulty', 'cooked', 'random']
+export const SORT_KEYS: SortKey[] = ['name', 'group', 'newest', 'time', 'difficulty', 'cooked', 'random']
 
 /** alle Tags einer Rezeptliste, nach Häufigkeit */
 export function tagCounts(recipes: Recipe[]) {

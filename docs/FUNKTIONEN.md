@@ -29,7 +29,17 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
   - Tags, Kategorie, Ernährung (vegan, vegetarisch …), Schwierigkeit, Zeit (≤ 30 / ≤ 60 min)
   - Allergene als Ausschluss („ohne Nüsse“)
 - **Textsuche** in Name, Beschreibung, Zutaten und Tags.
-- **Sortierung:** A–Z, neueste, kürzeste Zeit, Schwierigkeit, zuletzt gekocht, „Überrasch mich“ (zufällig).
+- **Sortierung:** A–Z, nach Gruppen, neueste, kürzeste Zeit, Schwierigkeit, zuletzt gekocht, „Überrasch mich“ (zufällig).
+  Die App merkt sich die zuletzt gewählte Sortierung auch über einen Neustart hinweg; Suche und Filter starten dagegen immer leer.
+- **Nach Gruppen:** Ähnliche Gerichte stehen unter einer gemeinsamen Überschrift (z. B. „Pasta · 12“), innerhalb einer Gruppe A–Z.
+  Die Gruppe wird automatisch erkannt, es muss nichts gepflegt werden:
+  - Gruppen: Pasta, Reis & Risotto, Kartoffeln & Knödel, Suppen & Eintöpfe, Salate & Bowls, Currys, Fleisch, Fisch & Meeresfrüchte,
+    Gemüse & Hülsenfrüchte, Pizza & Quiche, Brot & Brötchen, Kuchen & Gebäck, Desserts, Pfannkuchen & Waffeln, Frühstück,
+    Getränke, Snacks & Fingerfood, Saucen, Dips & Aufstriche, sonst „Sonstiges“.
+  - Maßgeblich ist zuerst der **Name**: Bei zusammengesetzten Wörtern zählt der hintere Teil („Nudel**salat**“ → Salate,
+    „Kartoffel**suppe**“ → Suppen), bei „… mit …“ das Gericht vorn („Spaghetti mit Pesto“ → Pasta, „Lachs mit Reis“ → Fisch).
+  - Verrät der Name nichts, zählen die **Tags** (z. B. Tag „Pasta“), danach Nudeln, Reis oder Kartoffeln in den **Zutaten**.
+  - Landet ein Rezept unter „Sonstiges“, hilft ein passender Tag.
 
 ### Rezept
 - Anzeige mit Zutaten (inkl. Abschnitten), Schritten, Nährwerten pro Portion, Allergenen, Quelle. Jede Zutat mit Piktogramm (siehe Einkaufsliste), auch im Kochmodus.

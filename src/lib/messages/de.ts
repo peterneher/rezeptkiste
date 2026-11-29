@@ -2,6 +2,7 @@
 // en.ts muss dieselbe Form haben (Typ Messages) – fehlende Übersetzungen fallen beim Bauen auf.
 import type { Allergen, Diet, Difficulty } from '../model.ts'
 import type { SortKey } from '../store.ts'
+import type { GroupKey } from '../groups.ts'
 import type { PaletteId } from '../theme.ts'
 import type { Platform } from '../install.ts'
 
@@ -70,12 +71,34 @@ export const de = {
     difficulty: { 1: 'sehr leicht', 2: 'leicht', 3: 'mittel', 4: 'schwer' } satisfies Record<Difficulty, string> as Record<Difficulty, string>,
     sort: {
       name: 'A–Z',
+      group: 'Nach Gruppen',
       newest: 'Neueste',
       time: 'Schnellste',
       difficulty: 'Einfachste',
       cooked: 'Zuletzt gekocht',
       random: 'Überrasch mich',
     } satisfies Record<SortKey, string> as Record<SortKey, string>,
+    groups: {
+      pasta: 'Pasta',
+      rice: 'Reis & Risotto',
+      potatoes: 'Kartoffeln & Knödel',
+      soup: 'Suppen & Eintöpfe',
+      salad: 'Salate & Bowls',
+      curry: 'Currys',
+      meat: 'Fleisch',
+      fish: 'Fisch & Meeresfrüchte',
+      veg: 'Gemüse & Hülsenfrüchte',
+      pizza: 'Pizza & Quiche',
+      bread: 'Brot & Brötchen',
+      cake: 'Kuchen & Gebäck',
+      dessert: 'Desserts',
+      pancakes: 'Pfannkuchen & Waffeln',
+      breakfast: 'Frühstück',
+      drinks: 'Getränke',
+      snacks: 'Snacks & Fingerfood',
+      sauces: 'Saucen, Dips & Aufstriche',
+      other: 'Sonstiges',
+    } satisfies Record<GroupKey, string> as Record<GroupKey, string>,
     palettes: {
       terracotta: 'Terrakotta',
       basil: 'Basilikum',

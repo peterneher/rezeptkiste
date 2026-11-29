@@ -7,7 +7,8 @@ import { matches, sortRecipes, SORT_KEYS, tagCounts } from '../lib/query.ts'
 import { ALLERGEN_LABELS, DIET_LABELS, difficultyLabel, formatTime } from '../lib/labels.ts'
 import { ALLERGENS, DIETS, type Difficulty, type Recipe } from '../lib/model.ts'
 import { go } from '../lib/router.ts'
-import { useT } from '../lib/i18n.ts'
+import { locale, useT } from '../lib/i18n.ts'
+import { groupRecipes } from '../lib/groups.ts'
 import { Chip, Empty, Icon, RecipeImage, Sheet, toast, type IconName } from '../components/ui.tsx'
 import { ConnectSheet, SyncBadge } from '../components/sync.tsx'
 import { addRecipes, isReadOnly } from '../lib/store.ts'
@@ -135,14 +136,17 @@ export function Gallery() {
           <p className="result-count">
             {count > 0 || search.trim() ? t.gallery.resultCount(shown.length, recipes.length) : t.common.recipes(recipes.length)}
           </p>
-          {view === 'list' ? (
-            <ul className="recipe-list">
-              {shown.map((r) => <RecipeRow key={r.id} recipe={r} />)}
-            </ul>
+          {sort === 'group' ? (
+            groupRecipes(shown, (k) => t.labels.groups[k], locale()).map((g) => (
+              <section key={g.key} className="recipe-group" aria-labelledby={`group-${g.key}`}>
+                <h2 id={`group-${g.key}`} className="group-heading">
+                  {t.labels.groups[g.key]} <span className="group-count">{g.recipes.length}</span>
+                </h2>
+                <RecipeItems recipes={g.recipes} view={view} />
+              </section>
+            ))
           ) : (
-            <ul className={`gallery size-${view}`}>
-              {shown.map((r) => <RecipeCard key={r.id} recipe={r} />)}
-            </ul>
+            <RecipeItems recipes={shown} view={view} />
           )}
         </>
       )}
@@ -173,6 +177,18 @@ export function Gallery() {
         <button className="btn ghost wide" onClick={() => { setCollOpen(false); go('/mehr') }}>{t.gallery.manageCollections}</button>
       </Sheet>
     </div>
+  )
+}
+
+function RecipeItems({ recipes, view }: { recipes: Recipe[]; view: ViewMode }) {
+  return view === 'list' ? (
+    <ul className="recipe-list">
+      {recipes.map((r) => <RecipeRow key={r.id} recipe={r} />)}
+    </ul>
+  ) : (
+    <ul className={`gallery size-${view}`}>
+      {recipes.map((r) => <RecipeCard key={r.id} recipe={r} />)}
+    </ul>
   )
 }
 
