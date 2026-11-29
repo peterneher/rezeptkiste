@@ -71,6 +71,13 @@ describe('Zutaten-Zeilen', () => {
     ['Salz, Pfeffer', { name: 'Salz, Pfeffer' }],
     ['Kartoffeln, festkochend', { name: 'Kartoffeln', note: 'festkochend' }],
     ['n. B. Parmesan, frisch geriebener', { unit: 'n.B.', name: 'Parmesan', note: 'frisch geriebener' }],
+    // "n. B." hinter dem Namen ist ebenfalls eine Mengenangabe
+    ['Salz n. B.', { unit: 'n.B.', name: 'Salz' }],
+    ['Salz und Pfeffer, n.B.', { unit: 'n.B.', name: 'Salz und Pfeffer' }],
+    ['Basilikum (nach Belieben)', { unit: 'n.B.', name: 'Basilikum' }],
+    ['Paprikaschote(n) n. B.', { unit: 'n.B.', name: 'Paprikaschoten' }],
+    ['Parmesan, frisch gerieben, n. B.', { unit: 'n.B.', name: 'Parmesan', note: 'frisch gerieben' }],
+    ['1 Prise Zucker n. B.', { amount: 1, unit: 'Prise', name: 'Zucker', note: 'n.B.' }],
     ['etwas Öl', { unit: 'etwas', name: 'Öl' }],
     ['1,5 kg Kartoffeln, mehligkochend', { amount: 1.5, unit: 'kg', name: 'Kartoffeln', note: 'mehligkochend' }],
     ['½ TL Salz', { amount: 0.5, unit: 'TL', name: 'Salz' }],

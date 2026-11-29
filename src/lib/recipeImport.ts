@@ -160,6 +160,18 @@ const UNIT_CANON: Record<string, string> = { el: 'EL', tl: 'TL', gr: 'g', 'gr.':
 /** Angaben ohne Menge, die vor dem Namen stehen ("n. B. Parmesan", "etwas Salz") */
 const VAGUE = /^(n\.\s?b\.?|nach belieben|etwas|evtl\.?|eventuell|optional|some|a little)\s+/i
 
+/** "n. B." / "nach Belieben" vorn oder hinten, auch mit Komma oder in Klammern */
+const NB = String.raw`\(?(?:n\.\s?b\.?|nach belieben)\)?`
+const NB_HEAD = new RegExp(String.raw`^${NB}(?:,?\s+|$)`, 'i')
+const NB_TAIL = new RegExp(String.raw`(?:^|\s*,\s*|\s+)${NB}$`, 'i')
+
+/** "Salz n. B.", "Pfeffer, nach Belieben", "(n.B.) Zucker" -> Text ohne die Angabe; undefined, wenn keine da ist */
+export function stripNachBelieben(text: string): string | undefined {
+  const s = text.trim()
+  const m = NB_HEAD.exec(s) ?? NB_TAIL.exec(s)
+  return m ? (s.slice(0, m.index) + s.slice(m.index + m[0].length)).trim() : undefined
+}
+
 /** eine Mengenangabe am Anfang: "1,5", "½", "1 ½", "1/2", "1-2" */
 const AMOUNT = /^(\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?(?:\s*[¼½¾⅓⅔⅛])?|[¼½¾⅓⅔⅛])(?:\s*(?:-|–|bis)\s*(\d+(?:[.,]\d+)?|[¼½¾⅓⅔⅛]))?(?=\s|[a-zäöü]|$)/i
 
@@ -220,6 +232,13 @@ export function parseIngredient(line: string): Ingredient | null {
       unit = u[0]
       s = s.slice(u[1])
     }
+  }
+  // "n. B." hinter dem Namen ("Salz n. B.", "Pfeffer, nach Belieben") ist eine Mengenangabe, kein Namensteil
+  const nb = stripNachBelieben(s)
+  if (nb !== undefined) {
+    s = nb
+    if (amount == null && !unit) unit = 'n.B.'
+    else notes.push('n.B.')
   }
 
   // Zusätze in Klammern (mit Leerzeichen davor, eine Ebene Verschachtelung) werden zum Hinweis

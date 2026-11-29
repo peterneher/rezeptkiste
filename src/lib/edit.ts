@@ -2,6 +2,7 @@
 import type { Allergen, Diet, Difficulty, Ingredient, IngredientSection, Nutrition, Recipe, StepSection } from './model.ts'
 import { newId, today } from './model.ts'
 import { getLang, t } from './i18n.ts'
+import { stripNachBelieben } from './recipeImport.ts'
 
 export interface IngredientDraft {
   key: string
@@ -204,7 +205,7 @@ export function fromDraft(d: RecipeDraft): { fields: EditableFields; errors?: un
     const items: Ingredient[] = []
     for (const it of s.items) {
       const text = it.text.trim()
-      const unit = it.unit.trim()
+      let unit = it.unit.trim()
       if (!text && !unit && !it.amount.trim()) continue // leere Zeile
       const amount = it.raw && it.raw.text === it.amount.trim() ? it.raw.value : parseAmount(it.amount)
       if (amount === undefined) {
@@ -215,8 +216,18 @@ export function fromDraft(d: RecipeDraft): { fields: EditableFields; errors?: un
       // die ursprüngliche Aufteilung (sonst würde aus dem Namen "Salz, Pfeffer" Name + Hinweis)
       const kept = it.rawText?.text === text ? it.rawText : undefined
       const comma = text.indexOf(',')
-      const nm = kept ? kept.name : (comma >= 0 ? text.slice(0, comma) : text).trim()
-      const note = kept ? (kept.note ?? '') : comma >= 0 ? text.slice(comma + 1).trim() : ''
+      let nm = kept ? kept.name : (comma >= 0 ? text.slice(0, comma) : text).trim()
+      let note = kept ? (kept.note ?? '') : comma >= 0 ? text.slice(comma + 1).trim() : ''
+      // "n. B." im Namensfeld ("Salz n. B.") gehört ins Einheitenfeld – nur wenn Menge und Einheit leer sind
+      if (!unit && amount == null) {
+        const n = stripNachBelieben(nm)
+        const h = stripNachBelieben(note)
+        if (n !== undefined || h !== undefined) {
+          unit = 'n.B.'
+          nm = n ?? nm
+          note = h ?? note
+        }
+      }
       if (!nm) {
         errors[`ing:${it.key}`] = t().editor.errors.ingredient
         continue
