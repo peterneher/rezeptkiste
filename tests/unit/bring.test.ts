@@ -243,6 +243,13 @@ describe('Mengen zusammenführen (mergeSpec)', () => {
     ['Kirschtomaten · 200 g', 'Kirschtomaten · 100 g', 'Kirschtomaten · 300 g'],
     ['200 g', 'Kirschtomaten · 100 g', '200 g + Kirschtomaten · 100 g'],
   ])('%s + %s = %s', (a, b, out) => expect(mergeSpec(a, b)).toBe(out))
+
+  it('lange Angaben werden nur angehängt (Schutz vor sehr langsamer Auswertung)', () => {
+    const evil = '1' + ' '.repeat(5000) + 'a\nb'
+    const t0 = performance.now()
+    expect(mergeSpec(evil, '2')).toBe(`${evil} + 2`)
+    expect(performance.now() - t0).toBeLessThan(500)
+  })
 })
 
 describe('Katalog-Zuordnung (matchArticle)', () => {

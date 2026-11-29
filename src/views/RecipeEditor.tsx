@@ -58,7 +58,9 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   })
   // neues Rezept: Grundlage kann durch einen Import ersetzt werden (dann mit Bild und Quelle)
   const [base, setBase] = useState(state.base)
-  const recipe = isNew ? base : stored
+  // Rezept während des Bearbeitens per Abgleich gelöscht: Eingaben nicht verwerfen –
+  // beim Speichern wird es wieder angelegt
+  const recipe = isNew ? base : (stored ?? base)
   const initial = state.initial
   const [draft, setDraft] = useState(state.draft)
   const [errors, setErrors] = useState<DraftErrors>({})

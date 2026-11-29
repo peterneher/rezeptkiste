@@ -77,14 +77,14 @@ Hält sich mit Öl bedeckt ca. 1 Woche im Kühlschrank.
 | `name` | yes | string |
 | `description` | no | one or two sentences |
 | `category` | no | one of `categories` in `collection.yaml` |
-| `servings` | yes | `{ amount: number, unit: string }`. Unit e.g. `Portionen`, `Stück`, `Kuchen`, `Gläser`. |
+| `servings` | yes | `{ amount: number, unit: string }`. Unit e.g. `Portionen`, `Stück`, `Kuchen`, `Gläser`. A plain number (`servings: 6`) is also accepted and means `Portionen`; a missing, zero or negative amount becomes 4. |
 | `time_min` | no | total time in minutes (integer) |
 | `difficulty` | no | `1` sehr leicht · `2` leicht · `3` mittel · `4` schwer |
 | `tags` | no | free German strings, reuse existing tags where possible |
 | `diet` | no | any of: `vegan`, `vegetarian`, `pescetarian`, `gluten-free`, `lactose-free`, `sugar-free`, `low-carb` |
 | `allergens` | no | any of the 14 EU allergens: `gluten`, `crustaceans`, `egg`, `fish`, `peanuts`, `soy`, `milk`, `nuts`, `celery`, `mustard`, `sesame`, `sulphites`, `lupin`, `molluscs` |
 | `nutrition_per_serving` | no | `{ kcal, fat, carbs, protein }`, numbers, per serving |
-| `source` | no | URL of the original recipe |
+| `source` | no | URL of the original recipe (`http`/`https`). Other text is kept and shown, but not linked. |
 | `image_credit` | no | `{ author?, license?, url? }` credit for the main image `image.jpg` (author, license such as `CC BY 4.0`, page the image comes from). Set by the app's online image search. Remove it when you replace `image.jpg` with an image of your own. |
 | `created`, `updated` | yes | `YYYY-MM-DD`. Set `updated` on every change. |
 | `ingredients` | yes | see below |

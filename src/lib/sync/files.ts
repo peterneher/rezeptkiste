@@ -23,6 +23,10 @@ function flowItems(list: Record<string, unknown>[]) {
   return doc.toString({ lineWidth: 0, flowCollectionPadding: true })
 }
 
+/** YAML-Inhalt als Objekt; alles andere (Liste, Text, leer) -> {} */
+const asObject = (v: unknown): Record<string, unknown> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+
 const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) as Partial<T>
 
 // ---------- Wochenplan ----------
@@ -56,11 +60,12 @@ export function planToFiles(plan: Plan): Record<string, string> {
 }
 
 export function parsePlanFile(text: string): Plan {
-  const o = (YAML.parse(text) ?? {}) as { days?: Record<string, unknown> }
+  const o = asObject(YAML.parse(text))
   const plan: Plan = {}
-  for (const [rawDate, list] of Object.entries(o.days ?? {})) {
+  for (const [rawDate, list] of Object.entries(asObject(o.days))) {
     const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : isoDate(new Date(rawDate))
-    if (!Array.isArray(list)) continue
+    // unlesbares Datum überspringen – sonst entstünde eine Datei "plans/NaN-WNaN.yaml"
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Array.isArray(list)) continue
     const entries: PlanEntry[] = []
     for (const v of list) {
       if (!v || typeof v !== 'object') continue
@@ -93,9 +98,9 @@ export function shoppingToText(items: ShoppingItem[]): string {
 }
 
 export function parseShopping(text: string): ShoppingItem[] {
-  const o = (YAML.parse(text) ?? {}) as { items?: unknown[] }
+  const o = asObject(YAML.parse(text))
   const out: ShoppingItem[] = []
-  for (const v of o.items ?? []) {
+  for (const v of Array.isArray(o.items) ? o.items : []) {
     if (!v || typeof v !== 'object') continue
     const i = v as Record<string, unknown>
     if (typeof i.name !== 'string' || !i.name.trim()) continue

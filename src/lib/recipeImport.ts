@@ -6,6 +6,7 @@ import type { BringLink } from './bring.ts'
 import type { Diet, Ingredient, IngredientSection, Nutrition, Recipe, StepSection } from './model.ts'
 import { newId, slugify, today } from './model.ts'
 import { t } from './i18n.ts'
+import { httpUrl } from './url.ts'
 
 export class ImportError extends Error {}
 
@@ -135,7 +136,8 @@ function amountValue(s: string): number | undefined {
 
 /** "200 g Schinken (roher)" -> { amount: 200, unit: 'g', name: 'Schinken', note: 'roher' } */
 export function parseIngredient(line: string): Ingredient | null {
-  let s = oneLine(line).replace(/^[-•*·]\s*/, '')
+  // Zeilen stammen von fremden Seiten: Länge begrenzen
+  let s = oneLine(line).slice(0, 300).replace(/^[-•*·]\s*/, '')
   if (!s) return null
   const notes: string[] = []
   let amount: number | undefined
@@ -303,7 +305,8 @@ export function fromSchemaRecipe(node: Json, url: string, meta: ImportMeta = {})
 /** erste Web-Adresse in einem geteilten Text ("Schau mal: https://… ") */
 export function findUrl(text: string | null | undefined): string | undefined {
   const m = /https?:\/\/[^\s<>"]+/i.exec(text ?? '')
-  return m?.[0].replace(/[).,;!?]+$/, '')
+  const url = m?.[0].replace(/[).,;!?]+$/, '')
+  return url && httpUrl(url) ? url : undefined
 }
 
 // ---------- Teilen an die App (Web Share Target, siehe vite.config.ts) ----------

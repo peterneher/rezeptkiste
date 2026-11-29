@@ -94,9 +94,13 @@ function emit(persist: false | 'debounced' | 'now' = 'debounced') {
   else saveTimer = setTimeout(save, 250)
 }
 
+/** nach „Alle Daten löschen“ bis zum Neuladen nichts mehr speichern oder abgleichen */
+let resetting = false
+
 async function save() {
   clearTimeout(saveTimer)
   saveTimer = undefined
+  if (resetting) return
   const { version, view, collections, defaultCollection, active, data } = state
   try {
     await set(KEY, { version, view, collections, defaultCollection, active, data } satisfies Persisted)
@@ -121,8 +125,11 @@ export async function loadState() {
       state = { ...state, ...p }
       // ältere Stände ohne Standard-Sammlung: erste Sammlung nehmen
       if (!state.collections.some((c) => c.id === state.defaultCollection)) state.defaultCollection = state.collections[0].id
-      // beim Start immer die Standard-Sammlung zeigen
-      state.active = state.defaultCollection
+      // beim Start die Standard-Sammlung zeigen – außer die App wurde auf einer Rezeptseite neu geladen
+      // (z. B. im Kochmodus, nachdem das Handy sie aus dem Speicher geworfen hat): dann dessen Sammlung
+      const rid = location.hash.match(/^#\/r\/([^/]+)/)?.[1]
+      const owner = rid ? state.collections.find((c) => state.data[c.id]?.recipes.some((r) => r.id === rid)) : undefined
+      state.active = owner?.id ?? state.defaultCollection
     }
   } catch (e) {
     console.error('Laden fehlgeschlagen', e)
@@ -418,7 +425,7 @@ export function syncNow(id: string): Promise<void> {
 
 async function runSync(id: string) {
   const c = collectionById(state, id)
-  if (!c?.repo) return
+  if (!c?.repo || resetting) return
   const token = await getToken(id)
   const prev = state.sync[id]
   if (!token) return setSyncStatus(id, { state: 'error', message: t().errors.tokenMissing })
@@ -429,7 +436,7 @@ async function runSync(id: string) {
     const res = await syncCollection({
       backend: new GitHubBackend(c.repo, token, c.branch), collection: c, data: snapshot, meta, readOnly: c.mode === 'read', images: imageStore,
     })
-    if (!collectionById(state, id)?.repo) return // inzwischen getrennt
+    if (!collectionById(state, id)?.repo || resetting) return // inzwischen getrennt bzw. alles gelöscht
     // erst die Daten sichern, dann den Abgleich-Stand – so geht bei einem Absturz nichts verloren
     update((s) => ({
       ...s,
@@ -437,6 +444,7 @@ async function runSync(id: string) {
       data: { ...s.data, [id]: rebase(snapshot, res.data, s.data[id] ?? emptyData()) },
     }), false)
     await save()
+    if (resetting) return
     await set(metaKey(id), res.meta)
     setSyncStatus(id, {
       state: 'ok', lastSync: res.meta.lastSync, conflicts: res.conflicts, errors: res.errors, pulled: res.pulled, pushed: res.pushed,
@@ -487,6 +495,11 @@ export function unshopIngredient(name: string, recipeId: string): boolean {
   return true
 }
 
+/** Einträge abhaken – nicht umschalten: was inzwischen (z. B. per Abgleich) abgehakt wurde, bleibt es */
+export function markShoppingDone(ids: string[]) {
+  const done = new Set(ids)
+  updateActive((d) => ({ ...d, shopping: d.shopping.map((x) => (done.has(x.id) ? { ...x, done: true } : x)) }))
+}
 export function toggleShopping(id: string) {
   updateActive((d) => ({ ...d, shopping: d.shopping.map((x) => (x.id === id ? { ...x, done: !x.done } : x)) }))
 }
@@ -500,7 +513,17 @@ export function clearDoneShopping() {
 // ---------- Zurücksetzen ----------
 
 export async function resetAll() {
-  await clear()
+  // laufende Abgleiche und verzögertes Speichern dürfen die gelöschten Daten nicht zurückschreiben
+  resetting = true
+  clearTimeout(saveTimer)
+  saveTimer = undefined
+  timers.forEach((timer) => clearTimeout(timer))
+  try {
+    await clear()
+  } catch (e) {
+    resetting = false
+    throw e
+  }
   try {
     localStorage.removeItem(THEME_KEY)
   } catch {
