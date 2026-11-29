@@ -49,7 +49,8 @@ export function Planner() {
     if (!moving) return
     movePlanEntry(moving, to)
     setMoving(null)
-    toast(t.planner.moved(weekdayLong(parseDate(to))))
+    const d = parseDate(to)
+    toast(t.planner.moved(`${weekdayLong(d)}, ${dayMonth(d)}`))
   }
   const swapWith = (other: PlanRef) => {
     if (!moving) return

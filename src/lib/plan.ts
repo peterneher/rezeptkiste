@@ -1,5 +1,7 @@
 // Wochenplan: Einträge zwischen Tagen verschieben und tauschen.
-// Die id bleibt erhalten – so erkennt der Abgleich das als Änderung statt als Löschen + Neu.
+// Die id bleibt erhalten – innerhalb einer Woche erkennt der Abgleich das als Änderung statt als
+// Löschen + Neu. Über Wochengrenzen (eigene Dateien) ist es Löschen + Neu; ändert ein anderes Gerät
+// den Eintrag gleichzeitig, kann er danach doppelt im Plan stehen (selten, von Hand löschbar).
 import type { Plan, PlanEntry } from './model.ts'
 
 export interface PlanRef {

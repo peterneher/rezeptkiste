@@ -296,6 +296,12 @@ test.describe('Wochenplan', () => {
     await app.getByRole('button', { name: 'Pizza verschieben' }).click()
     await app.locator('.move-bar').getByRole('button', { name: 'Abbrechen' }).click()
     await expect(app.locator('.move-bar')).toHaveCount(0)
+    await app.getByRole('button', { name: 'Pizza verschieben' }).click()
+    await app.keyboard.press('Escape')
+    await expect(app.locator('.move-bar')).toHaveCount(0)
+    await app.getByRole('button', { name: 'Pizza verschieben' }).click()
+    await app.getByRole('button', { name: 'Abbrechen: Pizza verschieben' }).click()
+    await expect(app.locator('.move-bar')).toHaveCount(0)
     await expect(day(2)).toContainText('Pizza')
 
     // in die nächste Woche verschieben

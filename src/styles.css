@@ -573,7 +573,7 @@ button.chip:active { transform: scale(.96); }
 }
 .move-bar > span { flex: 1; min-width: 0; font-size: .9rem; }
 .days.is-moving .day.is-past { opacity: 1; }
-button.plan-link { background: none; border: 1px solid transparent; padding: 4px; border-radius: var(--radius-s); text-align: left; color: inherit; font: inherit; }
+button.plan-link { background: none; border: 1px solid transparent; padding: 4px; margin-inline: -5px; border-radius: var(--radius-s); text-align: left; color: inherit; font: inherit; }
 .plan-entry.is-source .plan-link { border-color: var(--accent); background: var(--accent-soft); }
 .plan-entry.is-target .plan-link { border-style: dashed; border-color: var(--line); }
 .plan-entry.is-idle { opacity: .5; }
