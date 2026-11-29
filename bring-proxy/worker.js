@@ -90,7 +90,11 @@ export async function handle(request, env, fetchImpl = fetch) {
       if (wanted.length) {
         catalog = await loadCatalog(env, fetchImpl)
         const current = await bring(env, fetchImpl, 'GET', `/v2/bringlists/${list}`)
-        for (const it of purchaseItems(current)) onList.set(it.name.toLowerCase(), it)
+        for (const it of purchaseItems(current)) {
+          // steht ein Artikel schon doppelt da, den ersten mit ID nehmen
+          const key = it.name.toLowerCase()
+          if (!onList.get(key)?.uuid) onList.set(key, it)
+        }
       }
       const merged = new Map()
       for (const w of wanted) {
@@ -101,10 +105,13 @@ export async function handle(request, env, fetchImpl = fetch) {
         const prev = merged.get(key) ?? onList.get(key)
         merged.set(key, { name: prev?.name ?? itemId, uuid: prev?.uuid, spec: mergeSpec(prev?.spec ?? '', spec) })
       }
+      // Nur eine bekannte ID mitschicken: Eine neue, zufällige ID legt bei Bring einen zweiten Eintrag an,
+      // falls der Artikel doch schon auf der Liste steht (z. B. in der Bring-App eingetragen und in der
+      // gelesenen Liste ohne ID). Ohne ID ordnet Bring den Eintrag selbst über den Namen zu.
       const changes = [...merged.values()].map((m) => ({
         itemId: m.name,
         spec: m.spec.slice(0, 100),
-        uuid: m.uuid ?? crypto.randomUUID(),
+        uuid: m.uuid ?? null,
         operation: 'TO_PURCHASE',
         accuracy: '0.0',
         altitude: '0.0',
@@ -283,7 +290,7 @@ export function matchArticle(name, catalog) {
 export function purchaseItems(data) {
   const raw = data?.items?.purchase ?? data?.purchase ?? []
   return (Array.isArray(raw) ? raw : [])
-    .map((i) => ({ name: String(i?.itemId ?? i?.name ?? '').trim(), spec: String(i?.specification ?? '').trim(), uuid: i?.uuid }))
+    .map((i) => ({ name: String(i?.itemId ?? i?.name ?? '').trim(), spec: String(i?.specification ?? '').trim(), uuid: typeof i?.uuid === 'string' && i.uuid ? i.uuid : undefined }))
     .filter((i) => i.name)
 }
 
