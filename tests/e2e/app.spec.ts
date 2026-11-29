@@ -314,6 +314,115 @@ test.describe('Wochenplan', () => {
     await app.getByRole('button', { name: 'Vorherige Woche' }).click()
     await expect(app.locator('.days')).not.toContainText('Pizza')
   })
+
+  test('Drag & Drop: hochziehen, die anderen rutschen nach', async ({ app }) => {
+    await app.getByRole('link', { name: /Woche/ }).click()
+    await app.getByRole('button', { name: 'Nächste Woche' }).click()
+    for (const note of ['Nudeln', 'Suppe', 'Curry']) {
+      await app.locator('.day-empty').first().click()
+      await app.getByPlaceholder(/Rezept suchen oder Notiz/).fill(note)
+      await app.getByRole('button', { name: `„${note}“ als Notiz eintragen` }).click()
+    }
+    const day = (i: number) => app.locator('.days > .day').nth(i)
+    const dragTo = async (name: string, target: number) => {
+      const h = (await app.getByRole('button', { name: `${name} verschieben` }).boundingBox())!
+      const t = (await day(target).boundingBox())!
+      const x = h.x + h.width / 2
+      await app.mouse.move(x, h.y + h.height / 2)
+      await app.mouse.down()
+      await app.mouse.move(x, h.y + h.height / 2 + 12, { steps: 3 })
+      await expect(app.locator('.drag-ghost')).toBeVisible()
+      await app.mouse.move(x, t.y + t.height / 2, { steps: 12 })
+      await expect(day(target)).toHaveClass(/is-drop-target/)
+      await app.mouse.up()
+      await expect(app.locator('.drag-ghost')).toHaveCount(0)
+    }
+    const texts = async () => Promise.all([0, 1, 2].map(async (i) => (await day(i).locator('.plan-entry').innerText()).split('\n').pop()))
+
+    // Mittwoch auf Montag: Montag und Dienstag rutschen einen Tag runter
+    await dragTo('Curry', 0)
+    await expect.poll(texts).toEqual(['Curry', 'Nudeln', 'Suppe'])
+    await expect(app.getByText(/Auf Montag, .* verschoben/)).toBeVisible()
+
+    // und zurück nach unten: die anderen rutschen wieder hoch
+    await dragTo('Curry', 2)
+    await expect.poll(texts).toEqual(['Nudeln', 'Suppe', 'Curry'])
+
+    // kurz antippen startet weiterhin den Tipp-Modus
+    await app.getByRole('button', { name: 'Curry verschieben' }).click()
+    await expect(app.locator('.move-bar')).toBeVisible()
+  })
+
+  test('Drag & Drop: Esc und Loslassen am Ausgangstag ändern nichts', async ({ app }) => {
+    await app.getByRole('link', { name: /Woche/ }).click()
+    await app.getByRole('button', { name: 'Nächste Woche' }).click()
+    for (const note of ['Nudeln', 'Suppe']) {
+      await app.locator('.day-empty').first().click()
+      await app.getByPlaceholder(/Rezept suchen oder Notiz/).fill(note)
+      await app.getByRole('button', { name: `„${note}“ als Notiz eintragen` }).click()
+    }
+    const day = (i: number) => app.locator('.days > .day').nth(i)
+    const h = (await app.getByRole('button', { name: 'Suppe verschieben' }).boundingBox())!
+    const t = (await day(0).boundingBox())!
+    const x = h.x + h.width / 2
+    const y = h.y + h.height / 2
+
+    // Esc während des Ziehens: abgebrochen, nichts verschoben
+    await app.mouse.move(x, y)
+    await app.mouse.down()
+    await app.mouse.move(x, t.y + t.height / 2, { steps: 12 })
+    await expect(day(0)).toHaveClass(/is-drop-target/)
+    await expect(day(0)).toContainText('Suppe') // Vorschau
+    await app.keyboard.press('Escape')
+    await expect(app.locator('.drag-ghost')).toHaveCount(0)
+    await app.mouse.up()
+    await expect(day(0)).toContainText('Nudeln')
+    await expect(day(1)).toContainText('Suppe')
+
+    // weg- und zurückziehen, am Ausgangstag loslassen: keine Änderung, kein Tipp-Modus
+    await app.mouse.move(x, y)
+    await app.mouse.down()
+    await app.mouse.move(x, t.y + t.height / 2, { steps: 8 })
+    await expect(day(0)).toHaveClass(/is-drop-target/)
+    await app.mouse.move(x, y, { steps: 8 })
+    await expect(day(1)).toHaveClass(/is-drop-target/)
+    await app.mouse.up()
+    await expect(app.locator('.drag-ghost')).toHaveCount(0)
+    await expect(app.locator('.move-bar')).toHaveCount(0)
+    await expect(day(0)).toContainText('Nudeln')
+    await expect(day(1)).toContainText('Suppe')
+    await expect(app.getByText(/verschoben$/)).toHaveCount(0)
+  })
+
+  test('Drag & Drop mit dem Finger (Touch)', async ({ app, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Touch-Gesten lassen sich nur unter Chromium (CDP) simulieren')
+    await app.getByRole('link', { name: /Woche/ }).click()
+    await app.getByRole('button', { name: 'Nächste Woche' }).click()
+    for (const note of ['Nudeln', 'Suppe', 'Curry']) {
+      await app.locator('.day-empty').first().click()
+      await app.getByPlaceholder(/Rezept suchen oder Notiz/).fill(note)
+      await app.getByRole('button', { name: `„${note}“ als Notiz eintragen` }).click()
+    }
+    const day = (i: number) => app.locator('.days > .day').nth(i)
+    const cdp = await app.context().newCDPSession(app)
+    const h = (await app.getByRole('button', { name: 'Curry verschieben' }).boundingBox())!
+    const t = (await day(0).boundingBox())!
+    const x = h.x + h.width / 2
+    const y0 = h.y + h.height / 2
+    const y1 = t.y + t.height / 2
+    const touch = (type: string, y?: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y == null ? [] : [{ x, y }] })
+    const scrollBefore = await app.evaluate(() => window.scrollY)
+    await touch('touchStart', y0)
+    for (let i = 1; i <= 12; i++) await touch('touchMove', y0 + ((y1 - y0) * i) / 12)
+    await expect(day(0)).toHaveClass(/is-drop-target/)
+    expect(await app.evaluate(() => window.scrollY)).toBe(scrollBefore) // Seite scrollt nicht mit dem Finger mit
+    await touch('touchEnd')
+    await expect(day(0)).toContainText('Curry')
+    await expect(day(1)).toContainText('Nudeln')
+    await expect(day(2)).toContainText('Suppe')
+    await expect(app.locator('.move-bar')).toHaveCount(0)
+  })
 })
 
 test.describe('Sammlungen', () => {
