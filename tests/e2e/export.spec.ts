@@ -95,10 +95,14 @@ test.describe('Rezept exportieren', () => {
 })
 
 test.describe('Sammlung exportieren', () => {
-  test('Rezeptkiste-Format: ZIP mit allen Rezepten, Bildern und FORMAT.md', async ({ app }) => {
-    await openRecipe(app, 'Linsencurry')
-    await app.locator('input[type=file]').setInputFiles({ name: 'eigen.jpg', mimeType: 'image/jpeg', buffer: JPEG_BLUE })
-    await expect(app.getByText('Foto gespeichert')).toBeVisible()
+  test('Rezeptkiste-Format: ZIP mit allen Rezepten, Bildern und FORMAT.md', async ({ app, browserName }) => {
+    // WebKit im Test speichert keine Blobs in IndexedDB (siehe imageSearch.spec.ts) – dort ohne Foto
+    const withImage = browserName !== 'webkit'
+    if (withImage) {
+      await openRecipe(app, 'Linsencurry')
+      await app.locator('input[type=file]').setInputFiles({ name: 'eigen.jpg', mimeType: 'image/jpeg', buffer: JPEG_BLUE })
+      await expect(app.getByText('Foto gespeichert')).toBeVisible()
+    }
     await stubSystem(app)
 
     await collectionOptions(app, 'Privat')
@@ -117,9 +121,7 @@ test.describe('Sammlung exportieren', () => {
     expect(paths).toContain('FORMAT.md')
     expect(paths).toContain('shopping-list.yaml')
     expect(paths.filter((p) => /^recipes\/[^/]+\/recipe\.md$/.test(p))).toHaveLength(4)
-    const image = paths.find((p) => /^recipes\/linsencurry\/image\.jpg$/.test(p))
-    expect(image).toBeTruthy()
-    expect([...files[image!].subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff])
+    if (withImage) expect([...files['recipes/linsencurry/image.jpg'].subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff])
     expect(files['collection.yaml'].toString('utf8')).toContain('name: Privat')
   })
 
