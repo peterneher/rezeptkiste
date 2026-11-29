@@ -298,6 +298,8 @@ function useDragPlan(onDrop: (from: PlanRef, to: string) => void) {
       const onMove = (e: PointerEvent) => {
         const s = session.current
         if (!s || e.pointerId !== pointerId) return
+        // Maus ohne gedrückte Taste: das Loslassen ist uns entgangen – nie daraus ein Ziehen machen
+        if (e.pointerType === 'mouse' && !(e.buttons & 1)) return end(false)
         s.clientY = e.clientY
         if (s.started || Math.abs(e.clientY - s.startY) < DRAG_THRESHOLD) return
         const row = handleEl.closest('.plan-entry')?.getBoundingClientRect()
@@ -323,10 +325,12 @@ function useDragPlan(onDrop: (from: PlanRef, to: string) => void) {
       const onCancel = (e: PointerEvent) => { if (e.pointerId === pointerId) end(false) }
       // zusätzlich zu touch-action: none – ältere iOS-Versionen scrollen sonst trotzdem
       const noScroll = (e: TouchEvent) => { if (e.cancelable) e.preventDefault() }
+      const onBlur = () => end(false)
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', onUp)
       window.addEventListener('pointercancel', onCancel)
       window.addEventListener('touchmove', noScroll, { passive: false })
+      window.addEventListener('blur', onBlur)
       session.current = {
         from, pointerId, startY: ev.clientY, clientY: ev.clientY, grab: 0, started: false,
         target: from.date, days: [], raf: 0,
@@ -335,6 +339,7 @@ function useDragPlan(onDrop: (from: PlanRef, to: string) => void) {
           window.removeEventListener('pointerup', onUp)
           window.removeEventListener('pointercancel', onCancel)
           window.removeEventListener('touchmove', noScroll)
+          window.removeEventListener('blur', onBlur)
         },
       }
     },
