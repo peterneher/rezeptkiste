@@ -155,14 +155,16 @@ test.describe('Einkaufsliste', () => {
   test('Zutaten aus Rezepten zusammenfassen, abhaken, leeren', async ({ app }) => {
     await openRecipe(app, 'Testbrötchen')
     await app.getByRole('button', { name: 'Einkaufen' }).click()
-    await expect(app.getByText('6 Zutaten auf der Einkaufsliste')).toBeVisible()
+    // Salz ist „immer im Haus“ und wird übersprungen
+    await expect(app.getByText('5 Zutaten auf der Einkaufsliste – ohne Salz (immer im Haus)')).toBeVisible()
     await app.getByRole('link', { name: /Einkauf/ }).click()
+    await expect(app.locator('.shop-row', { hasText: 'Salz' })).toHaveCount(0)
 
     // Mehl aus Vorteig (100 g) und Hauptteig (500 g) zusammengefasst
     const mehl = app.locator('.shop-row', { hasText: 'Mehl' })
     await expect(mehl).toHaveCount(1)
     await expect(mehl).toContainText('600 g')
-    await expect(app.locator('.tab-badge')).toHaveText('5')
+    await expect(app.locator('.tab-badge')).toHaveText('4')
 
     await mehl.getByRole('button', { name: 'Abhaken' }).click()
     await expect(app.getByText('Erledigt (1)')).toBeVisible()
@@ -193,6 +195,45 @@ test.describe('Einkaufsliste', () => {
     await app.getByRole('link', { name: /Einkauf/ }).click()
     await expect(app.locator('.shop-row')).toHaveCount(1)
     await expect(app.locator('.shop-row', { hasText: 'Milch' })).toContainText('250 ml')
+  })
+})
+
+test.describe('Immer im Haus', () => {
+  test('Liste bearbeiten: Entferntes wird wieder eingekauft, Ergänztes übersprungen', async ({ app }) => {
+    await app.getByRole('link', { name: /Einkauf/ }).click()
+    await app.getByRole('button', { name: /Immer im Haus/ }).click()
+    const sheet = app.getByRole('dialog', { name: 'Immer im Haus' })
+    await expect(sheet.getByRole('button', { name: 'Wasser entfernen', exact: true })).toBeVisible()
+
+    await sheet.getByRole('button', { name: 'Salz entfernen', exact: true }).click()
+    await expect(sheet.getByRole('button', { name: 'Salz entfernen', exact: true })).toHaveCount(0)
+    await sheet.getByPlaceholder(/Olivenöl/).fill('Hefe, Ei')
+    await sheet.getByRole('button', { name: 'Hinzufügen' }).click()
+    await expect(sheet.getByRole('button', { name: 'Hefe entfernen', exact: true })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Ei entfernen', exact: true })).toBeVisible()
+    await app.keyboard.press('Escape')
+
+    // bleibt nach dem Neuladen
+    await app.reload()
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Einkaufen' }).click()
+    await expect(app.getByText('4 Zutaten auf der Einkaufsliste – ohne Hefe, Ei (immer im Haus)')).toBeVisible()
+    await app.getByRole('link', { name: /Einkauf/ }).click()
+    await expect(app.locator('.shop-row', { hasText: 'Salz' })).toHaveCount(1)
+    await expect(app.locator('.shop-row', { hasText: 'Hefe' })).toHaveCount(0)
+
+    // Standardliste wiederherstellen
+    await app.getByRole('button', { name: /Immer im Haus/ }).click()
+    await sheet.getByRole('button', { name: 'Standardliste' }).click()
+    await expect(sheet.getByRole('button', { name: 'Salz entfernen', exact: true })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Hefe entfernen', exact: true })).toHaveCount(0)
+  })
+
+  test('einzelne Vorratszutat lässt sich weiter gezielt einkaufen', async ({ app }) => {
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Salz auf die Einkaufsliste' }).click()
+    await expect(app.getByText('Salz auf der Einkaufsliste')).toBeVisible()
   })
 })
 

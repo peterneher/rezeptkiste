@@ -9,6 +9,7 @@ import { SyncError } from './sync/backend.ts'
 import { THEME_KEY } from './theme.ts'
 import { t } from './i18n.ts'
 import { mergeShopping, norm, type NewShoppingItem } from './shop.ts'
+import { cleanPantry } from './pantry.ts'
 
 export type { CollectionData }
 
@@ -508,6 +509,13 @@ export function removeShopping(id: string) {
 }
 export function clearDoneShopping() {
   updateActive((d) => ({ ...d, shopping: d.shopping.filter((x) => !x.done) }))
+}
+
+// ---------- Immer im Haus ----------
+
+/** Vorratsliste der aktiven Sammlung ersetzen (wird mit dem Repo abgeglichen) */
+export function setPantry(list: string[]) {
+  updateActive((d) => ({ ...d, pantry: cleanPantry(list) }), { persist: 'now' })
 }
 
 // ---------- Zurücksetzen ----------

@@ -10,6 +10,7 @@ import { locale, messages, useT } from '../lib/i18n.ts'
 import { Picto } from '../components/Picto.tsx'
 import type { ImageCredit, Recipe } from '../lib/model.ts'
 import { creditLabel } from '../lib/imageSearch.ts'
+import { pantryOf, splitPantry } from '../lib/pantry.ts'
 import { httpUrl } from '../lib/url.ts'
 import { ImageSearchSheet } from '../components/imageSearch.tsx'
 import { addDays, dayMonth, isoDate, mondayOf, weekdayShort } from '../lib/dates.ts'
@@ -65,7 +66,10 @@ export function RecipeView({ id }: { id: string }) {
       unit: i.unit,
       recipes: [recipe.id],
     }))
-    void shop(items, t.shop.items(items.length))
+    // was man immer im Haus hat (Wasser, Salz …), nicht mit einkaufen
+    const { buy, skipped } = splitPantry(items, pantryOf(activeData(getState())))
+    if (!buy.length) return toast(t.shop.allInPantry)
+    void shop(buy, t.shop.items(buy.length), skipped)
   }
 
   /** neues Hauptbild; der Bildnachweis gilt immer nur für das Hauptbild */

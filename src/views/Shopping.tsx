@@ -1,9 +1,10 @@
 import { useRef, useState, type PointerEvent } from 'react'
 import { Picto } from '../components/Picto.tsx'
-import { activeData, addToShopping, clearDoneShopping, isReadOnly, removeShopping, toggleShopping, useStore } from '../lib/store.ts'
+import { activeData, addToShopping, clearDoneShopping, isReadOnly, removeShopping, setPantry, toggleShopping, useStore } from '../lib/store.ts'
 import { formatAmount } from '../lib/scale.ts'
 import type { ShoppingItem } from '../lib/model.ts'
-import { Empty, Icon } from '../components/ui.tsx'
+import { Chip, Empty, Icon, Sheet, toast } from '../components/ui.tsx'
+import { defaultPantry, pantryOf } from '../lib/pantry.ts'
 import { BringSendButton } from '../components/bring.tsx'
 import { useT } from '../lib/i18n.ts'
 
@@ -12,6 +13,8 @@ export function Shopping() {
   const items = useStore((s) => activeData(s).shopping)
   const recipes = useStore((s) => activeData(s).recipes)
   const [text, setText] = useState('')
+  const [pantryOpen, setPantryOpen] = useState(false)
+  const pantry = useStore((s) => activeData(s).pantry)
   const readOnly = useStore((s) => isReadOnly(s))
   const open = items.filter((i) => !i.done)
   const done = items.filter((i) => i.done)
@@ -64,7 +67,53 @@ export function Shopping() {
           )}
         </>
       )}
+
+      <div className="pantry-open">
+        <button className="btn small" onClick={() => setPantryOpen(true)}>🏠 {t.pantry.button(pantryOf({ pantry }).length)}</button>
+      </div>
+      <PantrySheet open={pantryOpen} onClose={() => setPantryOpen(false)} />
     </div>
+  )
+}
+
+/** „Immer im Haus“ bearbeiten – gilt für die ganze Sammlung */
+function PantrySheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT()
+  // gespeicherte Liste auswählen (stabil), Standardliste erst hier einsetzen
+  const stored = useStore((s) => activeData(s).pantry)
+  const readOnly = useStore((s) => isReadOnly(s))
+  const list = pantryOf({ pantry: stored })
+  const [text, setText] = useState('')
+  const add = () => {
+    if (!text.trim()) return
+    setPantry([...list, ...text.split(',')]) // „Olivenöl, Essig“ -> zwei Einträge
+    setText('')
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title={t.pantry.title}>
+      <p className="hint">{t.pantry.text}</p>
+      {readOnly && <p className="hint">{t.common.readOnlyHint}</p>}
+      {list.length ? (
+        <div className="chips pantry-chips">
+          {list.map((p) => readOnly
+            ? <Chip key={p}>{p}</Chip>
+            : (
+              <button key={p} type="button" className="chip" aria-label={t.pantry.remove(p)} onClick={() => setPantry(list.filter((x) => x !== p))}>
+                {p} <Icon name="close" size={14} />
+              </button>
+            ))}
+        </div>
+      ) : <p className="hint">{t.pantry.empty}</p>}
+      {!readOnly && (
+        <>
+          <form className="add-row pantry-add" onSubmit={(e) => { e.preventDefault(); add() }}>
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t.pantry.placeholder} aria-label={t.pantry.placeholder} enterKeyHint="done" />
+            <button className="btn primary square" type="submit" aria-label={t.pantry.add} disabled={!text.trim()}><Icon name="plus" /></button>
+          </form>
+          <button className="btn small" onClick={() => { setPantry(defaultPantry()); toast(t.pantry.resetDone) }}>{t.pantry.reset}</button>
+        </>
+      )}
+    </Sheet>
   )
 }
 

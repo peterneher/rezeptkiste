@@ -3,14 +3,19 @@ import type { Collection, Plan, Recipe, ShoppingItem } from '../model.ts'
 import { slugify } from '../model.ts'
 import { collectionToYaml, FormatError, markdownToRecipe, recipeToMarkdown, yamlToCollection } from '../format.ts'
 import { ConflictError, gitBlobSha, type Change, type RepoBackend } from './backend.ts'
-import { COLLECTION_PATH, IMAGE_RE, parsePlanFile, parseShopping, PLAN_RE, planToFiles, RECIPE_RE, recipePath, SHOPPING_PATH, shoppingToText } from './files.ts'
-import { mergeById, mergeRecipe } from './merge.ts'
+import {
+  COLLECTION_PATH, IMAGE_RE, PANTRY_PATH, pantryToText, parsePantry, parsePlanFile, parseShopping, PLAN_RE, planToFiles, RECIPE_RE,
+  recipePath, SHOPPING_PATH, shoppingToText,
+} from './files.ts'
+import { mergeById, mergeRecipe, mergeSet } from './merge.ts'
 import { t } from '../i18n.ts'
 
 export interface CollectionData {
   recipes: Recipe[]
   plan: Plan
   shopping: ShoppingItem[]
+  /** Immer im Haus (pantry.yaml); undefined = nie bearbeitet, es gilt die Standardliste */
+  pantry?: string[]
 }
 
 /** Stand des letzten Abgleichs – die gemeinsame Basis für das Zusammenführen */
@@ -167,7 +172,7 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
         remoteImages.set(path, sha)
         continue
       }
-      if (PLAN_RE.test(path) || path === SHOPPING_PATH || path === COLLECTION_PATH) {
+      if (PLAN_RE.test(path) || path === SHOPPING_PATH || path === PANTRY_PATH || path === COLLECTION_PATH) {
         const known = meta.files[path]
         if (known?.sha === sha) remoteFiles.set(path, known)
         else {
@@ -451,6 +456,17 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
   applyFile(SHOPPING_PATH, shopFinal)
   const finalShopping = shopFinal ? parseShopping(shopFinal) : []
 
+  // ---------- Immer im Haus ----------
+  const pantryFinal = threeWayFile(
+    PANTRY_PATH,
+    meta.files[PANTRY_PATH]?.text,
+    readOnly ? meta.files[PANTRY_PATH]?.text : data.pantry && pantryToText(data.pantry),
+    remoteFiles.get(PANTRY_PATH)?.text,
+    (b, l, r) => pantryToText(mergeSet(parsePantry(b ?? ''), parsePantry(l ?? ''), parsePantry(r ?? ''))),
+  )
+  applyFile(PANTRY_PATH, pantryFinal)
+  const finalPantry = pantryFinal !== undefined ? parsePantry(pantryFinal) : undefined
+
   // ---------- collection.yaml ----------
   let coll = pick(collection)
   const remoteColl = remoteFiles.get(COLLECTION_PATH)
@@ -490,7 +506,7 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
   newMeta.lastSync = new Date().toISOString()
 
   return {
-    data: { recipes: finalRecipes, plan: finalPlan, shopping: finalShopping },
+    data: { recipes: finalRecipes, plan: finalPlan, shopping: finalShopping, pantry: finalPantry },
     meta: newMeta,
     collection: coll,
     pulled: pulled + removedLocally.length,
@@ -520,6 +536,7 @@ function threeWayFile(
 function normalizeFile(path: string, text: string) {
   if (path === SHOPPING_PATH) return shoppingToText(parseShopping(text))
   if (path === COLLECTION_PATH) return text
+  if (path === PANTRY_PATH) return pantryToText(parsePantry(text))
   const plan = parsePlanFile(text)
   return planToFiles(plan)[path] ?? ''
 }
@@ -537,6 +554,7 @@ function hasLocalChanges(data: CollectionData, localText: Map<string, string>, m
   for (const [p, t] of Object.entries(planFiles)) if (meta.files[p]?.text !== t) return true
   const shop = shoppingToText(data.shopping)
   if ((meta.files[SHOPPING_PATH]?.text ?? 'items: []\n') !== shop) return true
+  if (data.pantry && meta.files[PANTRY_PATH]?.text !== pantryToText(data.pantry)) return true
   return !meta.files[COLLECTION_PATH]
 }
 
@@ -550,6 +568,7 @@ function commitMessage(changes: Change[]) {
   if (changes.some((c) => IMAGE_RE.test(c.path) && !('delete' in c))) parts.push('Fotos')
   if (changes.some((c) => PLAN_RE.test(c.path))) parts.push('Wochenplan')
   if (changes.some((c) => c.path === SHOPPING_PATH)) parts.push('Einkaufsliste')
+  if (changes.some((c) => c.path === PANTRY_PATH)) parts.push('Vorrat')
   return `Rezeptkiste: ${parts.join(', ') || 'Abgleich'}`
 }
 
@@ -588,5 +607,6 @@ export function rebase(snapshot: CollectionData, synced: CollectionData, current
     }
   }
   const shopping = current.shopping === snapshot.shopping ? synced.shopping : current.shopping
-  return { recipes, plan, shopping }
+  const pantry = current.pantry === snapshot.pantry ? synced.pantry : current.pantry
+  return { recipes, plan, shopping, pantry }
 }

@@ -7,6 +7,7 @@ import { useT } from '../lib/i18n.ts'
 import type { Recipe } from '../lib/model.ts'
 import { Chip, Icon, RecipeImage, Sheet, Stepper, toast } from '../components/ui.tsx'
 import { useShop } from '../components/bring.tsx'
+import { pantryOf, splitPantry } from '../lib/pantry.ts'
 
 const mealOrder = (m: string) => {
   const i = MEALS.indexOf(m)
@@ -38,7 +39,9 @@ export function Planner() {
       }))
     })
     if (!items.length) return toast(t.planner.nothingPlanned)
-    void shop(items, t.shop.items(items.length))
+    const { buy, skipped } = splitPantry(items, pantryOf(data))
+    if (!buy.length) return toast(t.shop.allInPantry)
+    void shop(buy, t.shop.items(buy.length), skipped)
   }
 
   return (
