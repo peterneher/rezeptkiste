@@ -23,10 +23,34 @@ async function mockWorker(page: Page) {
       sent.push(body)
       return route.fulfill({ headers: cors, json: { added: body.items.length } })
     }
+    const target = new URL(r.url()).searchParams.get('url')
+    if (path === '/recipe') {
+      if (target !== RECIPE_PAGE) return route.fulfill({ status: 422, headers: cors, json: { error: 'Auf der Seite wurde kein Rezept gefunden' } })
+      return route.fulfill({ headers: cors, json: { url: RECIPE_PAGE, recipes: [RECIPE_LD], meta: { siteName: 'Kochseite' } } })
+    }
+    if (path === '/image' && target === RECIPE_LD.image) {
+      return route.fulfill({ headers: { ...cors, 'content-type': 'image/jpeg' }, body: Buffer.from(JPEG, 'base64') })
+    }
     return route.fulfill({ status: 404, headers: cors })
   })
   return sent
 }
+
+// Rezept-Import: Daten, wie sie der Worker aus einer Rezeptseite liest (schema.org/Recipe)
+const RECIPE_PAGE = 'https://www.kochseite.example/rezepte/kartoffelsuppe'
+const RECIPE_LD = {
+  '@type': 'Recipe',
+  name: 'Kartoffelsuppe',
+  description: 'Deftig und schnell.',
+  image: 'https://img.kochseite.example/suppe.jpg',
+  author: { '@type': 'Person', name: 'Oma Erna' },
+  totalTime: 'PT45M',
+  recipeYield: '4 Portionen',
+  recipeIngredient: ['1 kg Kartoffeln, mehligkochend', '1 Zwiebel', '1 l Gemüsebrühe', 'n. B. Petersilie'],
+  recipeInstructions: [{ '@type': 'HowToStep', text: 'Kartoffeln schälen und würfeln.' }, { '@type': 'HowToStep', text: 'In Brühe weich kochen.' }],
+}
+/** kleines JPEG (wie in imageSearch.spec.ts) */
+const JPEG = '/9j/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAMABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKABJN//2Q=='
 
 async function setupOwnWorker(page: Page, token = TOKEN) {
   await page.getByRole('link', { name: /Mehr/ }).click()
@@ -198,6 +222,72 @@ test.describe('Bring!', () => {
     await blank.getByRole('button', { name: /An Bring! senden/ }).click()
     await expect.poll(() => sent.length).toBe(1)
     expect(sent[0].list).toBe('list-zuhause-1')
+  })
+})
+
+test.describe('Rezept-Import', () => {
+  test('ohne Worker: Hinweis auf die Einrichtung', async ({ app }) => {
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByRole('button', { name: 'Von Webseite importieren' }).click()
+    await expect(app.getByRole('dialog').getByText(/braucht die App den Rezeptkiste-Worker/)).toBeVisible()
+    await app.getByRole('button', { name: /Unter Mehr → Bring! einrichten/ }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Mehr' })).toBeVisible()
+  })
+
+  test('Link einfügen, Formular prüfen, speichern', async ({ app, browserName }) => {
+    await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByRole('button', { name: 'Von Webseite importieren' }).click()
+    const dialog = app.getByRole('dialog')
+    await dialog.getByLabel('Adresse der Rezeptseite').fill('https://www.kochseite.example/gibts-nicht')
+    await dialog.getByRole('button', { name: 'Importieren' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('Auf dieser Seite wurden keine Rezeptdaten gefunden')
+
+    await dialog.getByLabel('Adresse der Rezeptseite').fill(`Probier mal: ${RECIPE_PAGE}`)
+    await dialog.getByRole('button', { name: 'Importieren' }).click()
+    // WebKit im Test speichert keine Blobs in IndexedDB (wie imageSearch.spec.ts) – dort ohne Bild
+    const withImage = browserName !== 'webkit'
+    await expect(app.locator('.toast')).toHaveText(withImage
+      ? 'Rezept übernommen – bitte vor dem Speichern prüfen'
+      : 'Rezept übernommen, das Bild ließ sich aber nicht laden')
+    await expect(dialog).toHaveCount(0)
+
+    // alles im Formular, noch nicht gespeichert
+    await expect(app.getByLabel('Name')).toHaveValue('Kartoffelsuppe')
+    await expect(app.getByLabel('Zeit (min)')).toHaveValue('45')
+    await expect(app.getByLabel('Menge').first()).toHaveValue('1')
+    await expect(app.locator('.edit-ing').getByLabel('Einheit').first()).toHaveValue('kg')
+    await expect(app.getByLabel('Zutat', { exact: true }).first()).toHaveValue('Kartoffeln, mehligkochend')
+    await expect(app.getByLabel('Schritt 2', { exact: true })).toHaveValue('In Brühe weich kochen.')
+    await expect(app.getByLabel('Quelle')).toHaveValue(RECIPE_PAGE)
+    if (withImage) {
+      await expect(app.locator('.import-image img')).toBeVisible()
+      await expect(app.locator('.import-image')).toContainText('Oma Erna / Kochseite')
+    } else await expect(app.locator('.import-image')).toHaveCount(0)
+
+    await app.getByRole('button', { name: 'Speichern' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Kartoffelsuppe' })).toBeVisible()
+    if (withImage) {
+      await expect(app.locator('.hero-img')).toBeVisible()
+      await expect(app.getByText('Foto: Oma Erna / Kochseite')).toBeVisible()
+    }
+    await expect(app.getByRole('link', { name: 'kochseite.example' })).toHaveAttribute('href', RECIPE_PAGE)
+  })
+
+  test('per „Teilen“ geschickter Link wird gleich importiert', async ({ app }) => {
+    await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+
+    await app.goto(`./?share_title=Suppe&share_text=${encodeURIComponent(`Lecker! ${RECIPE_PAGE}`)}`)
+    await expect(app.getByLabel('Name')).toHaveValue('Kartoffelsuppe')
+    // die Teilen-Parameter verschwinden aus der Adresse
+    expect(new URL(app.url()).search).toBe('')
+    expect(new URL(app.url()).hash).toBe(`#/neu/import/${encodeURIComponent(RECIPE_PAGE)}`)
   })
 })
 

@@ -370,6 +370,7 @@ export async function importRecipe(link: BringLink, pageUrl: string): Promise<Im
 export async function fetchImportImage(link: BringLink, imageUrl: string): Promise<Blob> {
   const res = await workerFetch(link, `/image?url=${encodeURIComponent(imageUrl)}`)
   const blob = await res.blob()
-  if (!blob.type.startsWith('image/')) throw new ImportError(t().imageSearch.notImage)
+  // der Worker prüft den Typ schon; manche Browser liefern hier einen leeren Typ
+  if (blob.type && !blob.type.startsWith('image/')) throw new ImportError(t().imageSearch.notImage)
   return blob
 }

@@ -75,7 +75,8 @@ export function ImportSheet({ open, onClose, initialUrl = '', autoStart = false,
           </div>
         </>
       ) : (
-        <form className="import-form" onSubmit={(e) => { e.preventDefault(); if (valid && !busy) void run(url) }}>
+        // noValidate: eingefügter Text darf mehr als nur die Adresse enthalten ("Schau mal: https://…")
+        <form className="import-form" noValidate onSubmit={(e) => { e.preventDefault(); if (valid && !busy) void run(url) }}>
           <p className="hint">{t.importRecipe.hint}{replaces ? ` ${t.importRecipe.replaces}` : ''}</p>
           <div className="add-row">
             <input
