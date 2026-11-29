@@ -38,9 +38,13 @@ Die UI-Tests sind langsam (Build + jeder Test auf zwei Geräten) – deshalb gez
 - **Während der Arbeit:** nur die betroffenen Specs, nur Android:
   `npm run test:e2e -- tests/e2e/<bereich>.spec.ts --project=android` (Argumente gehen an Playwright).
   Unit-Tests (`npm test`, wenige Sekunden) dürfen immer komplett laufen.
-- **Vor dem Merge-Vorschlag:** `npm run build`, `npm test` und die betroffenen Specs auf beiden Geräten
-  (`npm run test:e2e -- tests/e2e/<bereich>.spec.ts`). Die volle Suite (`npm run test:e2e`) nur bei
-  übergreifenden Änderungen: `store.ts`, `router.ts`, `App.tsx`, `styles.css`, Test-Fixtures, Vite-/PWA-/Playwright-Konfiguration.
+- **Am Ende der Implementierung (vor dem Merge-Vorschlag):** `npm test` und die betroffenen Specs, weiterhin
+  nur Android. Beide Geräte bzw. die volle Suite hier **nicht** laufen lassen – das macht `/merge` ohnehin
+  (nach dem Einmergen von `main` und den Review-Fixes, also auf dem Stand, der wirklich auf `main` landet).
+- **Beim Merge** (in `/merge`, oder vorher von Hand, wenn ohne `/merge` gemergt wird): `npm run build`, `npm test`
+  und die betroffenen Specs auf beiden Geräten (`npm run test:e2e -- tests/e2e/<bereich>.spec.ts`). Die volle Suite
+  (`npm run test:e2e`) nur bei übergreifenden Änderungen: `store.ts`, `router.ts`, `App.tsx`, `styles.css`,
+  Test-Fixtures, Vite-/PWA-/Playwright-Konfiguration.
 - **Sicherheitsnetz:** Auf `main` laufen in GitHub Actions immer alle Tests; veröffentlicht wird nur, wenn alle grün sind.
 
 Zuordnung Bereich → Spec: Galerie/Suche/Rezept/Kochmodus/Plan/Einkauf/Darstellung → `app.spec.ts`, Abgleich/Einladungen → `sync.spec.ts`,
