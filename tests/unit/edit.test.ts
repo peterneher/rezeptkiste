@@ -101,6 +101,23 @@ describe('toDraft / fromDraft', () => {
     expect(fromDraft(d).fields!.ingredients[0].items[0]).toEqual({ name: 'Salz', note: 'grob' })
   })
 
+  it('„n. B.“ im Namensfeld wird zur Einheit, wenn Menge und Einheit leer sind', () => {
+    const res = edit((d) => {
+      d.ingredients[1].items.push(
+        { key: 'a', amount: '', unit: '', text: 'Salz n. B.' },
+        { key: 'b', amount: '', unit: '', text: 'Parmesan, gerieben, nach Belieben' },
+        { key: 'c', amount: '', unit: '', text: 'n.B. Petersilie' },
+        { key: 'd', amount: '1', unit: 'Prise', text: 'Zucker n. B.' },
+      )
+    })
+    expect(res.fields!.ingredients[1].items.slice(1)).toEqual([
+      { unit: 'n.B.', name: 'Salz' },
+      { unit: 'n.B.', name: 'Parmesan', note: 'gerieben' },
+      { unit: 'n.B.', name: 'Petersilie' },
+      { amount: 1, unit: 'Prise', name: 'Zucker n. B.' }, // bewusst eingetippt: bleibt stehen
+    ])
+  })
+
   it('leere Zeilen, Schritte und Abschnitte entfallen', () => {
     const res = edit((d) => {
       d.ingredients.push({ key: 's', title: 'Leer', items: [{ key: 'e', amount: '', unit: '', text: '  ' }] })
