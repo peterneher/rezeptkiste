@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { activeCollection, activeData, addRecipes, getState, isReadOnly, saveRecipe, toggleIn, useStore } from '../lib/store.ts'
+import {
+  activeCollection, activeData, addRecipes, deleteImage, getState, isReadOnly, saveRecipe, setActiveCollection, toggleIn, useStore,
+} from '../lib/store.ts'
 import {
   applyEdit, blankRecipe, changedFields, draftKey, emptyIngredient, emptyStep, fromDraft, move, toDraft,
   type DraftErrors, type IngredientDraft, type RecipeDraft, type StepDraft,
@@ -9,6 +11,7 @@ import { ALLERGEN_LABELS, DIET_LABELS, difficultyLabel } from '../lib/labels.ts'
 import { messages, useT } from '../lib/i18n.ts'
 import { back, replace } from '../lib/router.ts'
 import { Chip, Empty, Icon, Sheet, toast } from '../components/ui.tsx'
+import { ImportedImage, ImportSheet } from '../components/recipeImport.tsx'
 
 /** Nicht gespeicherte Entwürfe, solange die App offen ist (z.B. nach Zurück-Geste) */
 const drafts = new Map<string, { draft: RecipeDraft; initial: RecipeDraft; base?: Recipe }>()
@@ -35,14 +38,18 @@ function moveAcross<S, T>(secs: S[], get: (s: S) => T[], put: (s: S, l: T[]) => 
   })
 }
 
-/** ohne id: neues Rezept in der geöffneten Sammlung anlegen */
-export function RecipeEditor({ id }: { id?: string }) {
+/**
+ * ohne id: neues Rezept in der geöffneten Sammlung anlegen.
+ * importUrl: (nur neu) diese Rezeptseite gleich importieren – z.B. per „Teilen“ an die App geschickt.
+ */
+export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: string }) {
   const t = useT()
   const isNew = !id
   const draftId = id ?? NEW_DRAFT
   const stored = useStore((s) => (id ? activeData(s).recipes.find((r) => r.id === id) : undefined))
   const readOnly = useStore((s) => isReadOnly(s))
   const collection = useStore(activeCollection)
+  const collections = useStore((s) => s.collections)
   const recipes = useStore((s) => activeData(s).recipes)
 
   const [state] = useState(() => {
@@ -52,14 +59,20 @@ export function RecipeEditor({ id }: { id?: string }) {
     const initial = base ? toDraft(base) : undefined
     return { draft: initial, initial, base, restored: false }
   })
+  // neues Rezept: Grundlage kann durch einen Import ersetzt werden (dann mit Bild und Quelle)
+  const [base, setBase] = useState(state.base)
   // Rezept während des Bearbeitens per Abgleich gelöscht: Eingaben nicht verwerfen –
   // beim Speichern wird es wieder angelegt
-  const recipe = isNew ? state.base : (stored ?? state.base)
+  const recipe = isNew ? base : (stored ?? base)
   const initial = state.initial
   const [draft, setDraft] = useState(state.draft)
   const [errors, setErrors] = useState<DraftErrors>({})
   const [menu, setMenu] = useState<Menu | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  // geteilter Link: einmal merken, die Route gleich durch #/neu ersetzen – sonst importierten
+  // Zurück-Geste oder Neuladen ihn erneut
+  const [shareUrl] = useState(isNew ? importUrl : undefined)
+  const [importOpen, setImportOpen] = useState(!!shareUrl)
   const [focus, setFocus] = useState<string>()
   const done = useRef(false)
 
@@ -68,14 +81,15 @@ export function RecipeEditor({ id }: { id?: string }) {
   useEffect(() => {
     window.scrollTo(0, 0)
     if (state.restored) toast(messages().editor.restored)
+    if (shareUrl) replace('/neu')
   }, [])
 
   // Entwurf merken, falls die Seite ohne Speichern verlassen wird
-  const latest = useRef({ draft, dirty })
-  latest.current = { draft, dirty }
+  const latest = useRef({ draft, dirty, base })
+  latest.current = { draft, dirty, base }
   useEffect(() => () => {
     if (done.current || !initial) return
-    if (latest.current.dirty) drafts.set(draftId, { draft: latest.current.draft!, initial, base: state.base })
+    if (latest.current.dirty) drafts.set(draftId, { draft: latest.current.draft!, initial, base: latest.current.base })
     else drafts.delete(draftId)
   }, [])
 
@@ -112,6 +126,12 @@ export function RecipeEditor({ id }: { id?: string }) {
       <div className="page">
         <Empty icon="👁" title={t.editor.readOnlyTitle}>
           <p>{t.editor.readOnlyText}</p>
+          {/* neues Rezept (z.B. geteilter Link): in eine beschreibbare Sammlung wechseln */}
+          {isNew && collections.filter((c) => c.mode !== 'read').map((c) => (
+            <button key={c.id} className="btn primary" onClick={() => setActiveCollection(c.id)}>
+              {t.editor.createIn(`${c.icon} ${c.name}`)}
+            </button>
+          ))}
           <button className="btn" onClick={() => back(isNew ? '/' : `/r/${id}`)}>{t.common.back}</button>
         </Empty>
       </div>
@@ -197,6 +217,23 @@ export function RecipeEditor({ id }: { id?: string }) {
   }
 
   const cancel = () => (dirty ? setConfirmDiscard(true) : leave())
+  /** verwerfen: ein schon geladenes Importbild wieder aus dem Bildspeicher nehmen */
+  const discard = () => {
+    if (isNew) recipe.images.forEach((k) => void deleteImage(k))
+    leave()
+  }
+
+  const onImported = (r: Recipe) => {
+    if (isNew) recipe.images.forEach((k) => void deleteImage(k))
+    setBase(r)
+    setDraft(toDraft(r))
+    setErrors({})
+    window.scrollTo(0, 0)
+  }
+  const removeImage = () => {
+    recipe.images.forEach((k) => void deleteImage(k))
+    setBase({ ...recipe, images: [], image_credit: undefined })
+  }
 
   let stepNo = 0
   const err = (k: string) => errors[k] && <span className="field-error" id={`err-${k}`}>{errors[k]}</span>
@@ -208,9 +245,21 @@ export function RecipeEditor({ id }: { id?: string }) {
         <button className="icon-btn" onClick={cancel} aria-label={t.common.cancel}><Icon name="close" /></button>
         <h1 className="page-title grow">{isNew ? t.editor.newTitle : t.recipe.edit}</h1>
       </header>
-      {isNew && <p className="hint editor-where">{t.editor.inCollection(`${collection.icon} ${collection.name}`)}</p>}
+      {isNew && (
+        <div className="editor-where">
+          <p className="hint">{t.editor.inCollection(`${collection.icon} ${collection.name}`)}</p>
+          <button type="button" className="btn small" onClick={() => setImportOpen(true)}>
+            <Icon name="globe" size={16} /> {t.importRecipe.button}
+          </button>
+        </div>
+      )}
 
       <form className="editor" noValidate onSubmit={(e) => { e.preventDefault(); save() }}>
+        {isNew && recipe.images[0] && (
+          <section className="panel">
+            <ImportedImage imageKey={recipe.images[0]} credit={recipe.image_credit?.author} onRemove={removeImage} />
+          </section>
+        )}
         <section className="panel">
           <label className="field">
             <span>{t.editor.name}</span>
@@ -409,9 +458,20 @@ export function RecipeEditor({ id }: { id?: string }) {
         <p className="muted">{t.editor.discardText}</p>
         <div className="row gap">
           <button className="btn grow" onClick={() => setConfirmDiscard(false)}>{t.editor.keepEditing}</button>
-          <button className="btn danger grow" onClick={() => leave()}>{t.editor.discard}</button>
+          <button className="btn danger grow" onClick={discard}>{t.editor.discard}</button>
         </div>
       </Sheet>
+
+      {isNew && (
+        <ImportSheet
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          initialUrl={shareUrl}
+          autoStart={!!shareUrl}
+          replaces={dirty}
+          onImported={onImported}
+        />
+      )}
     </div>
   )
 }

@@ -12,6 +12,7 @@ import { More } from './views/More.tsx'
 import { InvitePage } from './views/InvitePage.tsx'
 import { BringInvitePage } from './components/bring.tsx'
 import { useT, type Messages } from './lib/i18n.ts'
+import { shareUrlFromRoute } from './lib/recipeImport.ts'
 
 const TABS: { path: string; label: keyof Messages['nav']; icon: IconName; match: (p: string[]) => boolean }[] = [
   { path: '/', label: 'recipes', icon: 'book', match: (p) => p.length === 0 || p[0] === 'r' },
@@ -40,7 +41,12 @@ export function App() {
   if (route[0] === 'r' && route[1]) {
     page = cooking ? <CookMode id={route[1]} /> : editing ? <RecipeEditor key={route[1]} id={route[1]} /> : <RecipeView id={route[1]} />
   }
-  else if (route[0] === 'neu') page = <RecipeEditor key="neu" />
+  else if (route[0] === 'neu') {
+    // #/neu/import/<Adresse, kodiert>: per „Teilen“ geschickter Link – gleich importieren.
+    // Gleicher key: der Editor ersetzt die Route gleich durch #/neu und bleibt dabei bestehen.
+    const importUrl = route[1] === 'import' ? shareUrlFromRoute(route[2]) : undefined
+    page = <RecipeEditor key="neu" importUrl={importUrl} />
+  }
   else if (route[0] === 'plan') page = <Planner />
   else if (route[0] === 'einkauf') page = <Shopping />
   else if (route[0] === 'mehr') page = <More />

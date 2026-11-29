@@ -39,6 +39,10 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
   - Ungültige Eingaben werden markiert. Beim Abbrechen mit Änderungen fragt die App nach. Nach der Zurück-Geste bleibt der Entwurf erhalten, solange die App offen ist.
   - Gespeichert werden nur die geänderten Felder, damit Änderungen aus einem zwischenzeitlichen Abgleich erhalten bleiben. Beim Umbenennen bleibt der Ordner im Repo gleich.
 - **Neues Rezept:** Plus-Knopf in der Galerie (bzw. „Rezept anlegen“ in einer leeren Sammlung), gleiches Formular, nur der Name ist Pflicht. Der Ordner im Repo entsteht aus dem Namen. Nicht in Nur-Ansehen-Sammlungen.
+- **Von Webseite importieren:** Im Formular „Neues Rezept“ einen Link einfügen, z.B. von Chefkoch. Name, Beschreibung, Portionen, Zeit, Zutaten (in Menge, Einheit, Zutat und Hinweis zerlegt), Schritte samt Abschnitten, Nährwerte, Stichwörter, Quelle und das Hauptbild landen im Formular und lassen sich vor dem Speichern prüfen. Der Bildnachweis nennt Autor und Seite.
+  - Funktioniert mit allen Seiten, die ihre Rezeptdaten nach schema.org/Recipe einbetten. Das tun fast alle großen Rezeptseiten (Chefkoch, Lecker, EatSmarter, Kitchen Stories, BBC Good Food, Allrecipes …).
+  - Braucht den Worker aus [BRING.md](BRING.md), weil der Browser fremde Seiten nicht lesen darf. Der Worker gibt nur die Rezeptdaten zurück.
+  - **Teilen (Android):** In der installierten App erscheint die Rezeptkiste im „Teilen“-Menü des Browsers. Ein geteilter Link öffnet direkt „Neues Rezept“ und importiert. Ist gerade eine Nur-Ansehen-Sammlung offen, lässt sich eine andere Sammlung wählen. War die App schon vorher installiert, taucht sie im Teilen-Menü erst nach einem Update durch Chrome auf (das kann einige Tage dauern) oder nach einer Neuinstallation. Auf dem iPhone können Web-Apps kein Teilen-Ziel sein, dort den Link einfügen.
 - **Bilder:** hochladen oder mit der Kamera aufnehmen, automatisch verkleinert (JPEG, höchstens 1600 px). Bilder, die direkt ins Repo gelegt werden (z. B. PNG aus ChatGPT), wandelt der Abgleich ebenso um und ersetzt sie im Repo.
 - **Bild online suchen:** Suche nach frei lizenzierten Bildern bei Openverse und Wikimedia Commons, vorbelegt mit dem Rezeptnamen. Bild antippen, „Übernehmen“: Es wird zum Hauptbild. Urheber, Lizenz und Quelle werden als Bildnachweis im Rezept gespeichert (`image_credit`) und klein im Bild angezeigt. Ein eigenes Foto oder „Foto entfernen“ löscht den Nachweis. Kein Schlüssel, kein eigener Server nötig.
 
@@ -107,7 +111,6 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 
 ## Später
 
-- Import per Link von Rezeptseiten (schema.org-Rezeptdaten).
 - Direkter ChatGPT/Claude-Connector über den Raspberry Pi.
 - Umzug der Sammlungen auf einen eigenen Git-Server (Forgejo/Gitea).
 - Native App-Hülle (Capacitor), falls die Web-App nicht reicht.

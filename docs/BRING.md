@@ -76,6 +76,22 @@ Es gibt zwei Wege, beide brauchen kein Cloudflare- oder Bring-Passwort:
 
 Wer den Code hat, sieht die Namen der Bring-Listen und kann Einträge hinzufügen. Einträge lesen oder löschen kann er damit nicht. Gebt ihn trotzdem nur im Haushalt weiter.
 
+## Rezepte importieren
+
+Derselbe Worker holt auch Rezepte von Webseiten wie Chefkoch. Rezeptseiten erlauben, genau wie Bring, keine Anfragen direkt aus dem Browser. Ist der Worker unter **Mehr → Bring!** verbunden, gibt es im Formular **Neues Rezept** den Knopf **„Von Webseite importieren“**. Auf Android kann man einen Link auch aus dem Browser per **Teilen → Rezeptkiste** schicken.
+
+```
+Rezeptkiste  ──►  dein Worker  ──►  Rezeptseite (z.B. chefkoch.de)
+                  liest nur die eingebetteten
+                  Rezeptdaten (schema.org) aus
+```
+
+- **Worker schon eingerichtet?** Dann den Code des Workers einmal durch die aktuelle [`bring-proxy/worker.js`](../bring-proxy/worker.js) ersetzen (Variante A: **Code bearbeiten → Bereitstellen**, Variante B: `npx wrangler deploy`). Ein älterer Worker meldet „Der Worker kennt den Import noch nicht“.
+- **Nur Import, ohne Bring?** Geht derzeit nicht. Die Import-Endpunkte selbst brauchen nur `APP_TOKEN`, aber zum Verbinden fragt die Rezeptkiste die Bring-Listen ab. Dafür braucht der Worker die Bring-Zugangsdaten.
+- **Was der Worker abruft:** nur öffentliche http(s)-Adressen, keine lokalen oder internen Ziele, höchstens 5 MB pro Seite und 10 MB pro Bild. Er gibt nur die Rezeptdaten zurück, keine Kommentare und Bewertungen. Auf Cloudflare erreicht der Worker ohnehin keine privaten Netze. Wer `worker.js` woanders betreibt (z.B. auf einem eigenen Server), sollte wissen: Die Prüfung erkennt keine Domainnamen, die auf interne Adressen zeigen.
+- **Seite ohne Rezeptdaten?** Manche kleine Blogs betten keine schema.org-Daten ein. Dann meldet die App „Auf dieser Seite wurden keine Rezeptdaten gefunden“, und das Rezept muss von Hand eingetragen werden. Einige Seiten sperren außerdem Anfragen aus Rechenzentren. Dann meldet die App den Fehler der Seite, z.B. „Die Rezeptseite antwortet mit Fehler 403“.
+- **Bilder** sind urheberrechtlich geschützt. Für die private Familiensammlung ist das üblich. Quelle und Bildnachweis werden mitgespeichert.
+
 ## Fragen
 
 **Was kommt in Bring an?** Der Name als Artikel und die Menge als Beschreibung darunter, z.B. „Mehl“ mit „600 g“.

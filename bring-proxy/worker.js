@@ -7,11 +7,19 @@
 // Endpunkte (alle mit "Authorization: Bearer <APP_TOKEN>"):
 //   GET  /lists   -> { lists: [{ uuid, name }], defaultList }
 //   POST /items   <- { list, items: [{ name, spec? }] }   -> { added }
+//   GET  /recipe?url=<Rezeptseite>  -> { url, recipes: [schema.org/Recipe], meta: { title, image, siteName } }
+//   GET  /image?url=<Bild>          -> das Bild selbst
 //
 // Beim Eintragen werden die Namen dem öffentlichen Bring-Artikelkatalog zugeordnet (dann mit Bild)
 // und Mengen mit denen zusammengeführt, die schon auf der Bring-Liste stehen.
 //
-// Secrets:   BRING_EMAIL, BRING_PASSWORD, APP_TOKEN
+// /recipe und /image dienen dem Rezept-Import: Auch Rezeptseiten wie Chefkoch erlauben keine
+// Anfragen aus dem Browser. Der Worker holt die Seite und gibt nur die eingebetteten Rezeptdaten
+// (JSON-LD nach schema.org) zurück. Die Endpunkte selbst brauchen nur APP_TOKEN; zum Verbinden
+// fragt die App aber /lists ab, deshalb sind die Bring-Zugangsdaten derzeit trotzdem nötig.
+// Fehler kommen als { error, code, status? } – code übersetzt die App (src/lib/recipeImport.ts).
+//
+// Secrets:   APP_TOKEN, BRING_EMAIL, BRING_PASSWORD (die Bring-Daten nur für /lists und /items)
 // Variable:  ALLOWED_ORIGINS  (Komma-getrennt, z.B. "https://peterneher.github.io"; "*" = alle)
 //            BRING_LOCALE     (optional, Sprache des Artikelkatalogs, Standard "de-DE"; z.B. "de-CH", "de-AT")
 //
@@ -42,14 +50,19 @@ export async function handle(request, env, fetchImpl = fetch) {
     new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
-  if (!env.APP_TOKEN || !env.BRING_EMAIL || !env.BRING_PASSWORD) {
-    return json({ error: 'Worker nicht fertig eingerichtet: Secrets APP_TOKEN, BRING_EMAIL, BRING_PASSWORD fehlen' }, 500)
-  }
+  if (!env.APP_TOKEN) return json({ error: 'Worker nicht fertig eingerichtet: Secret APP_TOKEN fehlt' }, 500)
   if (!sameSecret(request.headers.get('Authorization') ?? '', `Bearer ${env.APP_TOKEN}`)) {
     return json({ error: 'App-Schlüssel falsch' }, 401)
   }
 
-  const path = new URL(request.url).pathname.replace(/\/+$/, '')
+  const reqUrl = new URL(request.url)
+  const path = reqUrl.pathname.replace(/\/+$/, '')
+  if (request.method === 'GET' && path === '/recipe') return recipeEndpoint(reqUrl.searchParams.get('url'), json, fetchImpl)
+  if (request.method === 'GET' && path === '/image') return imageEndpoint(reqUrl.searchParams.get('url'), cors, json, fetchImpl)
+
+  if (!env.BRING_EMAIL || !env.BRING_PASSWORD) {
+    return json({ error: 'Worker nicht fertig eingerichtet: Secrets BRING_EMAIL, BRING_PASSWORD fehlen' }, 500)
+  }
   try {
     if (request.method === 'GET' && path === '/lists') {
       const s = await login(env, fetchImpl)
@@ -334,6 +347,284 @@ export function mergeSpec(prev, next) {
     }
   }
   return `${prev} + ${next}`
+}
+
+// ---------- Rezept-Import ----------
+
+const MAX_PAGE_BYTES = 5_000_000
+const MAX_IMAGE_BYTES = 10_000_000
+const MAX_REDIRECTS = 5
+const MAX_LD_BLOCKS = 200
+const MAX_RESOLVED = 5000
+const FETCH_HEADERS = {
+  // manche Seiten liefern ohne Browser-Kennung nichts oder nur eine Sperrseite
+  'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36',
+  'Accept-Language': 'de-DE,de;q=0.9,en;q=0.8',
+}
+
+/**
+ * Fehler beim Abruf. code wertet die App aus (übersetzte Meldung), message ist für Menschen,
+ * siteStatus ist der HTTP-Status der Rezeptseite.
+ */
+class FetchError extends Error {
+  constructor(message, status, code, siteStatus) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.siteStatus = siteStatus
+  }
+}
+
+/**
+ * nur öffentliche http(s)-Adressen auf Standard-Ports – keine lokalen oder internen Ziele.
+ * Auf Cloudflare kommt fetch ohnehin nicht an private Netze; die Prüfung schützt vor allem,
+ * wenn der Worker woanders läuft (wrangler dev, eigener Server). DNS-Namen, die auf interne
+ * Adressen zeigen, erkennt sie nicht.
+ */
+export function publicUrl(input) {
+  let u
+  try {
+    u = new URL(String(input ?? ''))
+  } catch {
+    return null
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null
+  if (u.username || u.password || u.port) return null
+  const h = u.hostname.toLowerCase().replace(/\.+$/, '') // "localhost." = "localhost"
+  if (h.startsWith('[')) return null // IPv6-Adressen direkt: für Rezeptseiten nicht nötig
+  if (!h.includes('.') || /\.(local|internal|localhost|lan|home|box|intranet|corp|home\.arpa)$/.test(h)) return null
+  const ip = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/)
+  if (ip) {
+    const [a, b] = [Number(ip[1]), Number(ip[2])]
+    const privat = a === 10 || a === 127 || a === 0 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) || (a === 192 && b === 0)
+    if (privat) return null
+  }
+  return u
+}
+
+/** Weiterleitungen selbst folgen, damit auch deren Ziel geprüft wird */
+async function fetchPublic(url, accept, fetchImpl) {
+  let target = publicUrl(url)
+  if (!target) throw new FetchError('Ungültige Adresse', 400, 'invalid_url')
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    let res
+    try {
+      res = await fetchImpl(target.href, { headers: { ...FETCH_HEADERS, Accept: accept }, redirect: 'manual' })
+    } catch {
+      throw new FetchError('Seite nicht erreichbar', 502, 'unreachable')
+    }
+    const location = res.headers.get('Location')
+    if (res.status >= 300 && res.status < 400 && location) {
+      target = publicUrl(new URL(location, target).href)
+      if (!target) throw new FetchError('Ungültige Weiterleitung', 400, 'invalid_url')
+      continue
+    }
+    if (!res.ok) throw new FetchError(`Seite antwortet mit Fehler ${res.status}`, 502, 'site_status', res.status)
+    return { res, url: target.href }
+  }
+  throw new FetchError('Zu viele Weiterleitungen', 502, 'redirects')
+}
+
+/** Antwort lesen, höchstens max Bytes */
+async function readLimited(res, max) {
+  const tooLarge = () => new FetchError('Antwort zu groß', 413, 'too_large')
+  if (Number(res.headers.get('Content-Length') ?? 0) > max) throw tooLarge()
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer())
+    if (buf.byteLength > max) throw tooLarge()
+    return buf
+  }
+  const reader = res.body.getReader()
+  const chunks = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > max) {
+      await reader.cancel()
+      throw tooLarge()
+    }
+    chunks.push(value)
+  }
+  const out = new Uint8Array(size)
+  let at = 0
+  for (const c of chunks) {
+    out.set(c, at)
+    at += c.byteLength
+  }
+  return out
+}
+
+/** Zeichensatz aus Content-Type oder <meta charset> (ältere deutsche Seiten: ISO-8859-1/windows-1252) */
+export function decodeHtml(bytes, contentType = '') {
+  const fromHeader = /charset\s*=\s*["']?([\w-]+)/i.exec(contentType)?.[1]
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 4096))
+  const fromMeta = /<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(head)?.[1]
+  for (const label of [fromHeader, fromMeta, 'utf-8']) {
+    if (!label) continue
+    try {
+      return new TextDecoder(label).decode(bytes)
+    } catch {
+      // unbekannter Zeichensatz: nächsten versuchen
+    }
+  }
+  return new TextDecoder().decode(bytes)
+}
+
+/** Bildformat an den ersten Bytes erkennen (manche CDNs liefern "application/octet-stream") */
+export function sniffImage(b) {
+  const at = (i, ...xs) => xs.every((x, k) => b[i + k] === x)
+  if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg'
+  if (at(0, 0x89, 0x50, 0x4e, 0x47)) return 'image/png'
+  if (at(0, 0x47, 0x49, 0x46, 0x38)) return 'image/gif'
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return 'image/webp'
+  if (at(4, 0x66, 0x74, 0x79, 0x70) && (at(8, 0x61, 0x76, 0x69, 0x66) || at(8, 0x61, 0x76, 0x69, 0x73))) return 'image/avif'
+  return null
+}
+
+const errorJson = (json, e, fallback) =>
+  e instanceof FetchError
+    ? json({ error: e.message, code: e.code, ...(e.siteStatus ? { status: e.siteStatus } : {}) }, e.status)
+    : json({ error: fallback, code: 'unreadable' }, 502)
+
+async function recipeEndpoint(url, json, fetchImpl) {
+  try {
+    const { res, url: finalUrl } = await fetchPublic(url, 'text/html,application/xhtml+xml', fetchImpl)
+    const html = decodeHtml(await readLimited(res, MAX_PAGE_BYTES), res.headers.get('Content-Type') ?? '')
+    const { recipes, meta } = extractRecipes(html)
+    if (!recipes.length) return json({ error: 'Auf der Seite wurde kein Rezept gefunden', code: 'no_recipe', url: finalUrl, meta }, 422)
+    return json({ url: finalUrl, recipes, meta })
+  } catch (e) {
+    return errorJson(json, e, 'Seite nicht lesbar')
+  }
+}
+
+async function imageEndpoint(url, cors, json, fetchImpl) {
+  try {
+    const { res } = await fetchPublic(url, 'image/avif,image/webp,image/*', fetchImpl)
+    const declared = (res.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase()
+    // SVG könnte Skripte enthalten – Rezeptfotos sind ohnehin Rastergrafiken
+    const generic = !declared || declared === 'application/octet-stream' || declared === 'binary/octet-stream'
+    if (!generic && (!declared.startsWith('image/') || declared.includes('svg'))) throw new FetchError('Kein Bild', 415, 'not_image')
+    const body = await readLimited(res, MAX_IMAGE_BYTES)
+    const sniffed = sniffImage(body)
+    if (!sniffed) throw new FetchError('Kein Bild', 415, 'not_image')
+    return new Response(body, { headers: { ...cors, 'Content-Type': sniffed, 'Cache-Control': 'no-store' } })
+  } catch (e) {
+    return errorJson(json, e, 'Bild nicht lesbar')
+  }
+}
+
+/** Felder, die für den Import nicht gebraucht werden (Kommentare, Bewertungen …) – hält die Antwort klein */
+const DROP_KEYS = new Set(['comment', 'review', 'aggregateRating', 'interactionStatistic', 'video', 'publisher', 'mainEntityOfPage', 'potentialAction', 'breadcrumb'])
+/** Felder, unter denen Seiten ein Rezept verschachteln (WebPage.mainEntity, ItemList > ListItem.item …) */
+const NEST_KEYS = ['@graph', 'mainEntity', 'hasPart', 'itemListElement', 'item', 'about']
+
+const ENTITIES = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' }
+const decodeEntities = (s) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi, (m, e) => {
+    const k = e.toLowerCase()
+    if (k[0] !== '#') return ENTITIES[k]
+    const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10)
+    return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m
+  })
+
+function metaContent(html, name) {
+  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+    const key = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase()
+    if (key !== name) continue
+    const c = tag.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i)
+    const v = (c?.[1] ?? c?.[2])?.trim()
+    if (v) return decodeEntities(v)
+  }
+  return undefined
+}
+
+const isRecipe = (n) => {
+  const t = n?.['@type']
+  return (Array.isArray(t) ? t : [t]).some((x) => String(x ?? '').toLowerCase() === 'recipe')
+}
+
+/**
+ * Inhalte aller <script type="application/ld+json">-Blöcke. Mit indexOf statt einem Ausdruck
+ * über das ganze Dokument: Seiten ohne schließendes </script> kosten so nur linear Zeit.
+ */
+export function ldJsonBlocks(html) {
+  const out = []
+  const lower = html.toLowerCase()
+  let from = 0
+  while (out.length < MAX_LD_BLOCKS) {
+    const open = lower.indexOf('<script', from)
+    if (open < 0) break
+    const tagEnd = lower.indexOf('>', open)
+    if (tagEnd < 0) break
+    const close = lower.indexOf('</script', tagEnd)
+    if (close < 0) break
+    if (/type\s*=\s*["']?application\/ld\+json/.test(lower.slice(open, tagEnd))) out.push(html.slice(tagEnd + 1, close))
+    from = close + 8
+  }
+  return out
+}
+
+/** JSON.parse mit zweitem Versuch: rohe Zeilenumbrüche/Tabs in Texten (kommt auf WordPress-Seiten vor) */
+function parseLd(text) {
+  const s = text.trim().replace(/^<!\[CDATA\[/, '').replace(/\]\]>$/, '')
+  try {
+    return JSON.parse(s)
+  } catch {
+    try {
+      return JSON.parse(s.replace(/[\u0000-\u001f]+/g, ' '))
+    } catch {
+      return undefined
+    }
+  }
+}
+
+/**
+ * Rezeptdaten aus dem HTML einer Seite: alle JSON-LD-Blöcke lesen, Recipe-Knoten finden
+ * (auch in @graph, Listen und verschachtelt) und Verweise ({"@id": …}) auf andere Knoten
+ * auflösen – Chefkoch z. B. verweist so auf Bild und Autor.
+ */
+export function extractRecipes(html) {
+  const nodes = []
+  for (const block of ldJsonBlocks(html)) {
+    const data = parseLd(block)
+    const walk = (d, depth) => {
+      if (!d || typeof d !== 'object' || depth > 6 || nodes.length >= 2000) return
+      if (Array.isArray(d)) return d.forEach((x) => walk(x, depth + 1))
+      nodes.push(d)
+      for (const k of NEST_KEYS) if (d[k] && typeof d[k] === 'object') walk(d[k], depth + 1)
+    }
+    walk(data, 0)
+  }
+  const byId = new Map(nodes.filter((n) => typeof n['@id'] === 'string').map((n) => [n['@id'], n]))
+  // Obergrenze für kopierte Werte: verschachtelte Verweise könnten sich sonst vervielfachen
+  let budget = MAX_RESOLVED
+  const resolve = (v, depth, seen) => {
+    if (--budget < 0) return undefined
+    if (Array.isArray(v)) return v.map((x) => resolve(x, depth, seen))
+    if (!v || typeof v !== 'object') return v
+    const id = v['@id']
+    if (typeof id === 'string' && Object.keys(v).length === 1 && byId.has(id)) {
+      if (seen.has(id) || depth > 3) return {}
+      return resolve(byId.get(id), depth + 1, new Set([...seen, id]))
+    }
+    const out = {}
+    for (const [k, x] of Object.entries(v)) if (!DROP_KEYS.has(k)) out[k] = resolve(x, depth, seen)
+    return out
+  }
+  const recipes = [...new Set(nodes.filter(isRecipe))].slice(0, 5).map((r) => resolve(r, 0, new Set([r['@id']])))
+  const title = metaContent(html, 'og:title') ?? html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]?.trim()
+  return {
+    recipes,
+    meta: {
+      title: title ? decodeEntities(title) : undefined,
+      image: metaContent(html, 'og:image'),
+      siteName: metaContent(html, 'og:site_name'),
+    },
+  }
 }
 
 function corsHeaders(request, env) {

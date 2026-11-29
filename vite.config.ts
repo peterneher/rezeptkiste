@@ -16,6 +16,13 @@ const manifest = (theme: string, bg: string): Partial<ManifestOptions> => ({
   start_url: './',
   scope: './',
   display: 'standalone',
+  // Android: Links aus dem Browser per „Teilen“ an die App schicken -> Rezept-Import
+  // (Parameternamen wie SHARE_PARAMS in src/lib/recipeImport.ts)
+  share_target: {
+    action: './',
+    method: 'GET',
+    params: { title: 'share_title', text: 'share_text', url: 'share_url' },
+  },
   background_color: bg,
   theme_color: bg,
   icons: [
