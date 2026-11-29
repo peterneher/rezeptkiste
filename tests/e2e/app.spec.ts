@@ -6,7 +6,8 @@ import { cards, expect, newLocalCollection, openRecipe, test } from './fixtures.
  * Wer vorher die Lage eines Griffs misst oder die Maus drückt, greift daneben.
  */
 const planSettled = (page: Page) => page.waitForFunction(() =>
-  !document.getAnimations().some((a) => ((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest('.days')))
+  !document.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.target?.closest('.days')),
+undefined, { timeout: 5000 })
 
 test.describe('Galerie', () => {
   test('neue Installation: leere Sammlung „Privat“ mit Verbinden und Beispielen', async ({ blank }) => {
