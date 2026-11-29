@@ -284,6 +284,9 @@ const imageStore: ImageStore = {
   normalize: normalizeImage,
 }
 
+/** Bild als Bytes (für den Export); undefined = nicht (mehr) im Bildspeicher */
+export const readImageBytes = imageStore.read
+
 // ---------- Filter, Suche, Sortierung ----------
 
 export function setSearch(search: string) {

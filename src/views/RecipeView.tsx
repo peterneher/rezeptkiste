@@ -13,6 +13,7 @@ import { creditLabel } from '../lib/imageSearch.ts'
 import { pantryOf, splitPantry } from '../lib/pantry.ts'
 import { httpUrl } from '../lib/url.ts'
 import { ImageSearchSheet } from '../components/imageSearch.tsx'
+import { RecipeExportSheet } from '../components/export.tsx'
 import { addDays, dayMonth, isoDate, mondayOf, weekdayShort } from '../lib/dates.ts'
 import { back, go } from '../lib/router.ts'
 import { Chip, Empty, Icon, RecipeImage, Sheet, Stepper, toast } from '../components/ui.tsx'
@@ -32,6 +33,7 @@ export function RecipeView({ id }: { id: string }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -235,6 +237,7 @@ export function RecipeView({ id }: { id: string }) {
 
       {!readOnly && <ImageSearchSheet open={searchOpen} onClose={() => setSearchOpen(false)} initialQuery={recipe.name} onPick={onWebImage} />}
       <PlanSheet open={planOpen} onClose={() => setPlanOpen(false)} recipe={recipe} servings={servings} />
+      <RecipeExportSheet open={exportOpen} onClose={() => setExportOpen(false)} recipe={recipe} servings={servings} />
 
       <Sheet open={menuOpen} onClose={() => { setMenuOpen(false); setConfirmDelete(false) }} title={recipe.name}>
         <ul className="list">
@@ -245,6 +248,11 @@ export function RecipeView({ id }: { id: string }) {
               </a>
             </li>
           )}
+          <li>
+            <button className="list-row" onClick={() => { setMenuOpen(false); setExportOpen(true) }}>
+              <Icon name="share" /><span className="grow">{t.export.recipeMenu}</span>
+            </button>
+          </li>
           {!readOnly && <li>
             <button className="list-row" onClick={() => { setMenuOpen(false); fileRef.current?.click() }}>
               <Icon name="camera" /><span className="grow">{t.recipe.addPhoto}</span>

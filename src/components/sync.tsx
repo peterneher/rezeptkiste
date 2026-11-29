@@ -9,6 +9,7 @@ import { getBring, setBring, useBring } from '../lib/bringSettings.ts'
 import { go } from '../lib/router.ts'
 import { locale, messages, useT } from '../lib/i18n.ts'
 import { Chip, Icon, Rich, Sheet, toast } from './ui.tsx'
+import { CollectionExportSheet } from './export.tsx'
 
 const TOKEN_HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/EINRICHTUNG.md'
 
@@ -304,12 +305,13 @@ export function CollectionSheet({ collectionId, onClose }: { collectionId: strin
   const count = useStore((s) => s.collections.length)
   const [connect, setConnect] = useState(false)
   const [invite, setInvite] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [confirm, setConfirm] = useState<'disconnect' | 'remove' | null>(null)
   if (!collectionId || !c) return null
 
   return (
     <>
-      <Sheet open={!connect && !invite} onClose={() => { setConfirm(null); onClose() }} title={`${c.icon} ${c.name}`}>
+      <Sheet open={!connect && !invite && !exporting} onClose={() => { setConfirm(null); onClose() }} title={`${c.icon} ${c.name}`}>
         <p className="hint">
           {c.repo ? (
             <><Rich text={t.sync.connectedWith(c.repo)} />{c.mode === 'read' ? t.sync.readOnlySuffix : ''} · {statusText(st)}</>
@@ -360,6 +362,9 @@ export function CollectionSheet({ collectionId, onClose }: { collectionId: strin
               <Icon name="upload" /><span className="grow">{t.sync.connectRepo}</span>
             </button></li>
           )}
+          <li><button className="list-row" onClick={() => { setConfirm(null); setExporting(true) }}>
+            <Icon name="download" /><span className="grow">{t.export.collectionMenu}</span>
+          </button></li>
           {count > 1 && (
             <li>{confirm === 'remove' ? (
               <button className="list-row danger" onClick={() => { void removeCollection(c.id); onClose(); toast(t.sync.removed) }}>
@@ -375,6 +380,7 @@ export function CollectionSheet({ collectionId, onClose }: { collectionId: strin
       </Sheet>
       <ConnectSheet open={connect} onClose={() => { setConnect(false); onClose() }} collectionId={c.id} />
       <InviteSheet open={invite} onClose={() => setInvite(false)} collectionId={c.id} />
+      <CollectionExportSheet open={exporting} onClose={() => setExporting(false)} collectionId={c.id} />
     </>
   )
 }
