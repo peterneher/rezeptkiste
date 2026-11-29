@@ -133,7 +133,7 @@ export function Gallery() {
       ) : (
         <>
           <p className="result-count">
-            {count > 0 || search ? t.gallery.resultCount(shown.length, recipes.length) : t.common.recipes(recipes.length)}
+            {count > 0 || search.trim() ? t.gallery.resultCount(shown.length, recipes.length) : t.common.recipes(recipes.length)}
           </p>
           {view === 'list' ? (
             <ul className="recipe-list">
