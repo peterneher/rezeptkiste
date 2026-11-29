@@ -52,7 +52,9 @@ export function RecipeEditor({ id }: { id?: string }) {
     const initial = base ? toDraft(base) : undefined
     return { draft: initial, initial, base, restored: false }
   })
-  const recipe = isNew ? state.base : stored
+  // Rezept während des Bearbeitens per Abgleich gelöscht: Eingaben nicht verwerfen –
+  // beim Speichern wird es wieder angelegt
+  const recipe = isNew ? state.base : (stored ?? state.base)
   const initial = state.initial
   const [draft, setDraft] = useState(state.draft)
   const [errors, setErrors] = useState<DraftErrors>({})

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { activeData, addPlanEntry, isReadOnly, removePlanEntry, updatePlanEntry, useStore } from '../lib/store.ts'
 import { addDays, dayMonth, isoDate, mondayOf, parseDate, weekdayLong, weekLabel } from '../lib/dates.ts'
 import { mealLabel, MEALS } from '../lib/labels.ts'
+import { scaleFactor } from '../lib/scale.ts'
 import { useT } from '../lib/i18n.ts'
 import type { Recipe } from '../lib/model.ts'
 import { Chip, Icon, RecipeImage, Sheet, Stepper, toast } from '../components/ui.tsx'
@@ -31,7 +32,7 @@ export function Planner() {
     const items = weekEntries.flatMap(({ e }) => {
       const r = e.recipe ? byId.get(e.recipe) : undefined
       if (!r) return []
-      const f = (e.servings ?? r.servings.amount) / r.servings.amount
+      const f = scaleFactor(r.servings.amount, e.servings ?? r.servings.amount) // fängt Grundmenge 0 ab
       return r.ingredients.flatMap((s) => s.items).map((i) => ({
         name: i.name, unit: i.unit, amount: i.amount != null ? i.amount * f : undefined, recipes: [r.id],
       }))
