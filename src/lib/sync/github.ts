@@ -61,8 +61,10 @@ export class GitHubBackend implements RepoBackend {
 
   async headCommit() {
     const branch = await this.getBranch()
-    // leeres Repo: 409, Branch fehlt: 404
+    // leeres Repo: 409. Branch fehlt (404) ist dagegen ein Fehler – als „leer“ gewertet,
+    // würde der Abgleich die Rezepte auf dem Gerät für im Repo gelöscht halten.
     const { status, data } = await this.req<{ object: { sha: string } }>('GET', `/git/ref/heads/${encodeURIComponent(branch)}`, undefined, [409, 404])
+    if (status === 404) throw new SyncError(t().errors.branchNotFound(branch), 'notfound')
     return status === 200 ? data.object.sha : null
   }
 

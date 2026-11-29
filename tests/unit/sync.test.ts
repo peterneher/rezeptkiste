@@ -3,6 +3,7 @@ import fixture from '../fixtures/legacy-export.json'
 import { convertLegacy } from '../../src/lib/legacyImport.ts'
 import { recipeToMarkdown } from '../../src/lib/format.ts'
 import { FakeRepo } from '../../src/lib/sync/fake.ts'
+import { SyncError } from '../../src/lib/sync/backend.ts'
 import { emptyMeta, rebase, syncCollection, type CollectionData, type ImageStore, type SyncMeta } from '../../src/lib/sync/engine.ts'
 import type { Collection, Recipe } from '../../src/lib/model.ts'
 
@@ -373,6 +374,76 @@ describe('Nur ansehen', () => {
     await viewer.sync()
     expect(viewer.recipe('Linsencurry')!.time_min).toBe(31)
     expect(repo.calls).not.toContain('commit')
+  })
+})
+
+describe('Fehlschläge und Sonderfälle', () => {
+  const failNextCommit = () => {
+    repo.beforeNextCommit = async () => {
+      throw new SyncError('offline', 'offline')
+    }
+  }
+
+  beforeEach(async () => {
+    a.data.recipes = fresh()
+    await a.sync()
+    await b.sync()
+  })
+
+  it('gescheiterter Commit löscht keine Bilder auf dem Gerät', async () => {
+    const key = await a.images.store(new Uint8Array([7, 7]))
+    a.edit('Linsencurry', (r) => ({ ...r, images: [key] }))
+    await a.sync()
+    await b.sync()
+    const bKey = b.recipe('Linsencurry')!.images[0]
+    // A entfernt das Foto, B ändert gleichzeitig etwas anderes und kann dann nicht hochladen
+    a.edit('Linsencurry', (r) => ({ ...r, images: [] }))
+    await a.sync()
+    b.edit('Schnelles Pesto', (r) => ({ ...r, time_min: 12 }))
+    failNextCommit()
+    await expect(b.sync()).rejects.toThrow('offline')
+    expect(b.blobs.has(bKey)).toBe(true) // B verweist noch darauf
+    // beim nächsten Mal klappt es und das Foto verschwindet ordentlich
+    await b.sync()
+    expect(b.recipe('Linsencurry')!.images).toEqual([])
+    expect(b.blobs.has(bKey)).toBe(false)
+  })
+
+  it('gescheiterter Commit räumt schon heruntergeladene Bilder wieder weg', async () => {
+    await repo.write({ 'recipes/linsencurry/image.jpg': new Uint8Array([1, 2]) })
+    b.edit('Schnelles Pesto', (r) => ({ ...r, time_min: 12 }))
+    const before = b.blobs.size
+    failNextCommit()
+    await expect(b.sync()).rejects.toThrow('offline')
+    expect(b.blobs.size).toBe(before)
+  })
+
+  it('Repo plötzlich leer: lokale Rezepte werden neu hochgeladen statt gelöscht', async () => {
+    const count = a.data.recipes.length
+    const empty = new FakeRepo()
+    const c = new Device(empty)
+    c.data = a.data
+    c.meta = a.meta // Stand des alten Repos, das neue ist leer
+    await c.sync()
+    expect(c.data.recipes).toHaveLength(count)
+    expect(empty.paths()).toContain('recipes/linsencurry/recipe.md')
+  })
+
+  it('verändert die Rezept-Objekte des App-Zustands nicht', async () => {
+    const r = { ...fresh()[0], id: 'r-neu00001', name: 'Ganz neu', slug: '' }
+    a.data = { ...a.data, recipes: [...a.data.recipes, r] }
+    await a.sync()
+    expect(r.slug).toBe('')
+    expect(a.recipe('Ganz neu')!.slug).toBe('ganz-neu')
+  })
+
+  it('Verweise auf Bilder, die es auf dem Gerät nicht mehr gibt, werden entfernt', async () => {
+    a.edit('Linsencurry', (r) => ({ ...r, images: ['img-weg'] }))
+    await a.sync()
+    expect(a.recipe('Linsencurry')!.images).toEqual([])
+    repo.calls = []
+    await a.sync()
+    expect(repo.calls).toEqual(['head']) // gilt nicht mehr als lokal geändert
   })
 })
 
