@@ -66,6 +66,7 @@ export function RecipeView({ id }: { id: string }) {
       unit: i.unit,
       recipes: [recipe.id],
     }))
+    if (!items.length) return
     // was man immer im Haus hat (Wasser, Salz …), nicht mit einkaufen
     const { buy, skipped } = splitPantry(items, pantryOf(activeData(getState())))
     if (!buy.length) return toast(t.shop.allInPantry)

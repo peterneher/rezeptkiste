@@ -56,9 +56,9 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Einzelne Zutaten per Einkaufswagen-Knopf in der Zutatenliste (auch im Kochmodus), in der gewählten Portionsmenge. Ein Haken zeigt, was schon auf der Liste steht; nochmal tippen nimmt die Zutat wieder herunter.
 - Abhaken durch Wischen, eigene Einträge möglich.
 - **Immer im Haus**: Zutaten, die man normalerweise da hat (Standard: Wasser, Salz, Pfeffer, Öl, Zucker …), werden beim Einkaufen eines ganzen Rezepts oder der Planwoche übersprungen; die Meldung nennt, was weggelassen wurde. Über den Einkaufswagen an der einzelnen Zutat lassen sie sich weiterhin gezielt einkaufen.
-  - Erkannt werden auch „heißes Wasser“, „frisch gemahlener schwarzer Pfeffer“ oder „Salz und Pfeffer“ – zusammengesetzte Wörter aber nicht („Mineralwasser“ und „Olivenöl“ werden eingekauft).
+  - Erkannt werden auch „heißes Wasser“, „frisch gemahlener schwarzer Pfeffer“, „Öl zum Anbraten“ oder „Salz und Pfeffer“ – zusammengesetzte Wörter und andere Sorten aber nicht („Mineralwasser“, „Olivenöl“ und „weißer Pfeffer“ werden eingekauft).
   - Liste bearbeiten über den Knopf **🏠 Immer im Haus** unten auf der Einkaufsliste: Einträge antippen zum Entfernen, neue ergänzen (mehrere mit Komma), „Standardliste“ stellt die Vorgabe wieder her.
-  - Gilt pro Sammlung und wird mit abgeglichen (`pantry.yaml`).
+  - Gilt pro Sammlung und wird mit abgeglichen (`pantry.yaml`). Die Standardliste ist auf allen Geräten gleich (deutsch), unabhängig von der eingestellten Sprache.
 - Piktogramm pro Eintrag, automatisch aus dem Namen erkannt (z.B. Kirschtomaten → 🍅). Unbekanntes bekommt den Anfangsbuchstaben.
 - **An Bring! senden** (optional): Ein Knopf schickt alle offenen Einträge in eine feste Bring-Liste und hakt sie danach ab. Die Menge steht in Bring als Freitext unter dem Artikel („600 g“).
   - Namen werden dem Bring-Artikelkatalog zugeordnet, damit Bild und Kategorie erscheinen (Ei → Eier, Kirschtomaten → Tomaten mit „Kirschtomaten“ in der Beschreibung).

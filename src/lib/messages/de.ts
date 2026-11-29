@@ -287,8 +287,8 @@ export const de = {
     remove: (name: string) => `${name} entfernen`,
     empty: 'Keine Einträge – es wird immer alles eingekauft.',
     reset: 'Standardliste',
+    resetConfirm: 'Eigene Änderungen verwerfen?',
     resetDone: 'Standardliste wiederhergestellt',
-    defaults: ['Wasser', 'Leitungswasser', 'Eiswasser', 'Salzwasser', 'Salz', 'Pfeffer', 'Öl', 'Speiseöl', 'Zucker'],
   },
   invite: {
     invalid: 'Ungültige Einladung',

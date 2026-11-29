@@ -69,7 +69,7 @@ export function Shopping() {
       )}
 
       <div className="pantry-open">
-        <button className="btn small" onClick={() => setPantryOpen(true)}>🏠 {t.pantry.button(pantryOf({ pantry }).length)}</button>
+        <button className="btn small" onClick={() => setPantryOpen(true)}><span aria-hidden>🏠</span> {t.pantry.button(pantryOf({ pantry }).length)}</button>
       </div>
       <PantrySheet open={pantryOpen} onClose={() => setPantryOpen(false)} />
     </div>
@@ -83,22 +83,41 @@ function PantrySheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   const stored = useStore((s) => activeData(s).pantry)
   const readOnly = useStore((s) => isReadOnly(s))
   const list = pantryOf({ pantry: stored })
+  const isDefault = list.join('|') === defaultPantry().join('|')
   const [text, setText] = useState('')
+  const [confirmReset, setConfirmReset] = useState(false)
+  const chipsRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const add = () => {
     if (!text.trim()) return
     setPantry([...list, ...text.split(',')]) // „Olivenöl, Essig“ -> zwei Einträge
     setText('')
+  }
+  const remove = (i: number) => {
+    setPantry(list.filter((_, j) => j !== i))
+    // Fokus nicht im Nichts lassen: nächster Eintrag, sonst das Eingabefeld
+    setTimeout(() => {
+      const chips = chipsRef.current?.querySelectorAll('button')
+      const next = chips?.[Math.min(i, chips.length - 1)]
+      ;(next ?? inputRef.current)?.focus()
+    })
+  }
+  const reset = () => {
+    if (!confirmReset) return setConfirmReset(true)
+    setPantry(defaultPantry())
+    setConfirmReset(false)
+    toast(t.pantry.resetDone)
   }
   return (
     <Sheet open={open} onClose={onClose} title={t.pantry.title}>
       <p className="hint">{t.pantry.text}</p>
       {readOnly && <p className="hint">{t.common.readOnlyHint}</p>}
       {list.length ? (
-        <div className="chips pantry-chips">
-          {list.map((p) => readOnly
+        <div className="chips pantry-chips" ref={chipsRef}>
+          {list.map((p, i) => readOnly
             ? <Chip key={p}>{p}</Chip>
             : (
-              <button key={p} type="button" className="chip" aria-label={t.pantry.remove(p)} onClick={() => setPantry(list.filter((x) => x !== p))}>
+              <button key={p} type="button" className="chip" aria-label={t.pantry.remove(p)} onClick={() => remove(i)}>
                 {p} <Icon name="close" size={14} />
               </button>
             ))}
@@ -107,10 +126,14 @@ function PantrySheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       {!readOnly && (
         <>
           <form className="add-row pantry-add" onSubmit={(e) => { e.preventDefault(); add() }}>
-            <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t.pantry.placeholder} aria-label={t.pantry.placeholder} enterKeyHint="done" />
+            <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder={t.pantry.placeholder} aria-label={t.pantry.placeholder} enterKeyHint="done" />
             <button className="btn primary square" type="submit" aria-label={t.pantry.add} disabled={!text.trim()}><Icon name="plus" /></button>
           </form>
-          <button className="btn small" onClick={() => { setPantry(defaultPantry()); toast(t.pantry.resetDone) }}>{t.pantry.reset}</button>
+          {!isDefault && (
+            <button className={`btn small ${confirmReset ? 'danger' : ''}`} onClick={reset} onBlur={() => setConfirmReset(false)}>
+              {confirmReset ? t.pantry.resetConfirm : t.pantry.reset}
+            </button>
+          )}
         </>
       )}
     </Sheet>

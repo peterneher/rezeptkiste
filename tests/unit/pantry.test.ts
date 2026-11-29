@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setLanguage } from '../../src/lib/i18n.ts'
 import { cleanPantry, defaultPantry, isPantry, pantryOf, splitPantry } from '../../src/lib/pantry.ts'
 import { pantryToText, parsePantry } from '../../src/lib/sync/files.ts'
 import { mergeSet } from '../../src/lib/sync/merge.ts'
@@ -18,6 +19,29 @@ describe('isPantry', () => {
     expect(isPantry('frisch gemahlener schwarzer Pfeffer', LIST)).toBe(true)
     expect(isPantry('Pfeffer (schwarz)', LIST)).toBe(true)
     expect(isPantry('Öl zum Braten', LIST)).toBe(true)
+  })
+
+  it('Zweck und Hinweis hinter „zum“, „für“ … zählen nicht', () => {
+    expect(isPantry('Öl zum Anbraten', LIST)).toBe(true)
+    expect(isPantry('Salz zum Abschmecken', LIST)).toBe(true)
+    expect(isPantry('Öl für die Form', LIST)).toBe(true)
+    expect(isPantry('heißes Wasser zum Übergießen', LIST)).toBe(true)
+    expect(isPantry('Salz und Pfeffer zum Würzen', LIST)).toBe(true)
+    expect(isPantry('Mehl für die Arbeitsfläche', LIST)).toBe(false)
+  })
+
+  it('Eigenschaftswörter in allen Endungen, Satzzeichen, Unicode-Varianten', () => {
+    expect(isPantry('grobes Salz', LIST)).toBe(true)
+    expect(isPantry('feinem Salz', LIST)).toBe(true)
+    expect(isPantry('kaltem Wasser', LIST)).toBe(true)
+    expect(isPantry('Salz.', LIST)).toBe(true)
+    expect(isPantry('O\u0308l', LIST)).toBe(true) // Ö als O + Trema
+  })
+
+  it('andere Sorten zählen nicht: weißer Pfeffer, Meersalz', () => {
+    expect(isPantry('weißer Pfeffer', LIST)).toBe(false)
+    expect(isPantry('Pfeffer, weiß', LIST)).toBe(false)
+    expect(isPantry('feines Meersalz', LIST)).toBe(false)
   })
 
   it('mehrere Vorratszutaten in einer Zeile', () => {
@@ -62,6 +86,14 @@ describe('splitPantry', () => {
 })
 
 describe('Standardliste', () => {
+  afterEach(() => setLanguage('de'))
+
+  it('ist deutsch, auch bei englischer Oberfläche (gilt für die ganze Sammlung)', () => {
+    setLanguage('en')
+    expect(defaultPantry()).toContain('Salz')
+    expect(defaultPantry()).not.toContain('Salt')
+  })
+
   it('gilt, solange die Sammlung keine eigene Liste hat', () => {
     expect(pantryOf({})).toEqual(defaultPantry())
     expect(defaultPantry()).toContain('Wasser')

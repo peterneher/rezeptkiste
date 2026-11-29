@@ -162,4 +162,5 @@ pantry:
 ```
 
 - Plain names, matched case-insensitively against ingredient names. Descriptive words are ignored (`heißes Wasser`, `frisch gemahlener Pfeffer`), compound words are not (`Mineralwasser` is not `Wasser`).
-- Missing file: the app uses its built-in default list. `pantry: []` means "skip nothing".
+- Words after `zum` / `zur` / `für` count as a note: `Öl zum Anbraten` matches `Öl`.
+- Missing file: the app uses its built-in default list (German, the same on every device). `pantry: []` means "skip nothing".

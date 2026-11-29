@@ -207,6 +207,8 @@ test.describe('Immer im Haus', () => {
 
     await sheet.getByRole('button', { name: 'Salz entfernen', exact: true }).click()
     await expect(sheet.getByRole('button', { name: 'Salz entfernen', exact: true })).toHaveCount(0)
+    // Fokus springt zum nächsten Eintrag
+    await expect(sheet.getByRole('button', { name: 'Pfeffer entfernen', exact: true })).toBeFocused()
     await sheet.getByPlaceholder(/Olivenöl/).fill('Hefe, Ei')
     await sheet.getByRole('button', { name: 'Hinzufügen' }).click()
     await expect(sheet.getByRole('button', { name: 'Hefe entfernen', exact: true })).toBeVisible()
@@ -223,11 +225,14 @@ test.describe('Immer im Haus', () => {
     await expect(app.locator('.shop-row', { hasText: 'Salz' })).toHaveCount(1)
     await expect(app.locator('.shop-row', { hasText: 'Hefe' })).toHaveCount(0)
 
-    // Standardliste wiederherstellen
+    // Standardliste wiederherstellen – mit Rückfrage; danach ist der Knopf überflüssig
     await app.getByRole('button', { name: /Immer im Haus/ }).click()
     await sheet.getByRole('button', { name: 'Standardliste' }).click()
+    await expect(sheet.getByRole('button', { name: 'Hefe entfernen', exact: true })).toBeVisible()
+    await sheet.getByRole('button', { name: 'Eigene Änderungen verwerfen?' }).click()
     await expect(sheet.getByRole('button', { name: 'Salz entfernen', exact: true })).toBeVisible()
     await expect(sheet.getByRole('button', { name: 'Hefe entfernen', exact: true })).toHaveCount(0)
+    await expect(sheet.getByRole('button', { name: /Standardliste|verwerfen/ })).toHaveCount(0)
   })
 
   test('einzelne Vorratszutat lässt sich weiter gezielt einkaufen', async ({ app }) => {

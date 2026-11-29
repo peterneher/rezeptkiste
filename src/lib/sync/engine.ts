@@ -127,6 +127,7 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
   const remoteImages = new Map<string, string>()
   const remoteFiles = new Map<string, { sha: string; text: string }>()
   const brokenIds = new Set<string>()
+  const brokenFiles = new Set<string>()
   const remoteAllPaths = new Set<string>()
 
   if (head === meta.head) {
@@ -180,6 +181,9 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
             remoteFiles.set(path, { sha, text: normalizeFile(path, await backend.readText(sha)) })
           } catch (e) {
             errors.push(`${path}: ${(e as Error).message}`)
+            // kaputte Datei: wie unverändert behandeln und nicht überschreiben (wie bei Rezepten)
+            brokenFiles.add(path)
+            if (known) remoteFiles.set(path, known)
           }
         }
       }
@@ -462,7 +466,9 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
     meta.files[PANTRY_PATH]?.text,
     readOnly ? meta.files[PANTRY_PATH]?.text : data.pantry && pantryToText(data.pantry),
     remoteFiles.get(PANTRY_PATH)?.text,
-    (b, l, r) => pantryToText(mergeSet(parsePantry(b ?? ''), parsePantry(l ?? ''), parsePantry(r ?? ''))),
+    // fehlt die Datei auf einer Seite (gelöscht = zurück zur Standardliste), gewinnt die andere –
+    // sonst würde „gelöscht“ als „alles entfernt“ gewertet
+    (b, l, r) => (l === undefined || r === undefined ? (l ?? r) : pantryToText(mergeSet(parsePantry(b ?? ''), parsePantry(l), parsePantry(r)))),
   )
   applyFile(PANTRY_PATH, pantryFinal)
   const finalPantry = pantryFinal !== undefined ? parsePantry(pantryFinal) : undefined
@@ -486,6 +492,11 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
   }
 
   function applyFile(p: string, final: string | undefined) {
+    if (brokenFiles.has(p)) {
+      // bis die Datei im Repo repariert ist: nichts schreiben, lokale Änderungen bleiben bis dahin auf dem Gerät
+      if (meta.files[p]) newMeta.files[p] = meta.files[p]
+      return
+    }
     const remote = remoteFiles.get(p)
     if (!readOnly && final !== remote?.text) {
       if (final === undefined) deletePath(p)

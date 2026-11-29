@@ -2,38 +2,57 @@
 // Sie werden beim Einkaufen aller Zutaten eines Rezepts oder einer Woche übersprungen.
 // Die Liste gehört zur Sammlung (pantry.yaml); solange sie nie bearbeitet wurde, gilt die Standardliste.
 import type { NewShoppingItem } from './shop.ts'
-import { norm } from './shop.ts'
-import { t } from './i18n.ts'
 
-export const defaultPantry = (): string[] => [...t().pantry.defaults]
+/**
+ * Standardliste – bewusst unabhängig von der Sprache der Oberfläche: Sie gilt für die ganze
+ * Sammlung (auch Geräte mit englischer Oberfläche), und Rezeptinhalte sind deutsch (docs/FORMAT.md).
+ */
+const DEFAULT_PANTRY = [
+  'Wasser', 'Leitungswasser', 'Eiswasser', 'Salzwasser', 'Salz', 'Pfeffer',
+  'Öl', 'Speiseöl', 'Pflanzenöl', 'Rapsöl', 'Sonnenblumenöl', 'Zucker',
+] as const
+
+export const defaultPantry = (): string[] => [...DEFAULT_PANTRY]
 
 /** Vorratsliste einer Sammlung (nie bearbeitet -> Standardliste) */
 export const pantryOf = (d: { pantry?: string[] }) => d.pantry ?? defaultPantry()
 
+/** wie norm() in shop.ts, zusätzlich Unicode vereinheitlicht (Ö als ein Zeichen oder als O + ¨) */
+const key = (s: string) => s.normalize('NFC').trim().toLowerCase()
+
+/** Eigenschaftswörter in allen Endungen: „heiß“, „heißes“, „heißem“ … */
+const ADJECTIVES = [
+  'heiß', 'heiss', 'warm', 'lauwarm', 'kalt', 'eiskalt', 'kochend', 'frisch', 'gemahlen', 'schwarz', 'grob', 'fein', 'neutral',
+]
 /** Beiwörter, die an der Zutat nichts ändern: „heißes Wasser“, „frisch gemahlener schwarzer Pfeffer“ */
 const FILLER = new Set([
-  'etwas', 'wenig', 'ein', 'eine', 'prise', 'schuss', 'nach', 'belieben', 'geschmack', 'evtl', 'evtl.', 'ggf', 'ggf.',
-  'heiß', 'heiss', 'heißes', 'heisses', 'warm', 'warmes', 'lauwarm', 'lauwarmes', 'kalt', 'kaltes', 'eiskalt', 'eiskaltes',
-  'kochend', 'kochendes', 'frisch', 'frisches', 'frischer', 'gemahlen', 'gemahlener', 'schwarz', 'schwarzer',
-  'weiß', 'weißer', 'grob', 'grober', 'fein', 'feiner', 'neutral', 'neutrales', 'aus', 'der', 'mühle', 'zum', 'braten',
+  ...ADJECTIVES.flatMap((a) => ['', 'e', 'em', 'en', 'er', 'es'].map((end) => a + end)),
+  'etwas', 'wenig', 'ein', 'eine', 'einige', 'prise', 'schuss', 'nach', 'belieben', 'geschmack', 'evtl', 'ggf',
+  'aus', 'der', 'mühle',
   'some', 'a', 'pinch', 'of', 'to', 'taste', 'hot', 'cold', 'lukewarm', 'boiling', 'fresh', 'freshly', 'ground',
-  'black', 'white', 'coarse', 'fine', 'for', 'frying',
+  'black', 'coarse', 'fine',
 ])
 /** trennen mehrere Zutaten in einer Zeile: „Salz und Pfeffer“ */
 const JOINERS = new Set(['und', 'oder', 'and', 'or'])
+/** ab hier nur noch Zweck/Hinweis: „Öl zum Anbraten“, „Wasser für den Teig“ */
+const PURPOSE = new Set(['zum', 'zur', 'zu', 'für', 'for'])
 
-/** Teile eines Namens ohne Beiwörter, z. B. „Salz und frisch gemahlener Pfeffer“ -> ['salz', 'pfeffer'] */
+/** Teile eines Namens ohne Beiwörter, z. B. „Salz und frisch gemahlener Pfeffer zum Abschmecken“ -> ['salz', 'pfeffer'] */
 function parts(name: string): string[] {
   const out: string[] = []
   let cur: string[] = []
+  let note = false
   const flush = () => {
     if (cur.length) out.push(cur.join(' '))
     cur = []
+    note = false
   }
-  // „Salz, Pfeffer“ wie „Salz und Pfeffer“; Klammern nur als Worttrenner: „Pfeffer (schwarz)“
-  for (const raw of norm(name).replace(/[,;/&+]/g, ' und ').split(/[\s()]+/)) {
+  // „Salz, Pfeffer“ wie „Salz und Pfeffer“; Klammern und Satzzeichen nur als Worttrenner: „Pfeffer (schwarz)“, „Salz.“
+  for (const raw of key(name).replace(/[,;/&+]/g, ' und ').split(/[\s().!?:"„“”]+/)) {
     if (!raw) continue
     if (JOINERS.has(raw)) flush()
+    else if (note) continue
+    else if (PURPOSE.has(raw)) note = true
     else if (!FILLER.has(raw)) cur.push(raw)
   }
   flush()
@@ -45,9 +64,9 @@ function parts(name: string): string[] {
  * Zusammengesetzte Wörter zählen nicht: „Mineralwasser“ ist kein „Wasser“.
  */
 export function isPantry(name: string, pantry: string[]): boolean {
-  const n = norm(name)
+  const n = key(name)
   if (!n) return false
-  const list = new Set(pantry.flatMap((p) => [norm(p), parts(p).join(' ')]).filter(Boolean))
+  const list = new Set(pantry.flatMap((p) => [key(p), parts(p).join(' ')]).filter(Boolean))
   if (list.has(n)) return true
   const ps = parts(name)
   return ps.length > 0 && ps.every((p) => list.has(p))
@@ -59,7 +78,7 @@ export function splitPantry<T extends NewShoppingItem>(items: T[], pantry: strin
   const skipped = new Map<string, string>()
   for (const it of items) {
     if (isPantry(it.name, pantry)) {
-      if (!skipped.has(norm(it.name))) skipped.set(norm(it.name), it.name.trim())
+      if (!skipped.has(key(it.name))) skipped.set(key(it.name), it.name.trim())
     } else buy.push(it)
   }
   return { buy, skipped: [...skipped.values()] }
@@ -71,8 +90,8 @@ export function cleanPantry(list: string[]): string[] {
   const out: string[] = []
   for (const raw of list) {
     const s = raw.trim()
-    if (!s || seen.has(norm(s))) continue
-    seen.add(norm(s))
+    if (!s || seen.has(key(s))) continue
+    seen.add(key(s))
     out.push(s)
   }
   return out

@@ -278,8 +278,8 @@ export const en: Messages = {
     remove: (name: string) => `Remove ${name}`,
     empty: 'No entries – everything is always added.',
     reset: 'Default list',
+    resetConfirm: 'Discard your changes?',
     resetDone: 'Default list restored',
-    defaults: ['Water', 'Tap water', 'Ice water', 'Salt', 'Pepper', 'Oil', 'Cooking oil', 'Sugar'],
   },
   invite: {
     invalid: 'Invalid invitation',
