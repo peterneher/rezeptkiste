@@ -269,6 +269,18 @@ export const en: Messages = {
     reopen: 'Mark as open',
     check: 'Check off',
   },
+  pantry: {
+    button: (n: number) => `Always at home (${n})`,
+    title: 'Always at home',
+    text: 'These ingredients are skipped when you shop all ingredients of a recipe or the week. You can still add them one by one with the cart next to the ingredient. The list applies to the whole collection.',
+    placeholder: 'Add, e.g. olive oil',
+    add: 'Add',
+    remove: (name: string) => `Remove ${name}`,
+    empty: 'No entries – everything is always added.',
+    reset: 'Default list',
+    resetConfirm: 'Discard your changes?',
+    resetDone: 'Default list restored',
+  },
   invite: {
     invalid: 'Invalid invitation',
     title: (name: string) => `Invitation: ${name}`,
@@ -335,6 +347,8 @@ export const en: Messages = {
     sendAria: (name: string) => `Send ${name} to Bring!`,
     directTitle: 'Send ingredients straight to Bring!',
     listTitle: 'Add ingredients to the shopping list',
+    skipped: (names: string[]) => ` – without ${names.join(', ')} (always at home)`,
+    allInPantry: 'All ingredients are always at home – nothing added',
   },
   editor: {
     restored: 'Unsaved changes restored',

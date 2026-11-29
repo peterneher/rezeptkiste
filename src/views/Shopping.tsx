@@ -1,9 +1,10 @@
 import { useRef, useState, type PointerEvent } from 'react'
 import { Picto } from '../components/Picto.tsx'
-import { activeData, addToShopping, clearDoneShopping, isReadOnly, removeShopping, toggleShopping, useStore } from '../lib/store.ts'
+import { activeData, addToShopping, clearDoneShopping, isReadOnly, removeShopping, setPantry, toggleShopping, useStore } from '../lib/store.ts'
 import { formatAmount } from '../lib/scale.ts'
 import type { ShoppingItem } from '../lib/model.ts'
-import { Empty, Icon } from '../components/ui.tsx'
+import { Chip, Empty, Icon, Sheet, toast } from '../components/ui.tsx'
+import { defaultPantry, pantryOf } from '../lib/pantry.ts'
 import { BringSendButton } from '../components/bring.tsx'
 import { useT } from '../lib/i18n.ts'
 
@@ -12,6 +13,8 @@ export function Shopping() {
   const items = useStore((s) => activeData(s).shopping)
   const recipes = useStore((s) => activeData(s).recipes)
   const [text, setText] = useState('')
+  const [pantryOpen, setPantryOpen] = useState(false)
+  const pantry = useStore((s) => activeData(s).pantry)
   const readOnly = useStore((s) => isReadOnly(s))
   const open = items.filter((i) => !i.done)
   const done = items.filter((i) => i.done)
@@ -64,7 +67,76 @@ export function Shopping() {
           )}
         </>
       )}
+
+      <div className="pantry-open">
+        <button className="btn small" onClick={() => setPantryOpen(true)}><span aria-hidden>🏠</span> {t.pantry.button(pantryOf({ pantry }).length)}</button>
+      </div>
+      <PantrySheet open={pantryOpen} onClose={() => setPantryOpen(false)} />
     </div>
+  )
+}
+
+/** „Immer im Haus“ bearbeiten – gilt für die ganze Sammlung */
+function PantrySheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT()
+  // gespeicherte Liste auswählen (stabil), Standardliste erst hier einsetzen
+  const stored = useStore((s) => activeData(s).pantry)
+  const readOnly = useStore((s) => isReadOnly(s))
+  const list = pantryOf({ pantry: stored })
+  const isDefault = list.join('|') === defaultPantry().join('|')
+  const [text, setText] = useState('')
+  const [confirmReset, setConfirmReset] = useState(false)
+  const chipsRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const add = () => {
+    if (!text.trim()) return
+    setPantry([...list, ...text.split(',')]) // „Olivenöl, Essig“ -> zwei Einträge
+    setText('')
+  }
+  const remove = (i: number) => {
+    setPantry(list.filter((_, j) => j !== i))
+    // Fokus nicht im Nichts lassen: nächster Eintrag, sonst das Eingabefeld
+    setTimeout(() => {
+      const chips = chipsRef.current?.querySelectorAll('button')
+      const next = chips?.[Math.min(i, chips.length - 1)]
+      ;(next ?? inputRef.current)?.focus()
+    })
+  }
+  const reset = () => {
+    if (!confirmReset) return setConfirmReset(true)
+    setPantry(defaultPantry())
+    setConfirmReset(false)
+    toast(t.pantry.resetDone)
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title={t.pantry.title}>
+      <p className="hint">{t.pantry.text}</p>
+      {readOnly && <p className="hint">{t.common.readOnlyHint}</p>}
+      {list.length ? (
+        <div className="chips pantry-chips" ref={chipsRef}>
+          {list.map((p, i) => readOnly
+            ? <Chip key={p}>{p}</Chip>
+            : (
+              <button key={p} type="button" className="chip" aria-label={t.pantry.remove(p)} onClick={() => remove(i)}>
+                {p} <Icon name="close" size={14} />
+              </button>
+            ))}
+        </div>
+      ) : <p className="hint">{t.pantry.empty}</p>}
+      {!readOnly && (
+        <>
+          <form className="add-row pantry-add" onSubmit={(e) => { e.preventDefault(); add() }}>
+            <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder={t.pantry.placeholder} aria-label={t.pantry.placeholder} enterKeyHint="done" />
+            <button className="btn primary square" type="submit" aria-label={t.pantry.add} disabled={!text.trim()}><Icon name="plus" /></button>
+          </form>
+          {!isDefault && (
+            <button className={`btn small ${confirmReset ? 'danger' : ''}`} onClick={reset} onBlur={() => setConfirmReset(false)}>
+              {confirmReset ? t.pantry.resetConfirm : t.pantry.reset}
+            </button>
+          )}
+        </>
+      )}
+    </Sheet>
   )
 }
 

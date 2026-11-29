@@ -278,6 +278,18 @@ export const de = {
     reopen: 'Wieder offen',
     check: 'Abhaken',
   },
+  pantry: {
+    button: (n: number) => `Immer im Haus (${n})`,
+    title: 'Immer im Haus',
+    text: 'Diese Zutaten werden übersprungen, wenn alle Zutaten eines Rezepts oder der Woche eingekauft werden. Einzeln lassen sie sich weiter über den Einkaufswagen an der Zutat hinzufügen. Die Liste gilt für die ganze Sammlung.',
+    placeholder: 'Hinzufügen, z.B. Olivenöl',
+    add: 'Hinzufügen',
+    remove: (name: string) => `${name} entfernen`,
+    empty: 'Keine Einträge – es wird immer alles eingekauft.',
+    reset: 'Standardliste',
+    resetConfirm: 'Eigene Änderungen verwerfen?',
+    resetDone: 'Standardliste wiederhergestellt',
+  },
   invite: {
     invalid: 'Ungültige Einladung',
     title: (name: string) => `Einladung: ${name}`,
@@ -346,6 +358,9 @@ export const de = {
     sendAria: (name: string) => `${name} an Bring! senden`,
     directTitle: 'Zutaten direkt an Bring! senden',
     listTitle: 'Zutaten auf die Einkaufsliste',
+    /** an die Meldung angehängt: übersprungene Zutaten */
+    skipped: (names: string[]) => ` – ohne ${names.join(', ')} (immer im Haus)`,
+    allInPantry: 'Alle Zutaten sind immer im Haus – nichts hinzugefügt',
   },
   editor: {
     restored: 'Nicht gespeicherte Änderungen wiederhergestellt',

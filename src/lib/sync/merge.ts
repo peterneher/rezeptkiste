@@ -75,3 +75,24 @@ export function mergeById<T extends { id: string }>(base: T[], local: T[], remot
   }
   return { value: out, conflicts }
 }
+
+/**
+ * Listen ohne id (Vorrat) als Menge zusammenführen (ohne Groß/Klein): was eine Seite
+ * hinzugefügt hat, kommt dazu; was eine Seite entfernt hat, fällt weg.
+ */
+export function mergeSet(base: string[], local: string[], remote: string[]): string[] {
+  const key = (s: string) => s.trim().toLowerCase()
+  const B = new Set(base.map(key))
+  const L = new Set(local.map(key))
+  const R = new Set(remote.map(key))
+  const keep = (k: string) => (L.has(k) && R.has(k)) || (!B.has(k) && (L.has(k) || R.has(k)))
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const s of [...remote, ...local]) {
+    const k = key(s)
+    if (seen.has(k) || !keep(k)) continue
+    seen.add(k)
+    out.push(s)
+  }
+  return out
+}

@@ -17,7 +17,8 @@ Field names are English; all content (names, steps, units, tags) is German.
 │       └── image-2.jpg …    optional further images
 ├── plans/
 │   └── <YYYY>-W<ww>.yaml    one file per ISO week, e.g. 2026-W48.yaml
-└── shopping-list.yaml
+├── shopping-list.yaml
+└── pantry.yaml              optional: ingredients that are always at home
 ```
 
 - `<slug>`: lowercase, `a-z0-9-` only, umlauts transliterated (`ä→ae`, `ö→oe`, `ü→ue`, `ß→ss`). Folder names may change; recipes are referenced by `id`, never by folder.
@@ -147,3 +148,19 @@ items:
 
 - `id`: `s-` + 8 random chars. Keep existing ids; omit it for new items.
 - Metric amounts are stored in `g` / `ml` (the app shows kg / l from 1000 on).
+
+## pantry.yaml
+
+Optional. Ingredients the household usually has at home. The app skips them when all ingredients of a recipe or a planned week are added to the shopping list (they can still be added one by one).
+
+```yaml
+pantry:
+  - Wasser
+  - Salz
+  - Pfeffer
+  - Öl
+```
+
+- Plain names, matched case-insensitively against ingredient names. Descriptive words are ignored (`heißes Wasser`, `frisch gemahlener Pfeffer`), compound words are not (`Mineralwasser` is not `Wasser`).
+- Words after `zum` / `zur` / `für` count as a note: `Öl zum Anbraten` matches `Öl`.
+- Missing file: the app uses its built-in default list (German, the same on every device). `pantry: []` means "skip nothing".

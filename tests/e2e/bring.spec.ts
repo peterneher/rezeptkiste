@@ -79,14 +79,15 @@ test.describe('Bring!', () => {
     await app.getByRole('link', { name: /Einkauf/ }).click()
     await app.locator('.shop-row', { hasText: 'Hefe' }).getByRole('button', { name: 'Abhaken' }).click()
     await app.getByRole('button', { name: 'An Bring! senden (Zuhause)' }).click()
-    await expect(app.getByText('4 Einträge an „Zuhause“ gesendet')).toBeVisible()
+    await expect(app.getByText('3 Einträge an „Zuhause“ gesendet')).toBeVisible()
 
     // nur offene Einträge, Menge als Freitext; danach abgehakt
     expect(sent).toHaveLength(1)
     expect(sent[0].list).toBe('list-zuhause-1')
     expect(sent[0].items).toContainEqual({ name: 'Mehl', spec: '600 g' })
+    expect(sent[0].items.map((i) => i.name)).not.toContain('Salz') // immer im Haus
     expect(sent[0].items.map((i) => i.name)).not.toContain('Hefe')
-    await expect(app.getByText('Erledigt (5)')).toBeVisible()
+    await expect(app.getByText('Erledigt (4)')).toBeVisible()
     await expect(app.getByRole('button', { name: /An Bring! senden/ })).toHaveCount(0)
 
     // Liste wechseln

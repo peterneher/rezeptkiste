@@ -58,11 +58,12 @@ export function useShop() {
   const readOnly = useStore((s) => isReadOnly(s))
   const direct = bringDirect(bring)
   const [busy, setBusy] = useState(false)
-  const shop = async (items: NewShoppingItem[], what: string): Promise<ShopResult> => {
+  /** skipped: übersprungene Zutaten (immer im Haus) – werden in der Meldung genannt */
+  const shop = async (items: NewShoppingItem[], what: string, skipped: string[] = []): Promise<ShopResult> => {
     setBusy(true)
     try {
       const r = await shopIngredients(items, { bring, canList: !isReadOnly(getState()), addToList: addToShopping })
-      toast(shopMessage(r, what))
+      toast(shopMessage(r, what) + (skipped.length && r.to !== 'none' ? messages().shop.skipped(skipped) : ''))
       return r
     } finally {
       setBusy(false)

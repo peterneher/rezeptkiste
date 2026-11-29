@@ -461,3 +461,102 @@ describe('rebase', () => {
     expect(out.plan).toBe(synced.plan)
   })
 })
+
+describe('Immer im Haus (pantry.yaml)', () => {
+  it('nie bearbeitet: keine Datei im Repo, es bleibt bei der Standardliste', async () => {
+    a.data.recipes = fresh()
+    await a.sync()
+    expect(repo.paths()).not.toContain('pantry.yaml')
+    expect(a.data.pantry).toBeUndefined()
+  })
+
+  it('wird geteilt und gleichzeitige Änderungen werden zusammengeführt', async () => {
+    a.data = { ...a.data, pantry: ['Wasser', 'Salz', 'Pfeffer'] }
+    const r = await a.sync()
+    expect(repo.text('pantry.yaml')).toBe('pantry:\n  - Wasser\n  - Salz\n  - Pfeffer\n')
+    expect(repo.commits.get(repo.head!)!.message).toContain('Vorrat')
+    expect(r.committed).toBe(true)
+    await b.sync()
+    expect(b.data.pantry).toEqual(['Wasser', 'Salz', 'Pfeffer'])
+
+    a.data = { ...a.data, pantry: ['Wasser', 'Salz', 'Pfeffer', 'Olivenöl'] }
+    b.data = { ...b.data, pantry: ['Wasser', 'Pfeffer'] }
+    await a.sync()
+    await b.sync()
+    await a.sync()
+    expect(b.data.pantry).toEqual(['Wasser', 'Pfeffer', 'Olivenöl'])
+    expect(a.data.pantry).toEqual(b.data.pantry)
+  })
+
+  it('eine bewusst geleerte Liste bleibt leer', async () => {
+    a.data = { ...a.data, pantry: [] }
+    await a.sync()
+    expect(repo.text('pantry.yaml')).toBe('pantry: []\n')
+    await b.sync()
+    expect(b.data.pantry).toEqual([])
+  })
+
+  it('Nur ansehen: übernimmt die Liste, lädt eigene Änderungen nie hoch', async () => {
+    a.data = { ...a.data, pantry: ['Salz'] }
+    await a.sync()
+    const viewer = new Device(repo, true)
+    await viewer.sync()
+    expect(viewer.data.pantry).toEqual(['Salz'])
+    viewer.data = { ...viewer.data, pantry: ['Heimlich'] }
+    repo.calls = []
+    await viewer.sync()
+    expect(repo.calls).not.toContain('commit')
+    expect(repo.text('pantry.yaml')).toBe('pantry:\n  - Salz\n')
+  })
+
+  it('im Repo gelöscht: zurück zur Standardliste', async () => {
+    a.data = { ...a.data, pantry: ['Salz', 'Pfeffer'] }
+    await a.sync()
+    await repo.write({ 'pantry.yaml': null })
+    await a.sync()
+    expect(a.data.pantry).toBeUndefined()
+    expect(repo.paths()).not.toContain('pantry.yaml')
+  })
+
+  it('im Repo gelöscht, lokal gleichzeitig bearbeitet: die Bearbeitung gewinnt', async () => {
+    a.data = { ...a.data, pantry: ['Salz', 'Pfeffer'] }
+    await a.sync()
+    await repo.write({ 'pantry.yaml': null })
+    a.data = { ...a.data, pantry: ['Salz', 'Pfeffer', 'Zucker'] }
+    await a.sync()
+    expect(a.data.pantry).toEqual(['Salz', 'Pfeffer', 'Zucker'])
+    expect(repo.text('pantry.yaml')).toBe('pantry:\n  - Salz\n  - Pfeffer\n  - Zucker\n')
+  })
+
+  it('kaputte Datei im Repo: bisherige Liste bleibt, Datei wird nicht überschrieben', async () => {
+    a.data = { ...a.data, pantry: ['Salz', 'Pfeffer'] }
+    await a.sync()
+    const broken = 'pantry: [Salz\n'
+    await repo.write({ 'pantry.yaml': broken })
+    a.data = { ...a.data, pantry: ['Salz', 'Pfeffer', 'Zucker'] }
+    const r = await a.sync()
+    expect(r.errors.some((e) => e.startsWith('pantry.yaml'))).toBe(true)
+    expect(repo.text('pantry.yaml')).toBe(broken)
+    expect(a.data.pantry).toEqual(['Salz', 'Pfeffer', 'Zucker'])
+    // repariert: die lokale Änderung wird nachgeholt
+    await repo.write({ 'pantry.yaml': 'pantry:\n  - Salz\n  - Pfeffer\n' })
+    await a.sync()
+    expect(repo.text('pantry.yaml')).toBe('pantry:\n  - Salz\n  - Pfeffer\n  - Zucker\n')
+  })
+
+  it('kaputte Einkaufsliste im Repo: lokale Liste bleibt erhalten', async () => {
+    a.data = { ...a.data, shopping: [{ id: 's-1', name: 'Milch', done: false }] }
+    await a.sync()
+    await repo.write({ 'shopping-list.yaml': 'items: [ { name: Milch\n' })
+    await a.sync()
+    expect(a.data.shopping.map((i) => i.name)).toEqual(['Milch'])
+    expect(repo.text('shopping-list.yaml')).toBe('items: [ { name: Milch\n')
+  })
+
+  it('rebase: während des Abgleichs geänderte Liste bleibt erhalten', () => {
+    const snapshot: CollectionData = { recipes: [], plan: {}, shopping: [], pantry: ['Salz'] }
+    const synced: CollectionData = { ...snapshot, pantry: ['Salz', 'Essig'] }
+    expect(rebase(snapshot, synced, { ...snapshot }).pantry).toEqual(['Salz', 'Essig'])
+    expect(rebase(snapshot, synced, { ...snapshot, pantry: ['Öl'] }).pantry).toEqual(['Öl'])
+  })
+})

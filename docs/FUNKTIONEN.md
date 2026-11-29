@@ -55,6 +55,10 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Aus einzelnen Rezepten oder der ganzen Planwoche, gleiche Zutaten werden zusammengefasst.
 - Einzelne Zutaten per Einkaufswagen-Knopf in der Zutatenliste (auch im Kochmodus), in der gewählten Portionsmenge. Ein Haken zeigt, was schon auf der Liste steht; nochmal tippen nimmt die Zutat wieder herunter.
 - Abhaken durch Wischen, eigene Einträge möglich.
+- **Immer im Haus**: Zutaten, die man normalerweise da hat (Standard: Wasser, Salz, Pfeffer, Öl, Zucker …), werden beim Einkaufen eines ganzen Rezepts oder der Planwoche übersprungen; die Meldung nennt, was weggelassen wurde. Über den Einkaufswagen an der einzelnen Zutat lassen sie sich weiterhin gezielt einkaufen.
+  - Erkannt werden auch „heißes Wasser“, „frisch gemahlener schwarzer Pfeffer“, „Öl zum Anbraten“ oder „Salz und Pfeffer“ – zusammengesetzte Wörter und andere Sorten aber nicht („Mineralwasser“, „Olivenöl“ und „weißer Pfeffer“ werden eingekauft).
+  - Liste bearbeiten über den Knopf **🏠 Immer im Haus** unten auf der Einkaufsliste: Einträge antippen zum Entfernen, neue ergänzen (mehrere mit Komma), „Standardliste“ stellt die Vorgabe wieder her.
+  - Gilt pro Sammlung und wird mit abgeglichen (`pantry.yaml`). Die Standardliste ist auf allen Geräten gleich (deutsch), unabhängig von der eingestellten Sprache.
 - Piktogramm pro Eintrag, automatisch aus dem Namen erkannt (z.B. Kirschtomaten → 🍅). Unbekanntes bekommt den Anfangsbuchstaben.
 - **An Bring! senden** (optional): Ein Knopf schickt alle offenen Einträge in eine feste Bring-Liste und hakt sie danach ab. Die Menge steht in Bring als Freitext unter dem Artikel („600 g“).
   - Namen werden dem Bring-Artikelkatalog zugeordnet, damit Bild und Kategorie erscheinen (Ei → Eier, Kirschtomaten → Tomaten mit „Kirschtomaten“ in der Beschreibung).
@@ -73,7 +77,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 ### Abgleich mit GitHub (umgesetzt)
 - Sammlung verbinden per Einladung (QR-Code scannen oder Link einfügen) oder direkt mit Repo + Zugangsschlüssel. Einrichtung: [EINRICHTUNG.md](EINRICHTUNG.md).
 - Automatischer Abgleich: beim Öffnen, kurz nach jeder Änderung, jede Minute. Status unter dem Sammlungsnamen, Tippen gleicht sofort ab.
-- Drei-Wege-Zusammenführung: Rezepte pro Feld, Wochenplan und Einkaufsliste pro Eintrag. Fotos werden mit übertragen.
+- Drei-Wege-Zusammenführung: Rezepte pro Feld, Wochenplan und Einkaufsliste pro Eintrag, „Immer im Haus“ als Menge (Hinzugefügtes und Entferntes beider Seiten bleibt). Fotos werden mit übertragen.
 - Ein Commit pro Abgleich. Hat jemand zwischendurch geschrieben, wird neu eingelesen und erneut versucht.
 - „Nur ansehen“: Änderungen auf dem Gerät gesperrt, es wird nie hochgeladen.
 - Fehlerhafte Dateien im Repo werden gemeldet, aber nicht überschrieben oder gelöscht.

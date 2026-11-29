@@ -614,6 +614,9 @@ button.chip:active { transform: scale(.96); }
 .shop-done { margin-top: 22px; }
 .shop-done .row { padding: 0 var(--gutter) 8px; }
 .shop-done h2 { font-size: 1rem; color: var(--ink-2); }
+.pantry-open { display: flex; justify-content: center; padding: 22px var(--gutter) 8px; }
+.pantry-chips { margin: 4px 0 6px; }
+.pantry-add.add-row { padding: 12px 0; }
 
 /* ---------- Mehr ---------- */
 .panel { background: var(--surface); border-radius: var(--radius); margin: 0 var(--gutter) 14px; padding: 16px; box-shadow: var(--shadow); }

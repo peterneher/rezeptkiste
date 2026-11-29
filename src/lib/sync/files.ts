@@ -116,3 +116,24 @@ export function parseShopping(text: string): ShoppingItem[] {
   return out.map((i) => ({ ...i, done: i.done ?? false }))
 }
 
+
+// ---------- Immer im Haus (Vorrat) ----------
+
+export const PANTRY_PATH = 'pantry.yaml'
+
+export function pantryToText(list: string[]): string {
+  return YAML.stringify({ pantry: list }, { lineWidth: 0 })
+}
+
+export function parsePantry(text: string): string[] {
+  const o = asObject(YAML.parse(text))
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const v of Array.isArray(o.pantry) ? o.pantry : []) {
+    const s = typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : ''
+    if (!s || seen.has(s.toLowerCase())) continue
+    seen.add(s.toLowerCase())
+    out.push(s)
+  }
+  return out
+}
