@@ -1,11 +1,14 @@
-import { useMemo, useState } from 'react'
-import { activeData, addPlanEntry, isReadOnly, removePlanEntry, updatePlanEntry, useStore } from '../lib/store.ts'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  activeData, addPlanEntry, isReadOnly, movePlanEntry, removePlanEntry, swapPlanEntries, updatePlanEntry, useStore,
+} from '../lib/store.ts'
+import type { PlanRef } from '../lib/plan.ts'
 import { addDays, dayMonth, isoDate, mondayOf, parseDate, weekdayLong, weekLabel } from '../lib/dates.ts'
 import { mealLabel, MEALS } from '../lib/labels.ts'
 import { scaleFactor } from '../lib/scale.ts'
 import { useT } from '../lib/i18n.ts'
-import type { Recipe } from '../lib/model.ts'
-import { Chip, Icon, RecipeImage, Sheet, Stepper, toast } from '../components/ui.tsx'
+import type { PlanEntry, Recipe } from '../lib/model.ts'
+import { Chip, Icon, RecipeImage, Rich, Sheet, Stepper, toast } from '../components/ui.tsx'
 import { useShop } from '../components/bring.tsx'
 import { pantryOf, splitPantry } from '../lib/pantry.ts'
 
@@ -26,6 +29,35 @@ export function Planner() {
   const todayIso = isoDate(new Date())
   const byId = useMemo(() => new Map(data.recipes.map((r) => [r.id, r])), [data.recipes])
   const label = weekLabel(monday)
+
+  // Verschiebe-Modus: Eintrag gewählt, dann Zieltag oder Tauschpartner antippen (auch in anderen Wochen)
+  const [moving, setMoving] = useState<PlanRef | null>(null)
+  const movingEntry = moving ? data.plan[moving.date]?.find((e) => e.id === moving.id) : undefined
+  const isMoving = !!movingEntry && !readOnly
+  useEffect(() => {
+    if (!isMoving) return
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setMoving(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isMoving])
+
+  const entryName = (e: PlanEntry) => {
+    const r = e.recipe ? byId.get(e.recipe) : undefined
+    return r?.name ?? e.text ?? t.planner.missingRecipe
+  }
+  const moveTo = (to: string) => {
+    if (!moving) return
+    movePlanEntry(moving, to)
+    setMoving(null)
+    const d = parseDate(to)
+    toast(t.planner.moved(`${weekdayLong(d)}, ${dayMonth(d)}`))
+  }
+  const swapWith = (other: PlanRef) => {
+    if (!moving) return
+    swapPlanEntries(moving, other)
+    setMoving(null)
+    toast(t.planner.swapped)
+  }
 
   const weekEntries = days.flatMap((d) => (data.plan[isoDate(d)] ?? []).map((e) => ({ date: isoDate(d), e })))
 
@@ -59,20 +91,47 @@ export function Planner() {
       </div>
 
       {readOnly && <p className="hint center">{t.common.readOnlyHint}</p>}
-      <ol className={readOnly ? 'days is-readonly' : 'days'}>
+      {isMoving && (
+        <div className="move-bar" role="status">
+          <span><Rich text={t.planner.moving(entryName(movingEntry))} /></span>
+          <button className="btn small" onClick={() => setMoving(null)}>{t.common.cancel}</button>
+        </div>
+      )}
+      <ol className={['days', readOnly && 'is-readonly', isMoving && 'is-moving'].filter(Boolean).join(' ')}>
         {days.map((d) => {
           const iso = isoDate(d)
           const entries = [...(data.plan[iso] ?? [])].sort((a, b) => mealOrder(a.meal) - mealOrder(b.meal))
+          const isSource = isMoving && moving!.date === iso
           return (
             <li key={iso} className={`day ${iso === todayIso ? 'is-today' : ''} ${iso < todayIso ? 'is-past' : ''}`}>
               <div className="day-head">
                 <span className="day-name">{weekdayLong(d)}</span>
                 <span className="day-date">{dayMonth(d)}</span>
-                <button className="icon-btn small" onClick={() => setAddFor(iso)} aria-label={t.planner.addMeal(weekdayLong(d))}>
-                  <Icon name="plus" size={18} />
-                </button>
+                {!isMoving && (
+                  <button className="icon-btn small" onClick={() => setAddFor(iso)} aria-label={t.planner.addMeal(weekdayLong(d))}>
+                    <Icon name="plus" size={18} />
+                  </button>
+                )}
               </div>
-              {entries.length === 0 ? (
+              {isMoving ? (
+                <>
+                  {entries.length > 0 && (
+                    <ul className="day-entries">
+                      {entries.map((e) => (
+                        <MovingRow key={e.id} entry={e} recipe={e.recipe ? byId.get(e.recipe) : undefined}
+                          state={e.id === moving!.id ? 'source' : isSource ? 'idle' : 'target'}
+                          onCancel={() => setMoving(null)} onSwap={() => swapWith({ date: iso, id: e.id })} />
+                      ))}
+                    </ul>
+                  )}
+                  {!isSource && (
+                    <button className="day-drop" onClick={() => moveTo(iso)}
+                      aria-label={`${t.planner.moveHere}: ${weekdayLong(d)}, ${dayMonth(d)}`}>
+                      {t.planner.moveHere}
+                    </button>
+                  )}
+                </>
+              ) : entries.length === 0 ? (
                 <button className="day-empty" onClick={() => setAddFor(iso)}>{t.planner.planDinner}</button>
               ) : (
                 <ul className="day-entries">
@@ -101,6 +160,10 @@ export function Planner() {
                           <Stepper value={e.servings ?? r.servings.amount} label={t.common.servings}
                             onChange={(v) => updatePlanEntry(iso, e.id, { servings: v })} />
                         )}
+                        <button className="icon-btn small" onClick={() => setMoving({ date: iso, id: e.id })}
+                          aria-label={t.planner.move(entryName(e))}>
+                          <Icon name="move" size={16} />
+                        </button>
                         <button className="icon-btn small" onClick={() => removePlanEntry(iso, e.id)} aria-label={t.common.remove}>
                           <Icon name="close" size={16} />
                         </button>
@@ -122,6 +185,43 @@ export function Planner() {
 
       <AddSheet date={addFor} onClose={() => setAddFor(null)} recipes={data.recipes} />
     </div>
+  )
+}
+
+/** Eintrag im Verschiebe-Modus: der gewählte (antippen = abbrechen), Tauschpartner oder unbeteiligt */
+function MovingRow({ entry, recipe, state, onCancel, onSwap }: {
+  entry: PlanEntry
+  recipe?: Recipe
+  state: 'source' | 'target' | 'idle'
+  onCancel: () => void
+  onSwap: () => void
+}) {
+  const t = useT()
+  const name = recipe?.name ?? entry.text ?? t.planner.missingRecipe
+  const content = (
+    <>
+      {recipe ? <RecipeImage recipe={recipe} className="thumb" />
+        : <span className="thumb thumb-text" aria-hidden="true">📝</span>}
+      <span className="plan-text">
+        <small>{mealLabel(entry.meal)}</small>
+        <span>{name}</span>
+      </span>
+    </>
+  )
+  return (
+    <li className={`plan-entry is-${state}`}>
+      {state === 'idle' ? (
+        <div className="plan-link">{content}</div>
+      ) : (
+        <button className="plan-link" onClick={state === 'source' ? onCancel : onSwap}
+          aria-label={state === 'source' ? `${t.common.cancel}: ${t.planner.move(name)}` : t.planner.swapWith(name)}>
+          {content}
+          <span className="plan-action" aria-hidden="true">
+            {state === 'source' ? <Icon name="close" size={16} /> : <><Icon name="move" size={16} /> {t.planner.swap}</>}
+          </span>
+        </button>
+      )}
+    </li>
   )
 }
 

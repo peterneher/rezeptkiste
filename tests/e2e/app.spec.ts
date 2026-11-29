@@ -266,6 +266,52 @@ test.describe('Wochenplan', () => {
     await app.getByRole('button', { name: /„Reste“ als Notiz/ }).click()
     await expect(app.locator('.plan-entry', { hasText: 'Reste' })).toBeVisible()
   })
+
+  test('Einträge zwischen Tagen verschieben und tauschen', async ({ app }) => {
+    await app.getByRole('link', { name: /Woche/ }).click()
+    await app.getByRole('button', { name: 'Nächste Woche' }).click()
+    for (const note of ['Reste', 'Pizza']) {
+      await app.locator('.day-empty').first().click()
+      await app.getByPlaceholder(/Rezept suchen oder Notiz/).fill(note)
+      await app.getByRole('button', { name: `„${note}“ als Notiz eintragen` }).click()
+    }
+    const day = (i: number) => app.locator('.days > .day').nth(i)
+    await expect(day(0)).toContainText('Reste')
+    await expect(day(1)).toContainText('Pizza')
+
+    // verschieben: Montag → Mittwoch
+    await app.getByRole('button', { name: 'Reste verschieben' }).click()
+    await expect(app.locator('.move-bar')).toContainText('Reste verschieben')
+    await day(2).getByRole('button', { name: /Hierher verschieben/ }).click()
+    await expect(day(0)).not.toContainText('Reste')
+    await expect(day(2)).toContainText('Reste')
+
+    // tauschen: Dienstag ↔ Mittwoch
+    await app.getByRole('button', { name: 'Pizza verschieben' }).click()
+    await app.getByRole('button', { name: 'Mit Reste tauschen' }).click()
+    await expect(day(1)).toContainText('Reste')
+    await expect(day(2)).toContainText('Pizza')
+
+    // abbrechen ändert nichts
+    await app.getByRole('button', { name: 'Pizza verschieben' }).click()
+    await app.locator('.move-bar').getByRole('button', { name: 'Abbrechen' }).click()
+    await expect(app.locator('.move-bar')).toHaveCount(0)
+    await app.getByRole('button', { name: 'Pizza verschieben' }).click()
+    await app.keyboard.press('Escape')
+    await expect(app.locator('.move-bar')).toHaveCount(0)
+    await app.getByRole('button', { name: 'Pizza verschieben' }).click()
+    await app.getByRole('button', { name: 'Abbrechen: Pizza verschieben' }).click()
+    await expect(app.locator('.move-bar')).toHaveCount(0)
+    await expect(day(2)).toContainText('Pizza')
+
+    // in die nächste Woche verschieben
+    await app.getByRole('button', { name: 'Pizza verschieben' }).click()
+    await app.getByRole('button', { name: 'Nächste Woche' }).click()
+    await day(0).getByRole('button', { name: /Hierher verschieben/ }).click()
+    await expect(day(0)).toContainText('Pizza')
+    await app.getByRole('button', { name: 'Vorherige Woche' }).click()
+    await expect(app.locator('.days')).not.toContainText('Pizza')
+  })
 })
 
 test.describe('Sammlungen', () => {

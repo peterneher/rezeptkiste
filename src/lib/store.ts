@@ -10,6 +10,7 @@ import { THEME_KEY } from './theme.ts'
 import { t } from './i18n.ts'
 import { mergeShopping, norm, type NewShoppingItem } from './shop.ts'
 import { cleanPantry } from './pantry.ts'
+import { movePlanEntry as movePlan, swapPlanEntries as swapPlan, type PlanRef } from './plan.ts'
 
 export type { CollectionData }
 
@@ -473,6 +474,12 @@ export function removePlanEntry(date: string, id: string) {
 }
 export function updatePlanEntry(date: string, id: string, patch: Partial<PlanEntry>) {
   updateActive((d) => ({ ...d, plan: { ...d.plan, [date]: (d.plan[date] ?? []).map((e) => (e.id === id ? { ...e, ...patch } : e)) } }))
+}
+export function movePlanEntry(from: PlanRef, to: string) {
+  updateActive((d) => ({ ...d, plan: movePlan(d.plan, from, to) }))
+}
+export function swapPlanEntries(a: PlanRef, b: PlanRef) {
+  updateActive((d) => ({ ...d, plan: swapPlan(d.plan, a, b) }))
 }
 
 // ---------- Einkaufsliste ----------
