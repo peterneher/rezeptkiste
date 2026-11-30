@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountText, applyEdit, blankRecipe, changedFields, fromDraft, move, normalizeUrl, parseAmount, toDraft, type RecipeDraft } from '../../src/lib/edit.ts'
+import { amountText, applyEdit, blankRecipe, changedFields, fromDraft, mergeImages, move, normalizeUrl, parseAmount, toDraft, type RecipeDraft } from '../../src/lib/edit.ts'
 import type { Recipe } from '../../src/lib/model.ts'
 
 const recipe = (): Recipe => ({
@@ -228,5 +228,30 @@ describe('blankRecipe', () => {
     expect(fromDraft(d).errors).toEqual({ name: expect.any(String) })
     d.name = 'Toast'
     expect(fromDraft(d).fields).toMatchObject({ name: 'Toast', ingredients: [], steps: [], servings: { amount: 4, unit: 'Portionen' } })
+  })
+})
+
+describe('mergeImages', () => {
+  it('ohne Änderungen am Stand der Gegenseite: Ergebnis wie im Formular', () => {
+    expect(mergeImages(['a', 'b'], ['a', 'b', 'c'], ['a', 'b'])).toEqual(['a', 'b', 'c'])
+    expect(mergeImages(['a', 'b'], ['b'], ['a', 'b'])).toEqual(['b'])
+    expect(mergeImages([], ['x', 'y'], [])).toEqual(['x', 'y'])
+  })
+
+  it('neues Hauptbild kommt nach vorn, der Rest behält die Reihenfolge', () => {
+    expect(mergeImages(['a', 'b', 'c'], ['c', 'a', 'b'], ['a', 'b', 'c'])).toEqual(['c', 'a', 'b'])
+    // Hauptbild entfernt: das nächste im Formular wird Hauptbild
+    expect(mergeImages(['a', 'b', 'c'], ['b', 'c'], ['a', 'b', 'c'])).toEqual(['b', 'c'])
+  })
+
+  it('behält, was der Abgleich während des Bearbeitens geändert hat', () => {
+    // anderes Gerät hat Foto x hinzugefügt – es bleibt, das eigene neue kommt dazu
+    expect(mergeImages(['a'], ['a', 'n'], ['a', 'x'])).toEqual(['a', 'x', 'n'])
+    // anderes Gerät hat ein neues Hauptbild gesetzt, das Formular hat das Hauptbild nicht geändert
+    expect(mergeImages(['a', 'b'], ['a', 'b', 'n'], ['x', 'a', 'b'])).toEqual(['x', 'a', 'b', 'n'])
+    // anderes Gerät hat b gelöscht: bleibt gelöscht; im Formular entferntes a ebenso
+    expect(mergeImages(['a', 'b', 'c'], ['b', 'c'], ['a', 'c'])).toEqual(['c'])
+    // im Formular gewähltes Hauptbild gibt es auf dem aktuellen Stand nicht mehr: aktuelles bleibt
+    expect(mergeImages(['a', 'b'], ['b', 'a'], ['a'])).toEqual(['a'])
   })
 })

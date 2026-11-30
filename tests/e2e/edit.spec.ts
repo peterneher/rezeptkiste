@@ -279,3 +279,108 @@ test.describe('Neues Rezept und Abgleich', () => {
     await expect(blank.getByRole('link', { name: 'Neues Rezept' })).toHaveCount(0)
   })
 })
+
+test.describe('Bilder im Formular', () => {
+  // Playwright-WebKit kann in seinen flüchtigen Kontexten keine Blobs in IndexedDB speichern (siehe imageSearch.spec.ts)
+  test.skip(({ browserName }) => browserName === 'webkit', 'WebKit im Test speichert keine Blobs in IndexedDB')
+
+  /** kleines JPEG (16×12, einfarbig) */
+  const JPEG = Buffer.from('/9j/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAMABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKABJN//2Q==', 'base64')
+  const photo = (name: string) => ({ name, mimeType: 'image/jpeg', buffer: JPEG })
+
+  /** Bilder eines Rezepts laut gespeichertem Zustand – und welche Schlüssel noch im Bildspeicher liegen */
+  const storedImages = (page: Page, name: string, also: string[] = []) => page.evaluate(async ({ name, also }) => {
+    const db = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open('keyval-store')
+      r.onsuccess = () => res(r.result)
+      r.onerror = () => rej(r.error)
+    })
+    const get = (k: string) => new Promise<unknown>((res) => {
+      const r = db.transaction('keyval').objectStore('keyval').get(k)
+      r.onsuccess = () => res(r.result)
+    })
+    const st = await get('rezeptkiste-state') as { active: string; data: Record<string, { recipes: { name: string; images: string[] }[] }> }
+    const images = st.data[st.active].recipes.find((r) => r.name === name)!.images
+    const inStore = Object.fromEntries(await Promise.all([...images, ...also].map(async (k) => [k, !!(await get('img:' + k))] as const)))
+    db.close()
+    return { images, inStore }
+  }, { name, also })
+
+  test('schon gespeichertes Bild wird Hauptbild (als Kopie); „Foto entfernen“ nimmt das gezeigte Bild', async ({ app }) => {
+    await openEditor(app, 'Testbrötchen')
+    const [gallery] = await Promise.all([app.waitForEvent('filechooser'), app.getByRole('button', { name: 'Aus Galerie' }).click()])
+    await gallery.setFiles([photo('a.jpg'), photo('b.jpg')])
+    await expect(app.locator('.editor-image')).toHaveCount(2)
+    await app.getByRole('button', { name: 'Speichern' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen' })).toBeVisible()
+    await expect.poll(async () => (await storedImages(app, 'Testbrötchen')).images.length).toBe(2)
+    const [a, b] = (await storedImages(app, 'Testbrötchen')).images
+
+    // b (schon gespeichert) zum Hauptbild: kommt als neue Kopie nach vorn – nur ein neues Hauptbild
+    // legt der Abgleich als image.jpg ab; das alte b verschwindet aus dem Bildspeicher
+    await app.getByRole('button', { name: 'Bearbeiten' }).click()
+    await app.locator('.editor-image').nth(1).getByRole('button', { name: 'Als Hauptbild' }).click()
+    await app.getByRole('button', { name: 'Speichern' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen' })).toBeVisible()
+    await expect.poll(async () => (await storedImages(app, 'Testbrötchen')).images[1]).toBe(a)
+    const after = await storedImages(app, 'Testbrötchen', [b])
+    expect(after.images).toHaveLength(2)
+    expect([a, b]).not.toContain(after.images[0])
+    expect(after.inStore).toEqual({ [after.images[0]]: true, [a]: true, [b]: false })
+
+    // zweites Bild zeigen, über das Menü entfernen: das Hauptbild bleibt
+    await app.getByRole('button', { name: 'Bild 2 von 2' }).click()
+    await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
+    await app.getByRole('dialog', { name: 'Testbrötchen' }).getByRole('button', { name: 'Foto entfernen' }).click()
+    await expect(app.getByRole('button', { name: /^Bild \d von/ })).toHaveCount(0)
+    await expect.poll(async () => (await storedImages(app, 'Testbrötchen')).images).toEqual([after.images[0]])
+  })
+
+  test('mehrere Bilder hinzufügen, Hauptbild wählen, entfernen; Galerie in der Rezeptansicht', async ({ app }) => {
+    await openEditor(app, 'Testbrötchen')
+    const images = app.locator('.editor-image')
+    await expect(images).toHaveCount(0)
+
+    // Kamera: ein Foto; Galerie: mehrere auf einmal
+    const [camera] = await Promise.all([app.waitForEvent('filechooser'), app.getByRole('button', { name: 'Foto aufnehmen' }).click()])
+    expect(camera.isMultiple()).toBe(false)
+    await camera.setFiles([photo('kamera.jpg')])
+    await expect(images).toHaveCount(1)
+    const [gallery] = await Promise.all([app.waitForEvent('filechooser'), app.getByRole('button', { name: 'Aus Galerie' }).click()])
+    expect(gallery.isMultiple()).toBe(true)
+    await gallery.setFiles([photo('a.jpg'), photo('b.jpg')])
+    await expect(images).toHaveCount(3)
+    await expect(images.first()).toContainText('Hauptbild')
+
+    // drittes Bild zum Hauptbild, dann das (neue) zweite entfernen
+    const third = await images.nth(2).locator('img').getAttribute('src')
+    await images.nth(2).getByRole('button', { name: 'Als Hauptbild' }).click()
+    await expect(images.first().locator('img')).toHaveAttribute('src', third!)
+    await expect(images.first()).toContainText('Hauptbild')
+    await app.getByRole('button', { name: 'Bild 2 entfernen' }).click()
+    await expect(images).toHaveCount(2)
+
+    await app.getByRole('button', { name: 'Speichern' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen' })).toBeVisible()
+
+    // Rezeptansicht: wischbare Galerie mit Punkten
+    const dots = app.getByRole('button', { name: /^Bild \d von 2$/ })
+    await expect(dots).toHaveCount(2)
+    await expect(dots.first()).toHaveAttribute('aria-current', 'true')
+    await dots.nth(1).click()
+    await expect(dots.nth(1)).toHaveAttribute('aria-current', 'true')
+
+    // bleibt nach Neuladen erhalten
+    await app.reload()
+    await expect(app.getByRole('button', { name: /^Bild \d von 2$/ })).toHaveCount(2)
+
+    // Verwerfen nimmt im Formular hinzugefügte Bilder nicht mit
+    await app.getByRole('button', { name: 'Bearbeiten' }).click()
+    const [more] = await Promise.all([app.waitForEvent('filechooser'), app.getByRole('button', { name: 'Aus Galerie' }).click()])
+    await more.setFiles([photo('c.jpg')])
+    await expect(images).toHaveCount(3)
+    await app.getByRole('button', { name: 'Abbrechen' }).last().click()
+    await app.getByRole('dialog', { name: 'Änderungen verwerfen?' }).getByRole('button', { name: 'Verwerfen' }).click()
+    await expect(app.getByRole('button', { name: /^Bild \d von 2$/ })).toHaveCount(2)
+  })
+})

@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { imageUrl } from '../lib/store.ts'
 import { recipeEmoji, recipeHueShift } from '../lib/labels.ts'
 import type { Recipe } from '../lib/model.ts'
@@ -171,6 +171,60 @@ export function RecipeImage({ recipe, className }: { recipe: Recipe; className?:
   return (
     <div className={`recipe-img ${className ?? ''}`} style={{ '--hue-shift': recipeHueShift(recipe.id) } as React.CSSProperties}>
       {url ? <img src={url} alt="" loading="lazy" /> : <span className="recipe-emoji" aria-hidden="true">{recipeEmoji(recipe)}</span>}
+    </div>
+  )
+}
+
+// ---------- Mehrere Bilder: wischbare Galerie ----------
+
+function GallerySlide({ imageKey, label }: { imageKey: string; label: string }) {
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    let live = true
+    void imageUrl(imageKey).then((u) => live && setUrl(u))
+    return () => { live = false }
+  }, [imageKey])
+  return <div className="gallery-slide" role="group" aria-roledescription="slide" aria-label={label}>{url && <img src={url} alt="" />}</div>
+}
+
+/** Rezeptbild; bei mehreren Bildern zum Durchwischen mit Punkten (antippbar). onIndex: gerade sichtbares Bild */
+export function RecipeGallery({ recipe, className, onIndex }: { recipe: Recipe; className?: string; onIndex?: (i: number) => void }) {
+  const t = useT()
+  const [index, setIndex] = useState(0)
+  const track = useRef<HTMLDivElement>(null)
+  const images = recipe.images
+  const list = images.join()
+  useEffect(() => {
+    setIndex(0)
+    onIndex?.(0)
+    track.current?.scrollTo({ left: 0 })
+  }, [list])
+  if (images.length < 2) return <RecipeImage recipe={recipe} className={className} />
+  const show = (i: number) => {
+    setIndex(i)
+    onIndex?.(i)
+  }
+  const onScroll = () => {
+    const el = track.current
+    if (!el || !el.clientWidth) return
+    const i = Math.round(el.scrollLeft / el.clientWidth)
+    if (i !== index) show(i)
+  }
+  const goTo = (i: number) => {
+    const el = track.current
+    el?.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })
+    show(i)
+  }
+  return (
+    <div className={`recipe-img gallery ${className ?? ''}`} style={{ '--hue-shift': recipeHueShift(recipe.id) } as React.CSSProperties}>
+      <div className="gallery-track" ref={track} onScroll={onScroll} role="region" aria-roledescription="carousel" aria-label={t.recipe.gallery(images.length)}>
+        {images.map((k, i) => <GallerySlide key={k} imageKey={k} label={t.recipe.imageOf(i + 1, images.length)} />)}
+      </div>
+      <div className="gallery-dots">
+        {images.map((k, i) => (
+          <button key={k} type="button" className={i === index ? 'on' : ''} aria-label={t.recipe.imageOf(i + 1, images.length)} aria-current={i === index} onClick={() => goTo(i)} />
+        ))}
+      </div>
     </div>
   )
 }

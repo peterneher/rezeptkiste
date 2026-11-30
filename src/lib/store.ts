@@ -225,6 +225,16 @@ export async function storeImage(file: Blob): Promise<string> {
   return key
 }
 
+/**
+ * Bild als neues Bild kopieren. Der Abgleich legt nur ein *neues* Hauptbild als image.jpg ab – wird
+ * ein schon abgeglichenes Bild zum Hauptbild, braucht es eine Kopie. Neu kodiert, damit sie eigene
+ * Bytes hat: Andere Geräte ordnen Bilder nach dem Inhalt zu (z. B. nach einer Ordner-Umbenennung).
+ */
+export async function duplicateImage(key: string): Promise<string | undefined> {
+  const blob = (await get('img:' + key)) as Blob | undefined
+  return blob ? storeImage(blob) : undefined
+}
+
 export async function imageUrl(key: string): Promise<string | undefined> {
   if (imageUrls.has(key)) return imageUrls.get(key)
   const blob = (await get('img:' + key)) as Blob | undefined
