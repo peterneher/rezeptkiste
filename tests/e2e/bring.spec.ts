@@ -387,13 +387,20 @@ test.describe('Rezept aus Foto oder Text', () => {
     await expect(thumbs).toHaveCount(0)
     ai.ocr = 'ok'
 
-    // Texterkennung pro Foto, Texte landen hintereinander im Textfeld
-    await dialog.getByTestId('ai-photo-input').setInputFiles([photo('karte-vorne.jpg')])
+    // Texterkennung pro Foto, Texte landen hintereinander im Textfeld.
+    // „Foto aufnehmen“ öffnet die Kamera (capture, nur ein Foto – mit „multiple“ zeigt Android nur die Galerie),
+    // „Aus Galerie“ erlaubt mehrere Fotos
+    await expect(dialog.getByTestId('ai-camera-input')).toHaveAttribute('capture', 'environment')
+    const [camera] = await Promise.all([app.waitForEvent('filechooser'), dialog.getByRole('button', { name: 'Foto aufnehmen' }).click()])
+    expect(camera.isMultiple()).toBe(false)
+    await camera.setFiles([photo('karte-vorne.jpg')])
     await expect(text).toHaveValue(AI_OCR_1)
-    await dialog.getByTestId('ai-photo-input').setInputFiles([photo('karte-hinten.jpg')])
+    const [gallery] = await Promise.all([app.waitForEvent('filechooser'), dialog.getByRole('button', { name: 'Aus Galerie' }).click()])
+    expect(gallery.isMultiple()).toBe(true)
+    await gallery.setFiles([photo('karte-hinten.jpg')])
     await expect(text).toHaveValue(`${AI_OCR_1}\n\n${AI_OCR_2}`)
     await expect(dialog.getByRole('img', { name: /^Foto \d$/ })).toHaveCount(2)
-    await expect(dialog.getByRole('button', { name: 'Weiteres Foto' })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Weiteres Foto aufnehmen' })).toBeVisible()
 
     // Fehler der KI: verständliche Meldung, Text bleibt stehen
     await text.fill('Kontingent')

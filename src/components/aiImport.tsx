@@ -46,6 +46,7 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
   // Ergebnisse nur übernehmen, solange die Anfrage die aktuelle ist und der Editor noch offen
   const alive = useRef(true)
   const runs = useRef(0)
@@ -158,6 +159,11 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
       ) : (
         <form className="import-form ai-form" noValidate onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) void recognize() }}>
           <p className="hint">{t.aiImport.hint}{replaces ? ` ${t.aiImport.replaces}` : ''}</p>
+          {/* zwei Felder: Mit „multiple“ bietet Android nur die Galerie an, „capture“ öffnet direkt die Kamera */}
+          <input
+            ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-testid="ai-camera-input"
+            onChange={(e) => { void addPhotos([...(e.target.files ?? [])]); e.target.value = '' }}
+          />
           <input
             ref={fileRef} type="file" accept="image/*" multiple hidden data-testid="ai-photo-input"
             onChange={(e) => { void addPhotos([...(e.target.files ?? [])]); e.target.value = '' }}
@@ -180,9 +186,14 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
               ))}
             </ul>
           )}
-          <button type="button" className="btn ai-photo-btn" disabled={!!busy || !bring} onClick={() => fileRef.current?.click()}>
-            <Icon name="camera" size={18} /> {photos.length ? t.aiImport.morePhotos : t.aiImport.photo}
-          </button>
+          <div className="ai-photo-btns">
+            <button type="button" className="btn" disabled={!!busy || !bring} onClick={() => cameraRef.current?.click()}>
+              <Icon name="camera" size={18} /> {photos.length ? t.aiImport.morePhotos : t.aiImport.takePhoto}
+            </button>
+            <button type="button" className="btn" disabled={!!busy || !bring} onClick={() => fileRef.current?.click()}>
+              <Icon name="upload" size={18} /> {t.aiImport.choosePhotos}
+            </button>
+          </div>
           <label className="field">
             <span>{t.aiImport.textLabel}</span>
             <textarea

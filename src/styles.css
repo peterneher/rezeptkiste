@@ -916,7 +916,8 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 .ai-photo img { width: 104px; height: 78px; border-radius: 10px; object-fit: cover; background: var(--line); }
 .ai-photo .icon-btn { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; background: var(--surface); box-shadow: var(--shadow); }
 .ai-photo .chip { justify-content: center; font-size: .72rem; padding: 4px 6px; white-space: normal; }
-.ai-photo-btn, .ai-run { width: 100%; justify-content: center; }
+.ai-photo-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ai-photo-btns .btn, .ai-run { width: 100%; justify-content: center; }
 
 /* ---------- Online-Bildsuche ---------- */
 .img-search-form { padding: 4px 0 0; }
