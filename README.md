@@ -55,7 +55,7 @@ Alles im Detail: **[Funktionsumfang](docs/FUNKTIONEN.md)**
 | 📋 [Funktionsumfang](docs/FUNKTIONEN.md) | Alle Funktionen im Überblick |
 | 🔗 [Einrichtung](docs/EINRICHTUNG.md) | Sammlung mit GitHub sichern und mit der Familie teilen |
 | 📄 [Datenformat](docs/FORMAT.md) | So liegen Rezepte, Wochenpläne und Einkaufslisten im Repo |
-| 🛒 [Bring! & Rezept-Import](docs/BRING.md) | Optionaler Cloudflare Worker für Bring!, den Import von Webseiten, Rezepte aus Fotos und fehlende Angaben |
+| 🛒 [Bring!, Rezept-Import & KI](docs/BRING.md) | Optionaler Helfer bei Cloudflare (Worker) für Bring!, den Import von Webseiten, Rezepte aus Fotos und fehlende Angaben – Schritt für Schritt eingerichtet, ohne Programmierkenntnisse |
 
 ## Installation
 
