@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "icons": "node scripts/make-icons.mjs",
+    "nutrition": "node scripts/make-nutrition.mjs",
     "test": "vitest run",
     "test:e2e": "npm run build && playwright test",
     "test:all": "npm test && npm run test:e2e",

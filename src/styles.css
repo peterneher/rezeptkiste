@@ -980,3 +980,20 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
   .steps li::before { top: 0; } /* sonst ragt die Nummer über einen Seitenumbruch */
   .source a::after { content: ' (' attr(href) ')'; font-size: .85em; word-break: break-all; }
 }
+
+/* ---------- Fehlende Angaben vorschlagen ---------- */
+.suggest-busy { display: flex; align-items: center; gap: 10px; }
+.suggest .hint { margin-top: 0; }
+.suggest-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.suggest-list > li { border-top: 1px solid var(--line); padding: 4px 0 8px; }
+.suggest-list > li:first-child { border-top: 0; }
+.suggest-row { align-items: flex-start; margin: 8px 0 0; color: var(--ink); }
+.suggest-row input { margin-top: 2px; }
+.suggest-row .grow { display: grid; gap: 2px; min-width: 0; }
+.suggest-row strong { font-size: .85rem; color: var(--ink-2); font-weight: 600; }
+.suggest-warn { display: block; color: var(--warn); font-size: .8rem; margin-top: 4px; }
+.suggest-calc { margin: 6px 0 0 30px; font-size: .85rem; }
+.suggest-calc summary { cursor: pointer; color: var(--accent); }
+.suggest-calc ul { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.suggest-calc li { display: grid; gap: 1px; }
+.suggest-calc small { overflow-wrap: anywhere; }

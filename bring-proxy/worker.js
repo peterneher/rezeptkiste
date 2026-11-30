@@ -11,6 +11,8 @@
 //   GET  /image?url=<Bild>          -> das Bild selbst
 //   POST /ai/ocr     <- { image: "data:image/jpeg;base64,…" }  -> { text }
 //   POST /ai/recipe  <- { text }                               -> { recipe: { name, ingredients, steps, … } }
+//   POST /ai/details <- { name, servings, ingredients: [{ line, candidates: [[id, name]] }], steps, categories }
+//                    -> { details: { difficulty, time_min, category, tags, diet, allergens, ingredients: [{ i, food, grams }] } }
 //
 // Beim Eintragen werden die Namen dem öffentlichen Bring-Artikelkatalog zugeordnet (dann mit Bild)
 // und Mengen mit denen zusammengeführt, die schon auf der Bring-Liste stehen.
@@ -70,6 +72,7 @@ export async function handle(request, env, fetchImpl = fetch) {
   if (request.method === 'GET' && path === '/image') return imageEndpoint(reqUrl.searchParams.get('url'), cors, json, fetchImpl)
   if (request.method === 'POST' && path === '/ai/ocr') return aiOcrEndpoint(request, env, json)
   if (request.method === 'POST' && path === '/ai/recipe') return aiRecipeEndpoint(request, env, json)
+  if (request.method === 'POST' && path === '/ai/details') return aiDetailsEndpoint(request, env, json)
 
   if (!env.BRING_EMAIL || !env.BRING_PASSWORD) {
     return json({ error: 'Worker nicht fertig eingerichtet: Secrets BRING_EMAIL, BRING_PASSWORD fehlen' }, 500)
@@ -783,6 +786,102 @@ async function aiRecipeEndpoint(request, env, json) {
     const recipe = parseModelJson(responseOf(out))
     if (!recipe) return json({ error: 'Antwort der KI nicht lesbar', code: 'ai_bad_output' }, 502)
     return json({ recipe })
+  } catch (e) {
+    return aiErrorJson(json, e)
+  }
+}
+
+// ---------- Fehlende Angaben vorschlagen ----------
+// Die App schickt das Rezept und pro Zutat eine Auswahl passender Lebensmittel aus der Schweizer
+// Nährwertdatenbank. Die KI wählt pro Zutat eines davon und schätzt das Gewicht; die Nährwerte
+// rechnet die App selbst aus der Tabelle. Dazu schätzt die KI Schwierigkeit, Zeit, Kategorie,
+// Stichwörter, Ernährungsformen und Allergene.
+
+const DIETS = ['vegan', 'vegetarian', 'pescetarian', 'gluten-free', 'lactose-free', 'sugar-free', 'low-carb']
+const ALLERGENS = ['gluten', 'crustaceans', 'egg', 'fish', 'peanuts', 'soy', 'milk', 'nuts', 'celery', 'mustard', 'sesame', 'sulphites', 'lupin', 'molluscs']
+const MAX_DETAIL_INGREDIENTS = 80
+const MAX_DETAIL_CANDIDATES = 10
+const MAX_DETAIL_STEPS = 60
+
+const DETAILS_PROMPT = `Du ergänzt Angaben zu einem Rezept. Antworte ausschließlich mit JSON.
+- difficulty: 1 = sehr leicht, 2 = leicht, 3 = mittel, 4 = schwer – nach Arbeitsschritten, Techniken und Aufwand.
+- time_min: geschätzte Gesamtzeit in Minuten (Vorbereitung und Garen/Backen laut Zubereitung).
+- category: die passendste der vorhandenen Kategorien, sonst "".
+- tags: bis zu 5 kurze deutsche Stichwörter (z. B. Küche, Anlass, Hauptzutat, Art des Gerichts), groß geschrieben.
+- diet: nur sicher zutreffende aus ${DIETS.join(', ')}. Ein veganes Rezept bekommt vegan und vegetarian.
+- allergens: alle der 14 Hauptallergene, die in einer Zutat stecken – auch versteckt (gluten in Mehl, Nudeln, Brot, Paniermehl; milk in Butter, Sahne, Käse, Joghurt; egg in Eiernudeln, Mayonnaise; celery in Brühe; sulphites in Wein, Trockenobst; mustard in Senf; soy in Sojasauce; nuts in Mandeln, Haselnüssen, Walnüssen). Im Zweifel aufnehmen. Codes: ${ALLERGENS.join(', ')}.
+- ingredients: für jede Zutat (i = ihre Nummer) food = die ID aus IHRER Auswahl, die am besten passt (meist der Rohzustand, außer die Zutat ist ausdrücklich gekocht, aus der Dose oder getrocknet), 0 wenn keine passt; grams = Gewicht der angegebenen Menge in Gramm, essbarer Anteil (z. B. 1 Zwiebel ≈ 80, 1 Ei ≈ 55, 1 Knoblauchzehe ≈ 4, 1 EL Öl ≈ 10, 1 EL Mehl ≈ 10, 1 TL Zucker ≈ 5, 1 Prise ≈ 0.5, 1 Bund Petersilie ≈ 30, 1 Dose Tomaten ≈ 400, 1 Becher Sahne ≈ 200). Ohne Mengenangabe („n. B.“): übliche Menge für das ganze Rezept. Wasser: grams 0.`
+
+const DETAILS_SCHEMA = {
+  type: 'object',
+  properties: {
+    difficulty: { type: 'integer', minimum: 1, maximum: 4 },
+    time_min: { type: 'number' },
+    category: { type: 'string' },
+    tags: { type: 'array', items: { type: 'string' } },
+    diet: { type: 'array', items: { type: 'string', enum: DIETS } },
+    allergens: { type: 'array', items: { type: 'string', enum: ALLERGENS } },
+    ingredients: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { i: { type: 'integer' }, food: { type: 'integer' }, grams: { type: 'number' } },
+        required: ['i', 'food', 'grams'],
+      },
+    },
+  },
+  required: ['difficulty', 'time_min', 'category', 'tags', 'diet', 'allergens', 'ingredients'],
+}
+
+const clip = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+
+/** Anfrage der App -> Text für das Modell; null bei ungültiger Anfrage */
+export function detailsPrompt(body) {
+  if (!body || typeof body !== 'object') return null
+  const name = clip(body.name, 200)
+  const ingredients = (Array.isArray(body.ingredients) ? body.ingredients : []).slice(0, MAX_DETAIL_INGREDIENTS)
+    .map((x) => ({
+      line: clip(x?.line, 200),
+      candidates: (Array.isArray(x?.candidates) ? x.candidates : []).slice(0, MAX_DETAIL_CANDIDATES)
+        .filter((c) => Array.isArray(c) && Number.isInteger(c[0]) && typeof c[1] === 'string')
+        .map((c) => `${c[0]}: ${clip(c[1], 120)}`),
+    }))
+    .filter((x) => x.line)
+  const steps = (Array.isArray(body.steps) ? body.steps : []).slice(0, MAX_DETAIL_STEPS).map((s) => clip(s, 1000)).filter(Boolean)
+  if (!name && !ingredients.length && !steps.length) return null
+  const categories = (Array.isArray(body.categories) ? body.categories : []).slice(0, 50).map((c) => clip(c, 60)).filter(Boolean)
+  return [
+    `Rezept: ${name || '(ohne Namen)'}`,
+    body.servings ? `Menge: ${clip(body.servings, 60)}` : '',
+    body.description ? `Beschreibung: ${clip(body.description, 1000)}` : '',
+    `Vorhandene Kategorien: ${categories.length ? categories.join(', ') : '(keine)'}`,
+    '',
+    'Zutaten (Nummer. Zeile – Auswahl „ID: Lebensmittel“):',
+    ...ingredients.map((x, i) => `${i + 1}. ${x.line}\n   ${x.candidates.length ? x.candidates.join('; ') : '(keine Auswahl)'}`),
+    '',
+    'Zubereitung:',
+    ...steps.map((s, i) => `${i + 1}. ${s}`),
+  ].filter((l, i, all) => l !== '' || all[i - 1] !== '').join('\n')
+}
+
+async function aiDetailsEndpoint(request, env, json) {
+  const body = await request.json().catch(() => null)
+  const prompt = detailsPrompt(body)
+  if (!prompt) return json({ error: 'Kein Rezept', code: 'no_text' }, 400)
+  if (prompt.length > MAX_AI_TEXT * 2) return json({ error: 'Rezept zu lang', code: 'too_large' }, 413)
+  try {
+    const out = await runAi(env, {
+      messages: [
+        { role: 'system', content: DETAILS_PROMPT },
+        { role: 'user', content: prompt },
+      ],
+      guided_json: DETAILS_SCHEMA,
+      max_tokens: 4096,
+      temperature: 0.1,
+    })
+    const details = parseModelJson(responseOf(out))
+    if (!details) return json({ error: 'Antwort der KI nicht lesbar', code: 'ai_bad_output' }, 502)
+    return json({ details })
   } catch (e) {
     return aiErrorJson(json, e)
   }

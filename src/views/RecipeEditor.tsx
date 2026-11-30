@@ -4,8 +4,10 @@ import {
 } from '../lib/store.ts'
 import {
   applyEdit, blankRecipe, changedFields, draftKey, emptyIngredient, emptyStep, fromDraft, move, toDraft,
-  type DraftErrors, type IngredientDraft, type RecipeDraft, type StepDraft,
+  type DraftErrors, type EditableFields, type IngredientDraft, type RecipeDraft, type StepDraft,
 } from '../lib/edit.ts'
+import { applySuggestions, missingKeys, type SuggestKey, type Suggestions } from '../lib/suggest.ts'
+import { SuggestSheet } from '../components/suggest.tsx'
 import { ALLERGENS, DIETS, slugify, today, type Difficulty, type Recipe } from '../lib/model.ts'
 import { ALLERGEN_LABELS, DIET_LABELS, difficultyLabel } from '../lib/labels.ts'
 import { messages, useT } from '../lib/i18n.ts'
@@ -75,6 +77,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   const [shareUrl] = useState(isNew ? importUrl : undefined)
   const [importOpen, setImportOpen] = useState(!!shareUrl)
   const [aiOpen, setAiOpen] = useState(false)
+  const [suggest, setSuggest] = useState<{ fields: EditableFields; missing: SuggestKey[] }>()
   const [focus, setFocus] = useState<string>()
   const done = useRef(false)
 
@@ -191,18 +194,19 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     setFocus(`${st.key}:text`)
   }
 
+  const showErrors = (errs: DraftErrors) => {
+    setErrors(errs)
+    toast(t.editor.checkFields)
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>('[aria-invalid="true"]')
+      el?.scrollIntoView({ block: 'center' })
+      el?.focus({ preventScroll: true })
+    })
+  }
+
   const save = () => {
     const res = fromDraft(draft)
-    if (res.errors) {
-      setErrors(res.errors)
-      toast(t.editor.checkFields)
-      requestAnimationFrame(() => {
-        const el = document.querySelector<HTMLElement>('[aria-invalid="true"]')
-        el?.scrollIntoView({ block: 'center' })
-        el?.focus({ preventScroll: true })
-      })
-      return
-    }
+    if (res.errors) return showErrors(res.errors)
     if (isNew) {
       const d = today()
       const r: Recipe = { ...recipe, ...res.fields, slug: slugify(res.fields.name), created: d, updated: d }
@@ -216,6 +220,20 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     saveRecipe(before ? applyEdit(current, before, res.fields) : { ...current, ...res.fields })
     toast(t.editor.saved)
     leave()
+  }
+
+  /** „Fehlende Angaben vorschlagen“: nur sinnvoll, wenn etwas leer ist und das Formular gültig */
+  const openSuggest = () => {
+    const missing = missingKeys(draft)
+    if (!missing.length) return toast(t.suggest.allFilled)
+    const res = fromDraft(draft)
+    if (res.errors) return showErrors(res.errors)
+    if (!res.fields.ingredients.length && !res.fields.steps.length) return toast(t.suggest.noContent)
+    setSuggest({ fields: res.fields, missing })
+  }
+  const applySuggested = (s: Suggestions, keys: SuggestKey[]) => {
+    setDraft((d) => applySuggestions(d!, s, keys))
+    toast(t.suggest.applied)
   }
 
   const cancel = () => (dirty ? setConfirmDiscard(true) : leave())
@@ -247,19 +265,24 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
         <button className="icon-btn" onClick={cancel} aria-label={t.common.cancel}><Icon name="close" /></button>
         <h1 className="page-title grow">{isNew ? t.editor.newTitle : t.recipe.edit}</h1>
       </header>
-      {isNew && (
-        <div className="editor-where">
-          <p className="hint">{t.editor.inCollection(`${collection.icon} ${collection.name}`)}</p>
-          <div className="editor-imports">
-            <button type="button" className="btn small" onClick={() => setImportOpen(true)}>
-              <Icon name="globe" size={16} /> {t.importRecipe.button}
-            </button>
-            <button type="button" className="btn small" onClick={() => setAiOpen(true)}>
-              <Icon name="camera" size={16} /> {t.aiImport.button}
-            </button>
-          </div>
+      <div className="editor-where">
+        {isNew && <p className="hint">{t.editor.inCollection(`${collection.icon} ${collection.name}`)}</p>}
+        <div className="editor-imports">
+          {isNew && (
+            <>
+              <button type="button" className="btn small" onClick={() => setImportOpen(true)}>
+                <Icon name="globe" size={16} /> {t.importRecipe.button}
+              </button>
+              <button type="button" className="btn small" onClick={() => setAiOpen(true)}>
+                <Icon name="camera" size={16} /> {t.aiImport.button}
+              </button>
+            </>
+          )}
+          <button type="button" className="btn small" onClick={openSuggest}>
+            <Icon name="sparkle" size={16} /> {t.suggest.button}
+          </button>
         </div>
-      )}
+      </div>
 
       <form className="editor" noValidate onSubmit={(e) => { e.preventDefault(); save() }}>
         {isNew && recipe.images[0] && (
@@ -482,6 +505,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
       {isNew && (
         <AiImportSheet open={aiOpen} onClose={() => setAiOpen(false)} replaces={dirty} onImported={onImported} />
       )}
+      <SuggestSheet request={suggest} onClose={() => setSuggest(undefined)} categories={categories} onApply={applySuggested} />
     </div>
   )
 }

@@ -92,7 +92,7 @@ function parseNumber(text: string): number | null | undefined {
   return Number.isFinite(n) && n >= 0 ? n : undefined
 }
 
-const numText = (n?: number) => (n == null ? '' : getLang() === 'de' ? String(n).replace('.', ',') : String(n))
+export const numText = (n?: number) => (n == null ? '' : getLang() === 'de' ? String(n).replace('.', ',') : String(n))
 
 // ---------- Rezept -> Entwurf ----------
 
