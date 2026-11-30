@@ -755,7 +755,7 @@ async function aiOcrEndpoint(request, env, json) {
         { role: 'system', content: OCR_PROMPT },
         { role: 'user', content: [{ type: 'text', text: 'Schreib den Text auf diesem Bild ab.' }, { type: 'image_url', image_url: { url: image } }] },
       ],
-      max_tokens: 2048,
+      max_tokens: 4096,
       temperature: 0,
     })
     const text = String(responseOf(out)).replace(/^```\w*\n?|\n?```$/g, '').trim()

@@ -527,7 +527,7 @@ export const de = {
     recognizing: 'Rezept wird erkannt …',
     done: 'Rezept erkannt – bitte vor dem Speichern prüfen',
     imageFailed: 'Rezept erkannt, das Foto ließ sich aber nicht als Rezeptbild speichern',
-    noTextOnPhoto: 'Auf dem Foto wurde kein Text erkannt',
+    noTextOnPhoto: (i: number, n: number) => (n > 1 ? `Auf Foto ${i} wurde kein Text erkannt` : 'Auf dem Foto wurde kein Text erkannt'),
     photoFailed: 'Das Foto ließ sich nicht öffnen',
     noText: 'Bitte zuerst Text eingeben oder ein Foto aufnehmen',
     textTooLong: 'Der Text ist zu lang – bitte auf ein Rezept kürzen',

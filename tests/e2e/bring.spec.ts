@@ -9,7 +9,7 @@ const TOKEN = 'app-geheim'
 /** simulierter Bring-Worker (bring-proxy/worker.js) */
 async function mockWorker(page: Page) {
   const sent: { list: string; items: { name: string; spec: string }[] }[] = []
-  const ai = { photos: 0, texts: [] as string[] }
+  const ai = { photos: 0, texts: [] as string[], ocr: 'ok' as 'ok' | 'quota' | 'empty' }
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
   await page.route(`${WORKER}/**`, async (route: Route) => {
     const r = route.request()
@@ -31,6 +31,8 @@ async function mockWorker(page: Page) {
     }
     // Rezept aus Foto oder Text (Workers AI): erstes Foto Zutaten, zweites Zubereitung
     if (path === '/ai/ocr') {
+      if (ai.ocr === 'quota') return route.fulfill({ status: 429, headers: cors, json: { error: 'x', code: 'ai_quota' } })
+      if (ai.ocr === 'empty') return route.fulfill({ headers: cors, json: { text: '' } })
       ai.photos++
       return route.fulfill({ headers: cors, json: { text: ai.photos === 1 ? AI_OCR_1 : AI_OCR_2 } })
     }
@@ -368,6 +370,22 @@ test.describe('Rezept aus Foto oder Text', () => {
     const dialog = app.getByRole('dialog')
     const photo = (name: string) => ({ name, mimeType: 'image/jpeg', buffer: Buffer.from(JPEG, 'base64') })
     const text = dialog.getByLabel('Rezepttext')
+    const thumbs = dialog.getByRole('img', { name: /^Foto \d$/ })
+
+    // Lesen schlägt fehl: Meldung, kein Foto ohne Text bleibt zurück
+    ai.ocr = 'quota'
+    await dialog.getByTestId('ai-photo-input').setInputFiles([photo('karte.jpg')])
+    await expect(dialog.getByRole('alert')).toHaveText(/Gratis-Kontingent der KI ist aufgebraucht/)
+    await expect(thumbs).toHaveCount(0)
+    // kein Text auf dem Foto: Hinweis, Foto bleibt (taugt evtl. als Rezeptbild)
+    ai.ocr = 'empty'
+    await dialog.getByTestId('ai-photo-input').setInputFiles([photo('kuchen.jpg')])
+    await expect(dialog.getByRole('alert')).toHaveText('Auf dem Foto wurde kein Text erkannt')
+    await expect(thumbs).toHaveCount(1)
+    await expect(text).toHaveValue('')
+    await dialog.getByRole('button', { name: 'Foto 1 entfernen' }).click()
+    await expect(thumbs).toHaveCount(0)
+    ai.ocr = 'ok'
 
     // Texterkennung pro Foto, Texte landen hintereinander im Textfeld
     await dialog.getByTestId('ai-photo-input').setInputFiles([photo('karte-vorne.jpg')])

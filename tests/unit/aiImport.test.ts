@@ -63,6 +63,21 @@ describe('fromAiRecipe', () => {
     expect(r.steps).toEqual([{ title: '', steps: ['Kochen.'] }])
   })
 
+  it('kürzt lange Schritte nicht und leert eine einzige Überschrift „Zutaten“/„Zubereitung“', () => {
+    const long = `Den Teig ${'gründlich und lange '.repeat(60)}kneten.`
+    const r = fromAiRecipe({
+      name: 'Brot',
+      ingredients: [{ title: 'Zutaten', items: ['500 g Mehl'] }],
+      steps: [{ title: 'Zubereitung', steps: [long] }],
+    })
+    expect(long.length).toBeGreaterThan(1000)
+    expect(r.steps).toEqual([{ title: '', steps: [long] }])
+    expect(r.ingredients[0].title).toBe('')
+    // mehrere Abschnitte behalten ihre Überschriften
+    const two = fromAiRecipe({ ingredients: [{ title: 'Zutaten', items: ['1 Ei'] }, { title: 'Guss', items: ['50 g Zucker'] }], steps: [] })
+    expect(two.ingredients.map((s) => s.title)).toEqual(['Zutaten', 'Guss'])
+  })
+
   it('ohne Zutaten und Schritte: kein Rezept erkannt', () => {
     expect(() => fromAiRecipe({ name: 'Einkaufszettel', ingredients: [], steps: [] })).toThrow('Im Text wurde kein Rezept erkannt')
     expect(() => fromAiRecipe(null)).toThrow(ImportError)

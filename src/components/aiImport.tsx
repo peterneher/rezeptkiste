@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { appendText, MAX_TEXT, readPhoto, recognizeRecipe } from '../lib/aiImport.ts'
 import { ImportError } from '../lib/recipeImport.ts'
 import { useBring } from '../lib/bringSettings.ts'
-import { deleteImage, storeImage } from '../lib/store.ts'
+import { deleteImage, downscale, storeImage } from '../lib/store.ts'
 import type { Recipe } from '../lib/model.ts'
 import { go } from '../lib/router.ts'
 import { messages, useT } from '../lib/i18n.ts'
@@ -15,20 +15,10 @@ const OCR_MAX_PX = 1600
 
 interface Photo {
   id: number
-  blob: Blob
+  /** Originaldatei – wird als Rezeptbild einmal verkleinert gespeichert (storeImage) */
+  file: Blob
+  /** Vorschau (verkleinertes JPEG) */
   url: string
-}
-
-/** Foto verkleinern (JPEG) – die Ausrichtung aus den Kameradaten übernimmt createImageBitmap */
-async function shrink(file: Blob): Promise<Blob> {
-  const bmp = await createImageBitmap(file)
-  const f = Math.min(1, OCR_MAX_PX / Math.max(bmp.width, bmp.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bmp.width * f)
-  canvas.height = Math.round(bmp.height * f)
-  canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
-  bmp.close()
-  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('toBlob'))), 'image/jpeg', 0.85))
 }
 
 const dataUrl = (blob: Blob) =>
@@ -90,21 +80,22 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
     try {
       for (let i = 0; i < files.length; i++) {
         setBusy(messages().aiImport.reading(i + 1, files.length))
-        let blob: Blob
+        let small: Blob
         try {
-          blob = await shrink(files[i])
+          small = await downscale(files[i], OCR_MAX_PX)
         } catch {
           if (current()) setError(messages().aiImport.photoFailed)
           continue
         }
         if (!current()) return
-        const url = URL.createObjectURL(blob)
-        urls.current.add(url)
-        setPhotos((p) => [...p, { id: nextPhotoId++, blob, url }])
-        const read = await readPhoto(bring, await dataUrl(blob), signal)
+        // erst nach dem Lesen anzeigen: Schlägt es fehl (Netz, Kontingent), bleibt kein Foto ohne Text zurück
+        const read = await readPhoto(bring, await dataUrl(small), signal)
         if (!current()) return
+        const url = URL.createObjectURL(small)
+        urls.current.add(url)
+        setPhotos((p) => [...p, { id: nextPhotoId++, file: files[i], url }])
         if (read) setText((s) => appendText(s, read))
-        else setError(messages().aiImport.noTextOnPhoto)
+        else setError(messages().aiImport.noTextOnPhoto(i + 1, files.length))
       }
     } catch (e) {
       if (current()) fail(e)
@@ -131,7 +122,7 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
       let imageFailed = false
       if (photo) {
         try {
-          const key = await storeImage(photo.blob)
+          const key = await storeImage(photo.file)
           // zu spät fertig: Bild nicht verwaisen lassen
           if (!current()) return void deleteImage(key)
           recipe.images = [key]
@@ -180,7 +171,7 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
                     <Icon name="close" size={16} />
                   </button>
                   <button
-                    type="button" className={`chip${imageId === p.id ? ' is-active' : ''}`} aria-pressed={imageId === p.id}
+                    type="button" className={`chip${imageId === p.id ? ' is-active' : ''}`} aria-pressed={imageId === p.id} disabled={!!busy}
                     onClick={() => setImageId(imageId === p.id ? undefined : p.id)}
                   >
                     {imageId === p.id && <Icon name="check" size={14} />} {t.aiImport.useAsImage}

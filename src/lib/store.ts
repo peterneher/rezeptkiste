@@ -260,7 +260,8 @@ async function normalizeImage(bytes: Uint8Array): Promise<Uint8Array | undefined
   return new Uint8Array(await (await toJpeg(bmp, IMAGE_MAX_PX)).arrayBuffer())
 }
 
-async function downscale(file: Blob, max: number): Promise<Blob> {
+/** Bild als JPEG auf höchstens max Pixel Kantenlänge verkleinern (Ausrichtung aus den Kameradaten bleibt) */
+export async function downscale(file: Blob, max: number): Promise<Blob> {
   return toJpeg(await createImageBitmap(file), max)
 }
 

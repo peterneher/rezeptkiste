@@ -114,7 +114,7 @@ Im Formular **Neues Rezept** gibt es dafür den Knopf **„Aus Foto oder Text“
 
 Fehlt die Bindung, meldet die App „Im Worker ist die KI noch nicht eingerichtet“. Ein älterer Worker meldet „Der Worker kennt den Import noch nicht“.
 
-- **Kosten:** keine. Der Gratis-Tarif enthält pro Tag 10.000 „Neurons“ (Cloudflares Recheneinheit für KI). Ein Rezept mit Foto braucht nach grober Schätzung einige hundert. Das reicht also für einige Dutzend Rezepte am Tag. Ist das Kontingent aufgebraucht, meldet die App das. Ab 01:00 Uhr (00:00 UTC) geht es wieder. Ohne hinterlegte Zahlungsdaten kann nichts Geld kosten.
+- **Kosten:** keine. Der Gratis-Tarif enthält pro Tag 10.000 „Neurons“ (Cloudflares Recheneinheit für KI). Ein Rezept mit Foto braucht nach grober Schätzung einige hundert. Das reicht also für einige Dutzend Rezepte am Tag. Ist das Kontingent aufgebraucht, meldet die App das. Ab 00:00 UTC geht es wieder, also um 01:00 Uhr, in der Sommerzeit um 02:00 Uhr. Ohne hinterlegte Zahlungsdaten kann nichts Geld kosten.
 - **Modell:** *Mistral Small 3.1* (Apache-Lizenz), es liest Bilder und kann gut Deutsch. Die Llama-Bildmodelle von Meta schließen Nutzer in der EU per Lizenz aus und werden deshalb nicht verwendet. Wer ein anderes Modell ausprobieren möchte, setzt die Variable `AI_MODEL`, z.B. `@cf/google/gemma-3-12b-it`.
 - **Datenschutz:** Fotos und Text gehen an euren Worker und an Cloudflare Workers AI, nicht an OpenAI oder Google. Gespeichert wird im Worker nichts.
 - **Gute Fotos:** Seite möglichst gerade und formatfüllend, gleichmäßig hell, ohne Spiegelungen. Handschrift klappt meist, sehr verschnörkelte Schrift oder verblasste Bleistiftnotizen weniger. Unleserliche Stellen markiert die KI mit `[?]`.

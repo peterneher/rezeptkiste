@@ -513,7 +513,7 @@ export const en: Messages = {
     recognizing: 'Recognising recipe …',
     done: 'Recipe recognised – please check before saving',
     imageFailed: 'Recipe recognised, but the photo could not be saved as the recipe image',
-    noTextOnPhoto: 'No text was recognised in the photo',
+    noTextOnPhoto: (i: number, n: number) => (n > 1 ? `No text was recognised in photo ${i}` : 'No text was recognised in the photo'),
     photoFailed: 'The photo could not be opened',
     noText: 'Please enter text or take a photo first',
     textTooLong: 'The text is too long – please shorten it to one recipe',

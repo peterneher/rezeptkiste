@@ -12,7 +12,7 @@ import { cleanText, ImportError, parseIngredient, workerFetch } from './recipeIm
 type Json = Record<string, unknown>
 const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v)
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
-const line = (v: unknown, max = 500) => (typeof v === 'string' ? cleanText(v).replace(/\s*\n\s*/g, ' ').slice(0, max) : '')
+const line = (v: unknown, max: number) => (typeof v === 'string' ? cleanText(v).replace(/\s*\n\s*/g, ' ').slice(0, max) : '')
 
 /** so viel Text schickt die App höchstens an den Worker (der Worker begrenzt ebenso) */
 export const MAX_TEXT = 20_000
@@ -27,7 +27,8 @@ function sections<T>(v: unknown, key: 'items' | 'steps', map: (s: string) => T |
   for (const sec of arr(v).slice(0, MAX_SECTIONS)) {
     // auch eine flache Liste von Zeilen hinnehmen
     const lines = typeof sec === 'string' ? [sec] : isObj(sec) ? arr(sec[key]) : []
-    const list = lines.slice(0, MAX_LINES).map((x) => map(stripNumber(line(x)))).filter((x): x is T => x != null)
+    // Zeilen nicht kürzen: ein langer Schritt (Fließtext von der Karte) soll vollständig ankommen
+    const list = lines.slice(0, MAX_LINES).map((x) => map(stripNumber(line(x, MAX_TEXT)))).filter((x): x is T => x != null)
     if (!list.length) continue
     const title = isObj(sec) ? line(sec.title, 80) : ''
     // flache Zeilen und Abschnitte ohne Titel hintereinander zusammenfassen
@@ -35,8 +36,12 @@ function sections<T>(v: unknown, key: 'items' | 'steps', map: (s: string) => T |
     if (!title && last && !last.title) last.list.push(...list)
     else out.push({ title, list })
   }
+  // eine einzige Überschrift wie „Zutaten“ oder „Zubereitung“ bringt nichts (wie beim Webseiten-Import)
+  if (out.length === 1 && GENERIC_TITLE.test(out[0].title)) out[0].title = ''
   return out
 }
+
+const GENERIC_TITLE = /^(zutaten|zubereitung|anleitung|ingredients|instructions?|method|directions?)$/i
 
 const positive = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? v : undefined)
 
