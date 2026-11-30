@@ -100,7 +100,7 @@ test.describe('Sammlung exportieren', () => {
     const withImage = browserName !== 'webkit'
     if (withImage) {
       await openRecipe(app, 'Linsencurry')
-      await app.locator('input[type=file]').setInputFiles({ name: 'eigen.jpg', mimeType: 'image/jpeg', buffer: JPEG_BLUE })
+      await app.getByTestId('photo-input').setInputFiles({ name: 'eigen.jpg', mimeType: 'image/jpeg', buffer: JPEG_BLUE })
       await expect(app.getByText('Foto gespeichert')).toBeVisible()
     }
     await stubSystem(app)

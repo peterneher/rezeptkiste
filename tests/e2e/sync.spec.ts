@@ -65,7 +65,7 @@ test.describe('GitHub-Abgleich', () => {
     await connect(blank, github, 'read')
     await expect(blank.getByText('👁 nur ansehen')).toBeVisible()
     await openRecipe(blank, 'Linsencurry')
-    await expect(blank.getByRole('button', { name: 'Foto hinzufügen' })).toHaveCount(0)
+    await expect(blank.getByRole('button', { name: 'Foto aufnehmen' })).toHaveCount(0)
     await expect(blank.getByRole('button', { name: 'Einkaufen' })).toBeDisabled()
     await blank.getByRole('button', { name: 'Weitere Aktionen' }).click()
     await expect(blank.getByRole('button', { name: 'Rezept löschen' })).toHaveCount(0)

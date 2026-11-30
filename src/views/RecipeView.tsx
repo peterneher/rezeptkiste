@@ -35,6 +35,7 @@ export function RecipeView({ id }: { id: string }) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -138,11 +139,13 @@ export function RecipeView({ id }: { id: string }) {
           <div className="row gap-s">
             {!readOnly && <button className="icon-btn float" onClick={() => go(`/r/${recipe.id}/bearbeiten`)} aria-label={t.recipe.edit}><Icon name="edit" /></button>}
             {!readOnly && <button className="icon-btn float" onClick={() => setSearchOpen(true)} aria-label={t.imageSearch.title}><Icon name="imageSearch" /></button>}
-            {!readOnly && <button className="icon-btn float" onClick={() => fileRef.current?.click()} aria-label={t.recipe.addPhoto}><Icon name="camera" /></button>}
+            {!readOnly && <button className="icon-btn float" onClick={() => cameraRef.current?.click()} aria-label={t.recipe.takePhoto}><Icon name="camera" /></button>}
             <button className="icon-btn float" onClick={() => setMenuOpen(true)} aria-label={t.recipe.moreActions}><Icon name="more" /></button>
           </div>
         </div>
-        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = '' }} />
+        {/* Kamera und Galerie getrennt: Ohne „capture“ zeigt Chrome auf Android nur die Fotoauswahl, ohne Kamera */}
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-testid="photo-camera-input" onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = '' }} />
+        <input ref={fileRef} type="file" accept="image/*" hidden data-testid="photo-input" onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = '' }} />
       </div>
 
       <article className="recipe">
@@ -254,8 +257,13 @@ export function RecipeView({ id }: { id: string }) {
             </button>
           </li>
           {!readOnly && <li>
+            <button className="list-row" onClick={() => { setMenuOpen(false); cameraRef.current?.click() }}>
+              <Icon name="camera" /><span className="grow">{t.recipe.takePhoto}</span>
+            </button>
+          </li>}
+          {!readOnly && <li>
             <button className="list-row" onClick={() => { setMenuOpen(false); fileRef.current?.click() }}>
-              <Icon name="camera" /><span className="grow">{t.recipe.addPhoto}</span>
+              <Icon name="upload" /><span className="grow">{t.recipe.choosePhoto}</span>
             </button>
           </li>}
           {!readOnly && <li>

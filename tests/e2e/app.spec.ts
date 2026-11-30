@@ -574,3 +574,20 @@ test.describe('Sprache des Geräts', () => {
     await expect(app.getByText('Follows the device language – currently English.')).toBeVisible()
   })
 })
+
+test.describe('Rezeptbild', () => {
+  test('Kamera-Knopf öffnet die Kamera, Galerie über das Menü', async ({ app }) => {
+    await openRecipe(app, 'Linsencurry')
+    // Ohne „capture“ zeigt Chrome auf Android nur die Fotoauswahl, ohne Kamera – deshalb zwei Felder
+    await expect(app.getByTestId('photo-camera-input')).toHaveAttribute('capture', 'environment')
+    await expect(app.getByTestId('photo-input')).not.toHaveAttribute('capture')
+    const [camera] = await Promise.all([app.waitForEvent('filechooser'), app.getByRole('button', { name: 'Foto aufnehmen' }).click()])
+    expect(await camera.element().getAttribute('data-testid')).toBe('photo-camera-input')
+
+    await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
+    const menu = app.getByRole('dialog', { name: 'Linsencurry' })
+    await expect(menu.getByRole('button', { name: 'Foto aufnehmen' })).toBeVisible()
+    const [gallery] = await Promise.all([app.waitForEvent('filechooser'), menu.getByRole('button', { name: 'Foto aus Galerie' }).click()])
+    expect(await gallery.element().getAttribute('data-testid')).toBe('photo-input')
+  })
+})
