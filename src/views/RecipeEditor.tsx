@@ -16,6 +16,8 @@ import { Chip, Empty, Icon, Sheet, toast } from '../components/ui.tsx'
 import { ImportSheet } from '../components/recipeImport.tsx'
 import { EditorImages } from '../components/editorImages.tsx'
 import { AiImportSheet } from '../components/aiImport.tsx'
+import { AiCreateSheet } from '../components/aiCreate.tsx'
+import { adaptDraft, type AiResult } from '../lib/aiCreate.ts'
 
 /** Nicht gespeicherte Entwürfe, solange die App offen ist (z.B. nach Zurück-Geste) */
 const drafts = new Map<string, { draft: RecipeDraft; initial: RecipeDraft; base?: Recipe; seen?: string[] }>()
@@ -78,6 +80,11 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   const [shareUrl] = useState(isNew ? importUrl : undefined)
   const [importOpen, setImportOpen] = useState(!!shareUrl)
   const [aiOpen, setAiOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  /** „Mit KI anpassen“: Rezept aus dem Formular, solange das Fenster offen ist */
+  const [adaptFields, setAdaptFields] = useState<EditableFields>()
+  /** letzte Anpassung: Zusammenfassung der KI und Stand davor (Rückgängig) */
+  const [adapted, setAdapted] = useState<{ before: RecipeDraft; changes: string; reset: boolean }>()
   const [suggest, setSuggest] = useState<{ fields: EditableFields; missing: SuggestKey[] }>()
   const [focus, setFocus] = useState<string>()
   const done = useRef(false)
@@ -312,7 +319,38 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     setBase(r)
     setDraft(toDraft(r))
     setErrors({})
+    setAdapted(undefined)
     window.scrollTo(0, 0)
+  }
+  /** „Mit KI erstellen“: wie ein Import, schon hinzugefügte Bilder bleiben */
+  const onCreated = (res: AiResult) => {
+    onImported({ ...res.recipe, images: draft.images })
+    toast(t.aiCreate.created)
+  }
+
+  /** „Mit KI anpassen“: braucht Inhalt und ein gültiges Formular (das Rezept geht als Text an die KI) */
+  const openAdapt = () => {
+    const hasContent = draft.ingredients.some((s) => s.items.some((i) => i.text.trim()))
+      || draft.steps.some((s) => s.steps.some((x) => x.text.trim()))
+    if (!hasContent) return toast(t.aiCreate.noContent)
+    const res = fromDraft(draft)
+    if (res.errors) return showErrors(res.errors)
+    setAdaptFields(res.fields)
+  }
+  const onAdapted = (res: AiResult) => {
+    if (!adaptFields) return
+    const before = draft
+    const next = adaptDraft(before, adaptFields, res)
+    setDraft(next.draft)
+    setErrors({})
+    setAdapted({ before, changes: res.changes, reset: next.reset })
+    window.scrollTo(0, 0)
+  }
+  const undoAdapt = () => {
+    if (!adapted) return
+    setDraft(adapted.before)
+    setAdapted(undefined)
+    toast(t.aiCreate.undone)
   }
 
   let stepNo = 0
@@ -336,12 +374,32 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
               <button type="button" className="btn small" onClick={() => setAiOpen(true)}>
                 <Icon name="camera" size={16} /> {t.aiImport.button}
               </button>
+              <button type="button" className="btn small" onClick={() => setCreateOpen(true)}>
+                <Icon name="wand" size={16} /> {t.aiCreate.createButton}
+              </button>
             </>
           )}
+          <button type="button" className="btn small" onClick={openAdapt}>
+            <Icon name="wand" size={16} /> {t.aiCreate.adaptButton}
+          </button>
           <button type="button" className="btn small" onClick={openSuggest}>
             <Icon name="sparkle" size={16} /> {t.suggest.button}
           </button>
         </div>
+        {adapted && (
+          <div className="ai-adapted" role="status">
+            <p>
+              <strong>{t.aiCreate.adapted}{adapted.changes ? ': ' : ''}</strong>{adapted.changes}
+              {adapted.reset && <span className="hint"> {t.aiCreate.reset}</span>}
+            </p>
+            <div className="row gap">
+              <button type="button" className="btn small" onClick={undoAdapt}>{t.aiCreate.undo}</button>
+              <button type="button" className="icon-btn" onClick={() => setAdapted(undefined)} aria-label={t.aiCreate.dismiss}>
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <form className="editor" noValidate onSubmit={(e) => { e.preventDefault(); save() }}>
@@ -569,6 +627,10 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
       {isNew && (
         <AiImportSheet open={aiOpen} onClose={() => setAiOpen(false)} replaces={dirty} onImported={onImported} />
       )}
+      {isNew && (
+        <AiCreateSheet open={createOpen} onClose={() => setCreateOpen(false)} replaces={dirty} onResult={onCreated} />
+      )}
+      <AiCreateSheet open={!!adaptFields} onClose={() => setAdaptFields(undefined)} adapt={adaptFields} onResult={onAdapted} />
       <SuggestSheet request={suggest} onClose={() => setSuggest(undefined)} categories={categories} onApply={applySuggested} />
     </div>
   )
