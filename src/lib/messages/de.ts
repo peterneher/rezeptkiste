@@ -556,11 +556,18 @@ export const de = {
     },
     allergenWarning: 'Bitte prüfen: Die KI kann Allergene übersehen, etwa in Fertigprodukten oder Gewürzmischungen.',
     nutritionValues: (kcal: number, fat: number, carbs: number, protein: number) => `${kcal} kcal · ${fat} g Fett · ${carbs} g Kohlenhydrate · ${protein} g Eiweiß`,
-    perUnit: (unit: string) => `pro ${unit.replace(/en$/, '')}`,
+    /** „pro Portion“, „pro Stück“ – sonst ausdrücklich der Bruchteil („1/12 des Rezepts“) statt einer falschen Einzahl */
+    perUnit: (amount: number, unit: string) => {
+      const one: Record<string, string> = { portion: 'Portion', portionen: 'Portion', person: 'Person', personen: 'Person', stück: 'Stück', stücke: 'Stück', stk: 'Stück' }
+      const u = one[unit.trim().toLowerCase().replace(/\.$/, '')]
+      return u ? `pro ${u}` : `1/${amount} des Rezepts`
+    },
     breakdown: 'So gerechnet',
     estimated: 'geschätzt',
     noFood: 'nicht in der Tabelle',
-    missing: (list: string) => `Ohne passendes Lebensmittel, nicht mitgerechnet: ${list}`,
+    noGrams: 'ohne Gewicht',
+    missing: (list: string) => `Nicht mitgerechnet: ${list}`,
+    failed: (msg: string) => `Vorschläge fehlgeschlagen: ${msg}`,
     source: (s: string) => `Nährwerte: ${s}`,
     needsWorker: 'Für die Vorschläge braucht die App den Rezeptkiste-Worker (derselbe wie für Bring!) mit eingerichteter KI (Cloudflare Workers AI, kostenlos).',
   },

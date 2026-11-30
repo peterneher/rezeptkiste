@@ -33,7 +33,7 @@ export function loadFoods() {
 
 /** klein, ß -> ss (Schweizer Schreibung), Umlaute und Akzente vereinfacht */
 const fold = (s: string) =>
-  s.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[̀-ͯ]/g, '')
+  s.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}/gu, '')
 
 /** grobe Grundform: „Kartoffeln“, „Tomaten“, „Eier“ -> „kartoffel“, „tomat“, „ei“ (auf beiden Seiten gleich angewendet) */
 const stem = (w: string) => (w.length >= 5 ? w.replace(/(en|er|e)$/, '').replace(/ln$/, 'l') : w)
@@ -84,6 +84,12 @@ const ALIASES: [RegExp, string][] = [
   [/\bschlagrahm\b/g, 'vollrahm'],
 ]
 
+/**
+ * Zutaten ohne passenden Eintrag in der Tabelle: Brühe, Fond und Wasser. Sonst landen sie bei
+ * „Brühwurst“ oder „Gemüse, roh“ – bei „1 l Brühe“ wären das Hunderte kcal zu viel.
+ */
+const NO_MATCH = /\b(\w*bruhe|\w*bouillon|bruhwurfel|fond|\w+fond|wasser|mineralwasser|leitungswasser|eiswasser|eiswurfel)\b/
+
 /** Wörter für den Vergleich; aliases nur für die Zutat, nicht für die Tabelle */
 const words = (s: string, aliases = false) => {
   let t = fold(s)
@@ -124,6 +130,7 @@ const MINOR = new Set(['rot', 'grun', 'gelb', 'weiss', 'schwarz', 'braun', 'hell
 
 /** die passendsten Lebensmittel für eine Zutat (die KI wählt daraus) */
 export function candidates(foods: Food[], name: string, n = 8): Food[] {
+  if (NO_MATCH.test(fold(name))) return []
   const ws = words(name, true)
   if (!ws.length) return []
   const scored: [number, Food][] = []
@@ -137,8 +144,11 @@ export function candidates(foods: Food[], name: string, n = 8): Food[] {
         if (s > best) best = s
         if (s >= 1.5 && i === 0 && !MINOR.has(w)) mainHit = true
       })
-      // Synonyme zählen etwas weniger als der Name
-      for (const fw of syn) best = Math.max(best, wordScore(w, fw) - 1)
+      // Synonyme: ein genauer Treffer zählt voll („Weisswein“), Teilwörter etwas weniger als im Namen
+      for (const fw of syn) {
+        const s = wordScore(w, fw)
+        best = Math.max(best, s === 3 ? 3 : s - 1)
+      }
       score += MINOR.has(w) ? Math.min(best, 1) : best
     }
     if (score <= 0) continue
@@ -146,6 +156,8 @@ export function candidates(foods: Food[], name: string, n = 8): Food[] {
     for (const fw of main) {
       if (PREPARED.has(fw) && !ws.includes(fw)) score -= 1
       if (fw === 'roh') score += 1
+      // bei sonst gleichem Treffer die Grundform: „Joghurt, nature“ vor „Joghurt-Butter“
+      if (fw === 'natur' || fw === 'durchschnitt') score += 0.5
     }
     // kürzere, allgemeine Namen bevorzugen („Mehl, hell“ vor „Mehl, hell, mit Zusatz von …“)
     score -= main.length * 0.15
@@ -159,12 +171,15 @@ export function candidates(foods: Food[], name: string, n = 8): Food[] {
 const WEIGHT: Record<string, number> = { g: 1, gr: 1, gramm: 1, kg: 1000, mg: 0.001 }
 const VOLUME: Record<string, number> = { ml: 1, cl: 10, dl: 100, l: 1000, liter: 1000 }
 
-/** Gewicht in g, wenn es sich aus Menge und Einheit ergibt (g, kg, ml, l …); sonst undefined (schätzt die KI) */
+/**
+ * Gewicht in g, wenn es sich aus Menge und Einheit ergibt: g, kg – und ml, l nur, wenn die Tabelle
+ * die Dichte kennt („250 ml Mehl“ wiegt nicht 250 g). Sonst undefined: Dann schätzt die KI.
+ */
 export function knownGrams(ing: Pick<Ingredient, 'amount' | 'unit'>, food?: Food): number | undefined {
   if (ing.amount == null || !(ing.amount > 0)) return undefined
   const u = (ing.unit ?? '').trim().toLowerCase().replace(/\.$/, '')
   if (u in WEIGHT) return ing.amount * WEIGHT[u]
-  if (u in VOLUME) return ing.amount * VOLUME[u] * (food?.density ?? 1)
+  if (u in VOLUME && food?.density) return ing.amount * VOLUME[u] * food.density
   return undefined
 }
 

@@ -10,7 +10,7 @@ const TOKEN = 'app-geheim'
 /** simulierter Bring-Worker (bring-proxy/worker.js) */
 async function mockWorker(page: Page) {
   const sent: { list: string; items: { name: string; spec: string }[] }[] = []
-  const ai = { photos: 0, texts: [] as string[], ocr: 'ok' as 'ok' | 'quota' | 'empty', details: [] as DetailsRequest[] }
+  const ai = { photos: 0, texts: [] as string[], ocr: 'ok' as 'ok' | 'quota' | 'empty', details: [] as DetailsRequest[], detailsFail: false }
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
   await page.route(`${WORKER}/**`, async (route: Route) => {
     const r = route.request()
@@ -47,6 +47,7 @@ async function mockWorker(page: Page) {
     if (path === '/ai/details') {
       const body: DetailsRequest = r.postDataJSON()
       ai.details.push(body)
+      if (ai.detailsFail) return route.fulfill({ status: 429, headers: cors, json: { error: 'x', code: 'ai_quota' } })
       return route.fulfill({ headers: cors, json: { details: {
         ...AI_DETAILS, ingredients: body.ingredients.map((x, i) => ({ i: i + 1, food: x.candidates[0]?.[0] ?? 0, grams: 0 })),
       } } })
@@ -470,6 +471,36 @@ test.describe('Fehlende Angaben vorschlagen', () => {
     await app.getByRole('button', { name: 'Fehlende Angaben vorschlagen' }).click()
     await expect(app.locator('.toast')).toHaveText(/sind schon ausgefüllt/)
     await expect(app.getByRole('dialog')).toHaveCount(0)
+  })
+
+  test('ohne Worker: Hinweis auf die Einrichtung', async ({ app }) => {
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Bearbeiten' }).click()
+    await app.getByPlaceholder(/durch Komma getrennt/).fill('')
+    await app.getByRole('button', { name: 'Fehlende Angaben vorschlagen' }).click()
+    await expect(app.getByRole('dialog', { name: 'Fehlende Angaben' }).getByText(/braucht die App den Rezeptkiste-Worker/)).toBeVisible()
+  })
+
+  test('Fehler der KI: Meldung, „Nochmal versuchen“ klappt', async ({ app }) => {
+    const { ai } = await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Bearbeiten' }).click()
+    await app.getByPlaceholder(/durch Komma getrennt/).fill('')
+
+    ai.detailsFail = true
+    await app.getByRole('button', { name: 'Fehlende Angaben vorschlagen' }).click()
+    const sheet = app.getByRole('dialog', { name: 'Fehlende Angaben' })
+    await expect(sheet.getByRole('alert')).toHaveText(/Gratis-Kontingent der KI ist aufgebraucht/)
+    await expect(sheet.getByRole('link', { name: 'Anleitung' })).toBeVisible()
+    ai.detailsFail = false
+    await sheet.getByRole('button', { name: 'Nochmal versuchen' }).click()
+    // nur Tags war leer – nur dafür gibt es einen Vorschlag
+    await expect(sheet.getByRole('checkbox')).toHaveCount(1)
+    await sheet.getByRole('button', { name: 'Übernehmen' }).click()
+    await expect(app.getByPlaceholder(/durch Komma getrennt/)).toHaveValue('Kuchen, Herbst')
   })
 
   test('Vorschläge prüfen, auswählen und nur in leere Felder übernehmen', async ({ app }) => {

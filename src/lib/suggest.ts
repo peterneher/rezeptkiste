@@ -86,7 +86,8 @@ export function parseDetails(
 ): Suggestions {
   if (!isObj(d)) throw new ImportError(t().aiImport.badOutput)
   const difficulty = typeof d.difficulty === 'number' && [1, 2, 3, 4].includes(d.difficulty) ? (d.difficulty as Difficulty) : undefined
-  const time = positive(d.time_min, 60 * 24 * 14)
+  // erst runden, dann prüfen: 0,3 min wäre sonst ein leerer Vorschlag
+  const time = positive(typeof d.time_min === 'number' ? Math.round(d.time_min) : undefined, 60 * 24 * 14)
   const wanted = typeof d.category === 'string' ? d.category.trim().toLowerCase() : ''
   const category = wanted ? categories.find((c) => c.toLowerCase() === wanted) : undefined
   const tags = [...new Set(arr(d.tags).flatMap((x) => (typeof x === 'string' && x.trim() && x.trim().length <= 30 ? [x.trim()] : [])))].slice(0, 5)
@@ -109,7 +110,7 @@ export function parseDetails(
   const nutrition = nutritionPerServing(rows, servings)
   return {
     ...(difficulty ? { difficulty } : {}),
-    ...(time ? { time_min: Math.round(time) } : {}),
+    ...(time ? { time_min: time } : {}),
     ...(category ? { category } : {}),
     tags, diet, allergens,
     ...(nutrition ? { nutrition } : {}),
@@ -118,8 +119,12 @@ export function parseDetails(
   }
 }
 
-/** Zutaten, die bei den Nährwerten fehlen (kein passendes Lebensmittel, aber nennenswerte Menge) */
-export const unmatched = (s: Suggestions) => s.matches.filter((m) => !m.food && (m.grams == null || m.grams >= 5))
+/**
+ * Zutaten, die in den Nährwerten fehlen: ohne passendes Lebensmittel (bei nennenswerter Menge) oder
+ * ohne Gewicht. 0 g (Wasser, laut KI nicht der Rede wert) und Kleinstmengen bleiben ungenannt.
+ */
+export const unmatched = (s: Suggestions) => s.matches.filter((m) =>
+  m.grams !== 0 && (m.food ? m.grams == null : m.grams == null || m.grams >= 5))
 
 /** Vorschläge über den Worker holen */
 export async function suggestDetails(link: BringLink, fields: EditableFields, categories: string[], signal?: AbortSignal): Promise<Suggestions> {

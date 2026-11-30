@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BringLink } from '../../src/lib/bring.ts'
 import { fromDraft, toDraft } from '../../src/lib/edit.ts'
 import { blankRecipe } from '../../src/lib/edit.ts'
-import type { Recipe } from '../../src/lib/model.ts'
+import type { Ingredient, Recipe } from '../../src/lib/model.ts'
 import { candidates, knownGrams, loadFoods, nutritionPerServing } from '../../src/lib/nutrition.ts'
 import { FOODS, SOURCE } from '../../src/lib/nutritionData.ts'
 import {
@@ -55,9 +55,19 @@ describe('candidates', () => {
   })
 
   it('bietet die passende Sorte unter den Vorschlägen an (die KI wählt)', () => {
-    expect(top('Weißwein', 8).some((n) => /^Wein weiss/.test(n))).toBe(true)
     expect(top('Spaghetti', 8)).toContain('Teigwaren ohne Ei, trocken')
     expect(top('Zucker', 8)).toContain('Zucker, weiss')
+  })
+
+  it('genauer Treffer im Synonym schlägt Teilwörter; bei Gleichstand die Grundform', () => {
+    expect(top('Weißwein')[0]).toMatch(/^Wein weiss/)
+    expect(top('Joghurt')).toEqual(['Joghurt, nature'])
+  })
+
+  it('Brühe, Fond und Wasser bekommen bewusst keine Auswahl (sonst „Brühwurst“ oder „Gemüse, roh“)', () => {
+    for (const n of ['Brühe', 'Gemüsebrühe', 'Hühnerbrühe', 'Bouillon', 'Kalbsfond', 'Wasser', 'Mineralwasser']) expect(candidates(foods, n)).toEqual([])
+    // „Kirschwasser“ ist Schnaps – das gibt es in der Tabelle
+    expect(top('Kirschwasser')).toEqual(['Kirsch'])
   })
 
   it('ohne verwertbare Wörter keine Vorschläge', () => {
@@ -72,7 +82,12 @@ describe('knownGrams', () => {
     expect(knownGrams({ amount: 250, unit: 'g' })).toBe(250)
     expect(knownGrams({ amount: 1.5, unit: 'kg' })).toBe(1500)
     expect(knownGrams({ amount: 2, unit: 'dl' }, rahm)).toBeCloseTo(200 * rahm.density!)
-    expect(knownGrams({ amount: 0.5, unit: 'l' })).toBe(500)
+    expect(knownGrams({ amount: 0.5, unit: 'l' }, byName('Milch (Durchschnitt)'))).toBeGreaterThan(500)
+  })
+  it('Volumen ohne bekannte Dichte schätzt die KI („250 ml Mehl“ wiegt nicht 250 g)', () => {
+    expect(byName('Mehl (Durchschnitt)').density).toBeUndefined()
+    expect(knownGrams({ amount: 250, unit: 'ml' }, byName('Mehl (Durchschnitt)'))).toBeUndefined()
+    expect(knownGrams({ amount: 0.5, unit: 'l' })).toBeUndefined()
   })
   it('Stück, Löffel, Prisen und fehlende Mengen schätzt die KI', () => {
     expect(knownGrams({ amount: 2, unit: 'EL' })).toBeUndefined()
@@ -175,6 +190,28 @@ describe('detailsRequest und parseDetails', () => {
     expect(empty.difficulty).toBeUndefined()
     expect(empty.category).toBeUndefined()
     expect(empty.nutrition).toBeUndefined()
+    // 0,3 min wird zu 0 gerundet – kein leerer Zeit-Vorschlag
+    expect(parseDetails({ time_min: 0.3 }, items, cands, 12, [], '').time_min).toBeUndefined()
+  })
+
+  it('nicht mitgerechnet: ohne Lebensmittel oder ohne Gewicht – Wasser (0 g) und Kleinstmengen nicht', () => {
+    const water: Ingredient[] = [
+      { amount: 500, unit: 'ml', name: 'Wasser' },
+      { amount: 2, unit: 'EL', name: 'Butter' },
+      { amount: 1, unit: 'l', name: 'Gemüsebrühe' },
+      { amount: 1, unit: 'Prise', name: 'Pfeffer' },
+    ]
+    const c = water.map((i) => candidates(foods, i.name, 8))
+    const butter = c[1][0]
+    const s = parseDetails({ ingredients: [
+      { i: 1, food: 0, grams: 0 },
+      { i: 2, food: butter.id, grams: 'viel' }, // Lebensmittel, aber kein brauchbares Gewicht
+      { i: 3, food: 0, grams: 1000 },
+      { i: 4, food: 0, grams: 0.2 },
+    ] }, water, c, 4, [], '')
+    expect(s.matches[0]).toMatchObject({ grams: 0, exact: false })
+    expect(unmatched(s).map((m) => m.line)).toEqual(['2 EL Butter', '1 l Gemüsebrühe'])
+    expect(s.nutrition).toBeUndefined()
   })
 })
 
@@ -245,6 +282,10 @@ describe('Worker /ai/details', () => {
     expect(p).toContain('Zubereitung:\n1. Teig kneten.')
     expect(detailsPrompt({})).toBeNull()
     expect(detailsPrompt(null)).toBeNull()
+    // leere Zeilen behalten ihre Nummer – die App ordnet die Antwort über die Nummer zu
+    const gap: string = detailsPrompt({ name: 'X', ingredients: [{ line: '' }, { line: '1 Ei', candidates: [] }] })
+    expect(gap).toContain('1. (leer)')
+    expect(gap).toContain('2. 1 Ei')
   })
 
   it('fragt das Modell mit JSON-Vorgabe und gibt die Angaben zurück', async () => {

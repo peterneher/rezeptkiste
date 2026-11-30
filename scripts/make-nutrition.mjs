@@ -1,7 +1,7 @@
 // Nährwerttabelle für „Fehlende Angaben vorschlagen“ aus der Schweizer Nährwertdatenbank erzeugen.
 //
-//   npm run nutrition                 # lädt die aktuelle Excel-Datei herunter
-//   npm run nutrition -- datei.xlsx   # nimmt eine schon heruntergeladene Datei
+//   npm run nutrition                 # lädt die Excel-Datei von XLSX_URL (bei neuer Version die Adresse anpassen)
+//   npm run nutrition -- datei.xlsx   # nimmt eine schon heruntergeladene Datei (naehrwertdaten.ch/de/downloads/)
 //
 // Quelle: Schweizer Nährwertdatenbank, Bundesamt für Lebensmittelsicherheit und Veterinärwesen BLV,
 // naehrwertdaten.ch – freie Nutzung mit Quellenangabe. Ergebnis: src/lib/nutritionData.ts
@@ -10,8 +10,15 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { inflateRawSync } from 'node:zlib'
 
-const URL = 'https://naehrwertdaten.ch/wp-content/uploads/2026/07/Schweizer_Nahrwertdatenbank.xlsx'
-const OUT = new globalThis.URL("../src/lib/nutritionData.ts", import.meta.url)
+/** Version 7.1; neuere Versionen stehen unter https://naehrwertdaten.ch/de/downloads/ */
+const XLSX_URL = 'https://naehrwertdaten.ch/wp-content/uploads/2026/07/Schweizer_Nahrwertdatenbank.xlsx'
+const OUT = new URL('../src/lib/nutritionData.ts', import.meta.url)
+
+async function download(url) {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`Download fehlgeschlagen (${res.status}): ${url} – Adresse auf naehrwertdaten.ch/de/downloads/ prüfen`)
+  return Buffer.from(await res.arrayBuffer())
+}
 /** fertige Gerichte und Nahrungsergänzung sind keine Zutaten */
 const SKIP_CATEGORY = /^(Gerichte|Speziallebensmittel)\//
 
@@ -74,7 +81,7 @@ function value(s) {
 }
 
 const file = process.argv[2]
-const buf = file ? readFileSync(file) : Buffer.from(await (await fetch(URL)).arrayBuffer())
+const buf = file ? readFileSync(file) : await download(XLSX_URL)
 const rows = readSheet(unzip(buf), 'Generische Lebensmittel')
 const title = Object.values(rows[0] ?? {})[0] ?? ''
 const version = /V\s*([\d.]+)/.exec(title)?.[1] ?? '?'

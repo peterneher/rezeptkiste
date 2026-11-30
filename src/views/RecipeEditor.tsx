@@ -226,9 +226,12 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   const openSuggest = () => {
     const missing = missingKeys(draft)
     if (!missing.length) return toast(t.suggest.allFilled)
+    // erst den Inhalt prüfen: In einem leeren Rezept hilft „Name fehlt“ nicht weiter
+    const hasContent = draft.ingredients.some((s) => s.items.some((i) => i.text.trim()))
+      || draft.steps.some((s) => s.steps.some((x) => x.text.trim()))
+    if (!hasContent) return toast(t.suggest.noContent)
     const res = fromDraft(draft)
     if (res.errors) return showErrors(res.errors)
-    if (!res.fields.ingredients.length && !res.fields.steps.length) return toast(t.suggest.noContent)
     setSuggest({ fields: res.fields, missing })
   }
   const applySuggested = (s: Suggestions, keys: SuggestKey[]) => {

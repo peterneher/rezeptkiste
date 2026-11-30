@@ -839,16 +839,16 @@ const clip = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().
 export function detailsPrompt(body) {
   if (!body || typeof body !== 'object') return null
   const name = clip(body.name, 200)
+  // Leere Zeilen nicht herausfiltern: Die App ordnet die Antwort über die Nummer zu
   const ingredients = (Array.isArray(body.ingredients) ? body.ingredients : []).slice(0, MAX_DETAIL_INGREDIENTS)
     .map((x) => ({
-      line: clip(x?.line, 200),
+      line: clip(x?.line, 200) || '(leer)',
       candidates: (Array.isArray(x?.candidates) ? x.candidates : []).slice(0, MAX_DETAIL_CANDIDATES)
         .filter((c) => Array.isArray(c) && Number.isInteger(c[0]) && typeof c[1] === 'string')
         .map((c) => `${c[0]}: ${clip(c[1], 120)}`),
     }))
-    .filter((x) => x.line)
   const steps = (Array.isArray(body.steps) ? body.steps : []).slice(0, MAX_DETAIL_STEPS).map((s) => clip(s, 1000)).filter(Boolean)
-  if (!name && !ingredients.length && !steps.length) return null
+  if (!name && !ingredients.some((x) => x.line !== '(leer)') && !steps.length) return null
   const categories = (Array.isArray(body.categories) ? body.categories : []).slice(0, 50).map((c) => clip(c, 60)).filter(Boolean)
   return [
     `Rezept: ${name || '(ohne Namen)'}`,

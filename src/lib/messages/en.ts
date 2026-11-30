@@ -542,11 +542,20 @@ export const en: Messages = {
     },
     allergenWarning: 'Please check: AI can miss allergens, e.g. in ready-made products or spice mixes.',
     nutritionValues: (kcal: number, fat: number, carbs: number, protein: number) => `${kcal} kcal · ${fat} g fat · ${carbs} g carbs · ${protein} g protein`,
-    perUnit: (unit: string) => `per ${unit.replace(/s$/, '')}`,
+    perUnit: (amount: number, unit: string) => {
+      const one: Record<string, string> = {
+        serving: 'serving', servings: 'serving', portion: 'serving', portionen: 'serving', person: 'person', people: 'person', personen: 'person',
+        piece: 'piece', pieces: 'piece', stück: 'piece',
+      }
+      const u = one[unit.trim().toLowerCase().replace(/\.$/, '')]
+      return u ? `per ${u}` : `1/${amount} of the recipe`
+    },
     breakdown: 'How it was calculated',
     estimated: 'estimated',
     noFood: 'not in the table',
-    missing: (list: string) => `No matching food, not counted: ${list}`,
+    noGrams: 'no weight',
+    missing: (list: string) => `Not counted: ${list}`,
+    failed: (msg: string) => `Suggestions failed: ${msg}`,
     source: (s: string) => `Nutrition: ${s}`,
     needsWorker: 'Suggestions need the Rezeptkiste worker (the same as for Bring!) with AI set up (Cloudflare Workers AI, free).',
   },

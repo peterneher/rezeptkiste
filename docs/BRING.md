@@ -122,7 +122,7 @@ Fehlt die Bindung, meldet die App „Im Worker ist die KI noch nicht eingerichte
 
 ## Fehlende Angaben vorschlagen
 
-Im Rezept-Formular (neu oder bearbeiten) füllt der Knopf **„Fehlende Angaben vorschlagen“** leere Felder: Schwierigkeit, Zeit, Kategorie, Tags, Ernährung, Allergene und Nährwerte pro Portion. Er nutzt dieselbe Einrichtung wie „Aus Foto oder Text“ (Workers-AI-Bindung `AI`).
+Im Rezept-Formular (neu oder bearbeiten) füllt der Knopf **„Fehlende Angaben vorschlagen“** leere Felder: Schwierigkeit, Zeit, Kategorie, Tags, Ernährung, Allergene und Nährwerte pro Portion. Er nutzt dieselbe Einrichtung wie „Aus Foto oder Text“ (Workers-AI-Bindung `AI`). Ein schon eingerichteter Worker braucht dafür einmal den aktuellen Code aus [`bring-proxy/worker.js`](../bring-proxy/worker.js), sonst meldet die App „Der Worker kennt den Import noch nicht“.
 
 ```
 Zutaten ──► App: passende Lebensmittel aus der Nährwerttabelle ──► Worker/KI: richtiges wählen, Gewicht schätzen
@@ -130,12 +130,12 @@ Zutaten ──► App: passende Lebensmittel aus der Nährwerttabelle ──► 
 App: Gewicht × Nährwerte pro 100 g ──► Nährwerte pro Portion
 ```
 
-- **Nährwerte werden gerechnet, nicht geraten.** Die Werte stammen aus der [Schweizer Nährwertdatenbank](https://naehrwertdaten.ch) des Bundesamts für Lebensmittelsicherheit und Veterinärwesen (BLV), rund 1.000 allgemeine Lebensmittel, die in der App mitgeliefert werden. Die KI ordnet jede Zutat nur einem Lebensmittel aus einer Vorauswahl zu. Gewichte in g, kg, ml oder l rechnet die App selbst (Volumen mit der Dichte aus der Tabelle). Nur Angaben wie „1 Zwiebel“ oder „2 EL Öl“ schätzt die KI. Unter **„So gerechnet“** steht für jede Zutat, welches Lebensmittel und welches Gewicht verwendet wurde. Geschätzte Gewichte sind markiert.
-- **Grenzen:** Zutaten ohne passendes Lebensmittel (z. B. Gewürzmischungen, Fertigprodukte) werden nicht mitgerechnet, die App listet sie auf. Zubereitungsverluste (Fett in der Pfanne, Wasser beim Kochen) sind nicht berücksichtigt.
+- **Nährwerte werden gerechnet, nicht geraten.** Die Werte stammen aus der [Schweizer Nährwertdatenbank](https://naehrwertdaten.ch) des Bundesamts für Lebensmittelsicherheit und Veterinärwesen (BLV), rund 1.000 allgemeine Lebensmittel, die in der App mitgeliefert werden. Die KI ordnet jede Zutat nur einem Lebensmittel aus einer Vorauswahl zu. Gewichte in g und kg rechnet die App selbst, ml und l mit der Dichte aus der Tabelle (z. B. für Milch, Sahne, Öl). Angaben wie „1 Zwiebel“, „2 EL Öl“ oder „250 ml Mehl“ schätzt die KI. Unter **„So gerechnet“** steht für jede Zutat, welches Lebensmittel und welches Gewicht verwendet wurde. Geschätzte Gewichte sind markiert.
+- **Grenzen:** Zutaten ohne passendes Lebensmittel (z. B. Brühe, Gewürzmischungen, Fertigprodukte) werden nicht mitgerechnet, die App listet sie auf. Wasser zählt mit 0 kcal. Zubereitungsverluste (Fett in der Pfanne, Wasser beim Kochen) sind nicht berücksichtigt.
 - **Allergene:** Die KI berücksichtigt auch versteckte Allergene (Gluten im Mehl, Sellerie in Brühe, Sulfite im Wein). Sie kann trotzdem etwas übersehen, etwa bei Fertigprodukten. Deshalb immer selbst prüfen.
 - **Nur leere Felder:** Was schon eingetragen ist, bleibt unverändert. Jeder Vorschlag lässt sich vor dem Übernehmen abwählen, gespeichert wird erst mit **Speichern**.
 - **Kosten:** Eine Anfrage braucht nach grober Schätzung 100–200 Neurons des Gratis-Kontingents.
-- **Tabelle aktualisieren:** `npm run nutrition` lädt die aktuelle Excel-Datei des BLV und erzeugt `src/lib/nutritionData.ts` neu.
+- **Tabelle aktualisieren:** `npm run nutrition` lädt die Excel-Datei des BLV (Version 7.1, Adresse in [`scripts/make-nutrition.mjs`](../scripts/make-nutrition.mjs)) und erzeugt `src/lib/nutritionData.ts` neu. Für eine neuere Version die Datei von [naehrwertdaten.ch/de/downloads](https://naehrwertdaten.ch/de/downloads/) laden und mit `npm run nutrition -- datei.xlsx` einlesen.
 
 ## Fragen
 

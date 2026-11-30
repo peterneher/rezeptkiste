@@ -44,7 +44,7 @@ export function SuggestSheet({ request, onClose, categories, onApply }: {
       setResult(s)
       setChosen(new Set(availableKeys(s, request.missing)))
     } catch (e) {
-      if (current()) setError(e instanceof ImportError ? e.message : messages().importRecipe.siteError(String(e)))
+      if (current()) setError(e instanceof ImportError ? e.message : messages().suggest.failed(String(e)))
     } finally {
       if (current()) setBusy(false)
     }
@@ -66,7 +66,7 @@ export function SuggestSheet({ request, onClose, categories, onApply }: {
     else n.add(k)
     return n
   })
-  const unit = request.fields.servings.unit
+  const { amount, unit } = request.fields.servings
   const value = (k: SuggestKey, s: Suggestions) => {
     switch (k) {
       case 'difficulty': return difficultyLabel(s.difficulty!)
@@ -77,7 +77,7 @@ export function SuggestSheet({ request, onClose, categories, onApply }: {
       case 'allergens': return s.allergens.map((a) => `${ALLERGEN_LABELS[a].icon} ${ALLERGEN_LABELS[a].name}`).join(', ')
       case 'nutrition': {
         const n = s.nutrition!
-        return `${t.suggest.nutritionValues(n.kcal!, n.fat!, n.carbs!, n.protein!)} (${t.suggest.perUnit(unit)})`
+        return `${t.suggest.nutritionValues(n.kcal!, n.fat!, n.carbs!, n.protein!)} (${t.suggest.perUnit(amount, unit)})`
       }
     }
   }
@@ -105,7 +105,10 @@ export function SuggestSheet({ request, onClose, categories, onApply }: {
       ) : error ? (
         <>
           <p className="field-error" role="alert">{error}</p>
-          <button className="btn" onClick={() => void run()}>{t.suggest.retry}</button>
+          <div className="row gap">
+            <button className="btn grow" onClick={() => void run()}>{t.suggest.retry}</button>
+            <a className="btn" href={HELP} target="_blank" rel="noreferrer">{t.importRecipe.help}</a>
+          </div>
         </>
       ) : result && !keys.length ? (
         <p className="muted">{t.suggest.nothing}</p>
@@ -132,7 +135,9 @@ export function SuggestSheet({ request, onClose, categories, onApply }: {
                           <span>{m.line}</span>
                           <small className="muted">
                             {m.food
-                              ? `→ ${m.food.name}${m.grams ? ` · ${grams(m.grams)} g${m.exact ? '' : ` (${t.suggest.estimated})`} · ${Math.round((m.food.kcal * (m.grams ?? 0)) / 100)} kcal` : ''}`
+                              ? `→ ${m.food.name}${m.grams
+                                ? ` · ${grams(m.grams)} g${m.exact ? '' : ` (${t.suggest.estimated})`} · ${Math.round((m.food.kcal * m.grams) / 100)} kcal`
+                                : m.grams === 0 ? ' · 0 g' : ` · ${t.suggest.noGrams}`}`
                               : `→ ${t.suggest.noFood}`}
                           </small>
                         </li>
