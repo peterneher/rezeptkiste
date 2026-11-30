@@ -39,6 +39,7 @@ Sammlungen werden über private GitHub-Repos geteilt. Kein eigener Server, kein 
 - 👨‍👩‍👧 **Gemeinsam nutzen** – jede Sammlung ist ein privates GitHub-Repo. Familienmitglieder treten per QR-Code bei, „kann bearbeiten“ oder „kann nur ansehen“, ganz ohne GitHub-Konto.
 - 🌐 **Rezepte importieren** – Link von Chefkoch & Co. einfügen (oder unter Android direkt aus dem Browser teilen), die App übernimmt Zutaten, Schritte und Bild.
 - 📷 **Rezept aus Foto oder Text** – Rezeptkarte oder Kochbuchseite fotografieren (auch handschriftlich), eine kostenlose KI bei Cloudflare liest sie ab und macht daraus ein Rezept.
+- 🪄 **Rezept mit KI erstellen oder anpassen** – eintippen, was man kochen möchte, oder ein Rezept umschreiben lassen („vegetarisch“, „für 2 Personen“); auf Wunsch als Kopie neben dem Original speichern.
 - ✨ **Fehlende Angaben vorschlagen** – Schwierigkeit, Allergene, Tags und Nährwerte ergänzen; die Nährwerte werden aus der Schweizer Nährwertdatenbank berechnet.
 - 📤 **Exportieren & drucken** – Rezept drucken, als PDF speichern oder als Text teilen; ganze Sammlungen als ZIP für ein neues Repo oder für andere Rezept-Apps (schema.org, z. B. Mealie, Tandoor, Nextcloud Kochbuch).
 - 🛒 **Bring!** – Einkaufsliste auf Wunsch direkt an die Bring!-App schicken.

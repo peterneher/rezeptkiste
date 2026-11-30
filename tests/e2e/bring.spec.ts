@@ -10,7 +10,7 @@ const TOKEN = 'app-geheim'
 /** simulierter Bring-Worker (bring-proxy/worker.js) */
 async function mockWorker(page: Page) {
   const sent: { list: string; items: { name: string; spec: string }[] }[] = []
-  const ai = { photos: 0, texts: [] as string[], ocr: 'ok' as 'ok' | 'quota' | 'empty', details: [] as DetailsRequest[], detailsFail: false }
+  const ai = { photos: 0, texts: [] as string[], ocr: 'ok' as 'ok' | 'quota' | 'empty', details: [] as DetailsRequest[], detailsFail: false, creates: [] as { wish: string; recipe?: string }[] }
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
   await page.route(`${WORKER}/**`, async (route: Route) => {
     const r = route.request()
@@ -42,6 +42,13 @@ async function mockWorker(page: Page) {
       ai.texts.push(text)
       if (text.includes('Kontingent')) return route.fulfill({ status: 429, headers: cors, json: { error: 'x', code: 'ai_quota' } })
       return route.fulfill({ headers: cors, json: { recipe: AI_RECIPE } })
+    }
+    // Rezept mit KI erstellen (nur Wunsch) oder anpassen (Wunsch und Rezepttext)
+    if (path === '/ai/create') {
+      const body = r.postDataJSON()
+      ai.creates.push(body)
+      if (body.wish.includes('Kontingent')) return route.fulfill({ status: 429, headers: cors, json: { error: 'x', code: 'ai_quota' } })
+      return route.fulfill({ headers: cors, json: { recipe: body.recipe ? AI_ADAPTED : AI_CREATED } })
     }
     // Fehlende Angaben: pro Zutat das erste Lebensmittel der Auswahl
     if (path === '/ai/details') {
@@ -83,6 +90,28 @@ const AI_RECIPE = {
   time_min: 45,
   ingredients: [{ title: 'Teig', items: ['250 g Mehl', '125 g Butter, weich'] }, { title: 'Belag', items: ['1 kg Äpfel'] }],
   steps: [{ title: '', steps: ['Teig kneten.', 'Äpfel darauf verteilen und 45 Min. backen.'] }],
+}
+// Rezept mit KI: neu geschrieben bzw. „Testbrötchen“ vegan angepasst
+const AI_CREATED = {
+  name: 'Linsencurry',
+  description: 'Schnell und würzig.',
+  servings: 4,
+  servingsUnit: 'Portionen',
+  time_min: 30,
+  ingredients: [{ title: '', items: ['200 g rote Linsen', '1 Zwiebel', '400 ml Kokosmilch'] }],
+  steps: [{ title: '', steps: ['Zwiebel andünsten.', 'Linsen und Kokosmilch dazu, 15 Minuten köcheln.'] }],
+  changes: 'Neues Rezept geschrieben.',
+}
+const AI_ADAPTED = {
+  name: 'Vegane Testbrötchen',
+  servings: 6,
+  servingsUnit: 'Stück',
+  ingredients: [
+    { title: 'Vorteig', items: ['50 g Mehl', '0,25 g Hefe'] },
+    { title: 'Hauptteig', items: ['250 g Mehl', '2 EL Apfelmus', '1 Prise Salz', '125 ml Haferdrink (lauwarm)'] },
+  ],
+  steps: [{ title: '', steps: ['Vorteig anrühren.', 'Alles kneten und backen.'] }],
+  changes: 'Ei durch Apfelmus und Milch durch Haferdrink ersetzt, auf 6 Stück halbiert.',
 }
 interface DetailsRequest { ingredients: { line: string; candidates: [number, string][] }[]; categories: string[] }
 const AI_DETAILS = {
@@ -560,5 +589,102 @@ test.describe('Fehlende Angaben vorschlagen', () => {
 
     await app.getByRole('button', { name: 'Speichern' }).click()
     await expect(app.getByRole('heading', { level: 1, name: 'Omas Apfelkuchen' })).toBeVisible()
+  })
+})
+
+test.describe('Rezept mit KI erstellen oder anpassen', () => {
+  test('ohne Worker: Hinweis auf die Einrichtung', async ({ app }) => {
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByRole('button', { name: 'Mit KI erstellen' }).click()
+    await expect(app.getByRole('dialog').getByText(/braucht die App den Rezeptkiste-Worker/)).toBeVisible()
+  })
+
+  test('Wunsch eintippen: Rezept landet im Formular, mit Stichwort KI-Vorschlag', async ({ app }) => {
+    const { ai } = await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByRole('button', { name: 'Mit KI erstellen' }).click()
+    const dialog = app.getByRole('dialog', { name: 'Rezept mit KI erstellen' })
+    const wish = dialog.getByLabel('Was möchtest du kochen?')
+
+    // Fehler der KI: Meldung, der Wunsch bleibt stehen
+    await wish.fill('Kontingent')
+    await dialog.getByRole('button', { name: 'Rezept erstellen' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText(/Gratis-Kontingent der KI ist aufgebraucht/)
+    await expect(wish).toHaveValue('Kontingent')
+
+    // Enter schickt ab
+    await wish.fill('Linsencurry für 4, schnell')
+    await wish.press('Enter')
+    await expect(dialog).toHaveCount(0)
+    expect(ai.creates.at(-1)).toEqual({ wish: 'Linsencurry für 4, schnell' })
+    await expect(app.locator('.toast')).toHaveText('Rezept erstellt – bitte vor dem Speichern prüfen')
+    await expect(app.getByLabel('Name')).toHaveValue('Linsencurry')
+    await expect(app.getByLabel('Zeit (min)')).toHaveValue('30')
+    await expect(app.getByPlaceholder(/durch Komma getrennt/)).toHaveValue('KI-Vorschlag')
+
+    await app.getByRole('button', { name: 'Speichern' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Linsencurry' })).toBeVisible()
+    await expect(app.getByText('rote Linsen')).toBeVisible()
+  })
+
+  test('Rezept anpassen: Vorschläge antippen, Ergebnis im Formular, rückgängig machen', async ({ app }) => {
+    const { ai } = await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Bearbeiten' }).click()
+    await expect(app.getByLabel('Kalorien (kcal)')).toHaveValue('230')
+
+    await app.getByRole('button', { name: 'Mit KI anpassen' }).click()
+    const dialog = app.getByRole('dialog', { name: 'Rezept mit KI anpassen' })
+    await dialog.getByRole('button', { name: 'vegan', exact: true }).click()
+    await dialog.getByRole('button', { name: 'für 2 Personen' }).click()
+    await expect(dialog.getByLabel('Änderungswunsch')).toHaveValue('vegan, für 2 Personen')
+    await dialog.getByRole('button', { name: 'Anpassen', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+
+    // geschickt: Wunsch und das Rezept als Text
+    const req = ai.creates.at(-1)!
+    expect(req.wish).toBe('vegan, für 2 Personen')
+    expect(req.recipe).toContain('Titel: Testbrötchen')
+    expect(req.recipe).toContain('[Hauptteig]')
+    expect(req.recipe).toContain('- 1 Ei')
+
+    // übernommen: Titel, Menge, Zutaten; Nährwerte und Allergene geleert, Kategorie bleibt
+    const note = app.locator('.ai-adapted')
+    await expect(note).toContainText('Ei durch Apfelmus')
+    await expect(note).toContainText('Nährwerte, Allergene und Ernährungsformen sind geleert')
+    await expect(app.getByLabel('Name')).toHaveValue('Vegane Testbrötchen')
+    await expect(app.getByLabel('Kalorien (kcal)')).toHaveValue('')
+    await expect(app.getByRole('button', { name: '🌾 Gluten', exact: true })).toHaveAttribute('aria-pressed', 'false')
+    await expect(app.getByLabel('Kategorie')).toHaveValue('Backen & Süßspeisen')
+    await expect(app.locator('input[value="Apfelmus"]')).toHaveCount(1)
+
+    // rückgängig: alles wie vorher
+    await note.getByRole('button', { name: 'Rückgängig' }).click()
+    await expect(note).toHaveCount(0)
+    await expect(app.getByLabel('Name')).toHaveValue('Testbrötchen')
+    await expect(app.getByLabel('Kalorien (kcal)')).toHaveValue('230')
+    await expect(app.locator('input[value="Apfelmus"]')).toHaveCount(0)
+
+    // nochmal anpassen und speichern
+    await app.getByRole('button', { name: 'Mit KI anpassen' }).click()
+    await dialog.getByLabel('Änderungswunsch').fill('vegan')
+    await dialog.getByRole('button', { name: 'Anpassen', exact: true }).click()
+    await expect(app.getByLabel('Name')).toHaveValue('Vegane Testbrötchen')
+    await app.getByRole('button', { name: 'Speichern' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Vegane Testbrötchen' })).toBeVisible()
+    await expect(app.getByText('Haferdrink')).toBeVisible()
+  })
+
+  test('leeres Rezept: Hinweis statt Anfrage', async ({ app }) => {
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByRole('button', { name: 'Mit KI anpassen' }).click()
+    await expect(app.locator('.toast')).toHaveText('Bitte zuerst Zutaten oder Schritte eintragen')
+    await expect(app.getByRole('dialog')).toHaveCount(0)
   })
 })

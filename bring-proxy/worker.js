@@ -24,7 +24,7 @@
 // fragt die App aber /lists ab, deshalb sind die Bring-Zugangsdaten derzeit trotzdem nötig.
 // Fehler kommen als { error, code, status? } – code übersetzt die App (src/lib/recipeImport.ts).
 //
-// /ai/* (Rezept aus Foto oder Text) nutzen Cloudflare Workers AI. Dafür braucht der Worker eine
+// /ai/* (Rezept aus Foto oder Text, fehlende Angaben, Rezept mit KI erstellen/anpassen) nutzen Cloudflare Workers AI. Dafür braucht der Worker eine
 // Workers-AI-Bindung mit dem Namen AI (Dashboard: Einstellungen → Bindungen; wrangler.toml: [ai]).
 // Ohne Bindung antworten sie mit code "ai_missing". Es gibt ein tägliches Gratis-Kontingent;
 // ist es aufgebraucht, antworten sie mit code "ai_quota" bis zum nächsten Tag (00:00 UTC).

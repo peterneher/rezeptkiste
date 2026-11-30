@@ -138,6 +138,17 @@ App: Gewicht × Nährwerte pro 100 g ──► Nährwerte pro Portion
 - **Kosten:** Eine Anfrage braucht nach grober Schätzung 100–200 Neurons des Gratis-Kontingents.
 - **Tabelle aktualisieren:** `npm run nutrition` lädt die Excel-Datei des BLV (Version 7.1, Adresse in [`scripts/make-nutrition.mjs`](../scripts/make-nutrition.mjs)) und erzeugt `src/lib/nutritionData.ts` neu. Für eine neuere Version die Datei von [naehrwertdaten.ch/de/downloads](https://naehrwertdaten.ch/de/downloads/) laden und mit `npm run nutrition -- datei.xlsx` einlesen.
 
+## Rezept mit KI erstellen oder anpassen
+
+Zwei Knöpfe im Rezept-Formular nutzen dieselbe Einrichtung wie „Aus Foto oder Text“ (Workers-AI-Bindung `AI`). Ein schon eingerichteter Worker braucht dafür einmal den aktuellen Code aus [`bring-proxy/worker.js`](../bring-proxy/worker.js), sonst meldet die App „Der Worker kennt den Import noch nicht“.
+
+- **„Mit KI erstellen“** (nur bei **Neues Rezept**): Beschreiben, was man kochen möchte – z. B. „schnelles vegetarisches Curry für 4, ohne Kokos, höchstens 30 Minuten“. Die KI schreibt ein vollständiges Rezept mit Zutaten, Mengen und Schritten ins Formular. Es bekommt das Stichwort **KI-Vorschlag**, damit man solche Rezepte später wiederfindet.
+- **„Mit KI anpassen“** (neu und bearbeiten): Das Rezept im Formular nach einem Wunsch umschreiben lassen – z. B. „vegetarisch“, „für 2 Personen“, „ohne Backofen“, „glutenfrei“. Vorschläge lassen sich antippen und kombinieren. Die KI ändert nur, was der Wunsch erfordert; Bilder, Kategorie, Tags, Quelle und Tipps bleiben. Oben im Formular steht danach kurz, was geändert wurde, mit **„Rückgängig“**.
+  - Haben sich die Zutaten geändert, leert die App Nährwerte, Allergene und Ernährungsformen, weil sie nicht mehr stimmen. **„Fehlende Angaben vorschlagen“** ergänzt sie neu.
+  - Soll das Original erhalten bleiben: mit **„Als Kopie“** speichern statt mit **Speichern**. Das gespeicherte Original bleibt dann unverändert.
+- **Keine Online-Suche:** Die KI schreibt aus ihrem Wissen, sie sucht nicht im Netz. Die Rezepte sind nicht erprobt – Mengen und Garzeiten beim ersten Kochen im Blick behalten. Gespeichert wird erst mit **Speichern** bzw. **Als Kopie**.
+- **Kosten:** Eine Anfrage braucht nach grober Schätzung einige hundert Neurons des Gratis-Kontingents (10.000 am Tag).
+
 ## Fragen
 
 **Was kommt in Bring an?** Der Name als Artikel und die Menge als Beschreibung darunter, z.B. „Mehl“ mit „600 g“.

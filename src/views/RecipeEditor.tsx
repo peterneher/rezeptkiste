@@ -8,7 +8,7 @@ import {
 } from '../lib/edit.ts'
 import { applySuggestions, missingKeys, type SuggestKey, type Suggestions } from '../lib/suggest.ts'
 import { SuggestSheet } from '../components/suggest.tsx'
-import { ALLERGENS, DIETS, slugify, today, type Difficulty, type Recipe } from '../lib/model.ts'
+import { ALLERGENS, DIETS, newId, slugify, today, type Difficulty, type Recipe } from '../lib/model.ts'
 import { ALLERGEN_LABELS, DIET_LABELS, difficultyLabel } from '../lib/labels.ts'
 import { messages, useT } from '../lib/i18n.ts'
 import { back, replace } from '../lib/router.ts'
@@ -280,6 +280,45 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
       saveRecipe(next)
       toast(t.editor.saved)
       leave()
+    } finally {
+      saving.current = false
+      setBusySaving(false)
+    }
+  }
+
+  /**
+   * „Als Kopie“: Stand des Formulars als neues Rezept speichern, das Original bleibt unverändert.
+   * Bilder des Originals bekommt die Kopie als eigene Kopien – beim Löschen eines Rezepts
+   * verschwinden seine Bilder aus dem Bildspeicher. Gleicher Name: „(Kopie)“ dahinter.
+   */
+  const saveCopy = async () => {
+    if (saving.current) return
+    const res = fromDraft(draft)
+    if (res.errors) return showErrors(res.errors)
+    saving.current = true
+    setBusySaving(true)
+    try {
+      const original = recipe.images
+      const images: string[] = []
+      for (const k of draft.images) {
+        if (!original.includes(k)) images.push(k)
+        else {
+          const copy = await duplicateImage(k).catch(() => undefined)
+          if (copy) images.push(copy)
+        }
+      }
+      const name = res.fields.name === recipe.name ? `${res.fields.name} (${t.editor.copySuffix})` : res.fields.name
+      const d = today()
+      const r: Recipe = {
+        ...recipe, ...res.fields, name, id: newId('r'), slug: slugify(name), images,
+        image_credit: draft.images[0] && draft.images[0] === original[0] ? recipe.image_credit : undefined,
+        created: d, updated: d, lastCooked: undefined,
+      }
+      // nur hier hinzugefügte und wieder entfernte Bilder wegräumen; die des Originals bleiben
+      dropUnused(images, false)
+      addRecipes([r])
+      toast(t.editor.savedCopy)
+      leave(`/r/${r.id}`)
     } finally {
       saving.current = false
       setBusySaving(false)
@@ -592,6 +631,11 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
 
         <div className="editor-bar">
           <button type="button" className="btn" onClick={cancel}>{t.common.cancel}</button>
+          {!isNew && (
+            <button type="button" className="btn" onClick={saveCopy} disabled={busySaving} title={t.editor.saveCopyLabel}>
+              <Icon name="copy" size={18} /> {t.editor.saveCopy}
+            </button>
+          )}
           <button type="submit" className="btn primary grow" disabled={busySaving} aria-busy={busySaving}>{t.editor.save}</button>
         </div>
       </form>
