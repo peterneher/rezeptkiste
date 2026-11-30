@@ -306,9 +306,9 @@ test.describe('Rezept-Import', () => {
     await expect(app.getByLabel('Schritt 2', { exact: true })).toHaveValue('In Brühe weich kochen.')
     await expect(app.getByLabel('Quelle')).toHaveValue(RECIPE_PAGE)
     if (withImage) {
-      await expect(app.locator('.import-image img')).toBeVisible()
-      await expect(app.locator('.import-image')).toContainText('Oma Erna / Kochseite')
-    } else await expect(app.locator('.import-image')).toHaveCount(0)
+      await expect(app.locator('.editor-image img')).toBeVisible()
+      await expect(app.locator('.editor-images')).toContainText('Foto: Oma Erna / Kochseite')
+    } else await expect(app.locator('.editor-image')).toHaveCount(0)
 
     await app.getByRole('button', { name: 'Speichern' }).click()
     await expect(app.getByRole('heading', { level: 1, name: 'Kartoffelsuppe' })).toBeVisible()
@@ -374,7 +374,7 @@ test.describe('Rezept aus Foto oder Text', () => {
     await expect(app.getByRole('dialog').getByText(/braucht die App den Rezeptkiste-Worker/)).toBeVisible()
   })
 
-  test('zwei Fotos abschreiben, Text prüfen, Rezept erkennen, speichern', async ({ app, browserName }) => {
+  test('Fotos aus der Galerie: abschreiben, gleich erkennen, Fotos als Bilder im Formular', async ({ app, browserName }) => {
     const { ai } = await mockWorker(app)
     await setupOwnWorker(app)
     await app.getByRole('button', { name: 'Zuhause' }).click()
@@ -385,56 +385,31 @@ test.describe('Rezept aus Foto oder Text', () => {
     const dialog = app.getByRole('dialog')
     const photo = (name: string) => ({ name, mimeType: 'image/jpeg', buffer: Buffer.from(JPEG, 'base64') })
     const text = dialog.getByLabel('Rezepttext')
-    const thumbs = dialog.getByRole('img', { name: /^Foto \d$/ })
+    // WebKit im Test speichert keine Blobs in IndexedDB (wie beim Webseiten-Import)
+    const withImages = browserName !== 'webkit'
 
-    // Lesen schlägt fehl: Meldung, kein Foto ohne Text bleibt zurück
+    // Lesen schlägt fehl: Meldung, nichts erkannt
     ai.ocr = 'quota'
     await dialog.getByTestId('ai-photo-input').setInputFiles([photo('karte.jpg')])
     await expect(dialog.getByRole('alert')).toHaveText(/Gratis-Kontingent der KI ist aufgebraucht/)
-    await expect(thumbs).toHaveCount(0)
-    // kein Text auf dem Foto: Hinweis, Foto bleibt (taugt evtl. als Rezeptbild)
+    await expect(text).toHaveValue('')
+    // kein Text auf dem Foto: Hinweis, noch nichts erkannt – das Foto bleibt gemerkt
     ai.ocr = 'empty'
     await dialog.getByTestId('ai-photo-input').setInputFiles([photo('kuchen.jpg')])
     await expect(dialog.getByRole('alert')).toHaveText('Auf dem Foto wurde kein Text erkannt')
-    await expect(thumbs).toHaveCount(1)
-    await expect(text).toHaveValue('')
-    await dialog.getByRole('button', { name: 'Foto 1 entfernen' }).click()
-    await expect(thumbs).toHaveCount(0)
+    await expect(dialog.getByText('Das Foto kommt mit dem Rezept als Bild ins Formular.')).toBeVisible()
+    expect(ai.texts).toEqual([])
     ai.ocr = 'ok'
 
-    // Texterkennung pro Foto, Texte landen hintereinander im Textfeld.
-    // „Foto aufnehmen“ öffnet die Kamera (capture, nur ein Foto – mit „multiple“ zeigt Android nur die Galerie),
-    // „Aus Galerie“ erlaubt mehrere Fotos
-    await expect(dialog.getByTestId('ai-camera-input')).toHaveAttribute('capture', 'environment')
-    const [camera] = await Promise.all([app.waitForEvent('filechooser'), dialog.getByRole('button', { name: 'Foto aufnehmen' }).click()])
-    expect(camera.isMultiple()).toBe(false)
-    await camera.setFiles([photo('karte-vorne.jpg')])
-    await expect(text).toHaveValue(AI_OCR_1)
+    // „Aus Galerie“ erlaubt mehrere Fotos; sind sie abgeschrieben, wird das Rezept gleich erkannt
     const [gallery] = await Promise.all([app.waitForEvent('filechooser'), dialog.getByRole('button', { name: 'Aus Galerie' }).click()])
     expect(gallery.isMultiple()).toBe(true)
-    await gallery.setFiles([photo('karte-hinten.jpg')])
-    await expect(text).toHaveValue(`${AI_OCR_1}\n\n${AI_OCR_2}`)
-    await expect(dialog.getByRole('img', { name: /^Foto \d$/ })).toHaveCount(2)
-
-    // Fehler der KI: verständliche Meldung, Text bleibt stehen
-    await text.fill('Kontingent')
-    await dialog.getByRole('button', { name: 'Rezept erkennen' }).click()
-    await expect(dialog.getByRole('alert')).toHaveText(/Gratis-Kontingent der KI ist aufgebraucht/)
-    await expect(text).toHaveValue('Kontingent')
-
-    // Text von Hand korrigiert, erstes Foto als Rezeptbild, zweites wieder entfernt
-    await text.fill(`${AI_OCR_1}\nBelag: 1 kg Äpfel\n${AI_OCR_2}`)
-    await dialog.getByRole('button', { name: 'Foto 2 entfernen' }).click()
-    await expect(dialog.getByRole('img', { name: /^Foto \d$/ })).toHaveCount(1)
-    const useImage = dialog.getByRole('button', { name: 'Als Rezeptbild' })
-    await useImage.click()
-    await expect(useImage).toHaveAttribute('aria-pressed', 'true')
-    await dialog.getByRole('button', { name: 'Rezept erkennen' }).click()
-    await expect(app.locator('.toast')).toHaveText(browserName !== 'webkit'
+    await gallery.setFiles([photo('karte-vorne.jpg'), photo('karte-hinten.jpg')])
+    await expect(app.locator('.toast')).toHaveText(withImages
       ? 'Rezept erkannt – bitte vor dem Speichern prüfen'
-      : 'Rezept erkannt, das Foto ließ sich aber nicht als Rezeptbild speichern')
+      : 'Rezept erkannt, die Fotos ließen sich aber nicht als Bilder speichern')
     await expect(dialog).toHaveCount(0)
-    expect(ai.texts.at(-1)).toContain('Belag: 1 kg Äpfel')
+    expect(ai.texts).toEqual([`${AI_OCR_1}\n\n${AI_OCR_2}`])
 
     // alles im Formular, noch nicht gespeichert
     await expect(app.getByLabel('Name')).toHaveValue('Omas Apfelkuchen')
@@ -444,12 +419,43 @@ test.describe('Rezept aus Foto oder Text', () => {
     await expect(app.locator('.edit-ing').getByLabel('Einheit').first()).toHaveValue('g')
     await expect(app.getByLabel('Zutat', { exact: true }).nth(1)).toHaveValue('Butter, weich')
     await expect(app.getByLabel('Schritt 2', { exact: true })).toHaveValue('Äpfel darauf verteilen und 45 Min. backen.')
-    // WebKit im Test speichert keine Blobs in IndexedDB (wie beim Webseiten-Import)
-    if (browserName !== 'webkit') await expect(app.locator('.import-image img')).toBeVisible()
+    // alle drei Fotos (auch das ohne Text) sind Bilder des Rezepts – das erste ist Hauptbild
+    if (withImages) {
+      await expect(app.locator('.editor-image img')).toHaveCount(3)
+      await expect(app.locator('.editor-image').first()).toContainText('Hauptbild')
+    }
 
     await app.getByRole('button', { name: 'Speichern' }).click()
     await expect(app.getByRole('heading', { level: 1, name: 'Omas Apfelkuchen' })).toBeVisible()
-    if (browserName !== 'webkit') await expect(app.locator('.hero-img')).toBeVisible()
+    if (withImages) await expect(app.getByRole('button', { name: /^Bild \d von 3$/ })).toHaveCount(3)
+  })
+
+  test('Kamera-Knopf (ein Foto) und eingefügter Text', async ({ app }) => {
+    const { ai } = await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByRole('button', { name: 'Aus Foto oder Text' }).click()
+    const dialog = app.getByRole('dialog')
+    const text = dialog.getByLabel('Rezepttext')
+
+    // eingefügter Text: erst auf Knopfdruck erkannt; Fehler der KI lassen den Text stehen
+    await text.fill('Kontingent')
+    await dialog.getByRole('button', { name: 'Rezept erkennen' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText(/Gratis-Kontingent der KI ist aufgebraucht/)
+    await expect(text).toHaveValue('Kontingent')
+
+    // „Foto aufnehmen“ öffnet die Kamera (capture, nur ein Foto – mit „multiple“ zeigt Android nur die Galerie);
+    // der Text des Fotos wird an den vorhandenen angehängt und gleich erkannt
+    await text.fill('Notiz von Oma')
+    await expect(dialog.getByTestId('ai-camera-input')).toHaveAttribute('capture', 'environment')
+    const [camera] = await Promise.all([app.waitForEvent('filechooser'), dialog.getByRole('button', { name: 'Foto aufnehmen' }).click()])
+    expect(camera.isMultiple()).toBe(false)
+    await camera.setFiles([{ name: 'karte.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(JPEG, 'base64') }])
+    await expect(dialog).toHaveCount(0)
+    expect(ai.texts.at(-1)).toBe(`Notiz von Oma\n\n${AI_OCR_1}`)
+    await expect(app.getByLabel('Name')).toHaveValue('Omas Apfelkuchen')
   })
 })
 
