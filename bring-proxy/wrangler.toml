@@ -11,3 +11,7 @@ ALLOWED_ORIGINS = "https://peterneher.github.io"
 #   npx wrangler secret put BRING_EMAIL
 #   npx wrangler secret put BRING_PASSWORD
 #   npx wrangler secret put APP_TOKEN
+
+# Workers AI für „Rezept aus Foto oder Text“ (optional, Gratis-Kontingent pro Tag)
+[ai]
+binding = "AI"

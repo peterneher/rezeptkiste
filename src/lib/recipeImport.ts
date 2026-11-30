@@ -475,16 +475,27 @@ export function workerErrorMessage(httpStatus: number, data: { error?: string; c
     case 'too_large': return m.tooLarge
     case 'not_image': return t().imageSearch.notImage
     case 'redirects': return m.tooManyRedirects
+    case 'ai_missing': return t().aiImport.aiMissing
+    case 'ai_quota': return t().aiImport.quota
+    case 'ai_bad_output': return t().aiImport.badOutput
+    case 'ai_error': return t().aiImport.aiError
   }
   if (httpStatus === 422) return m.noRecipe
   if (httpStatus === 400) return m.invalidUrl
   return data.error ? m.siteError(data.error) : t().bring.workerError(httpStatus)
 }
 
-async function workerFetch(link: BringLink, path: string, signal?: AbortSignal): Promise<Response> {
+/** Anfrage an den Worker; mit body als POST mit JSON. Fehler kommen als ImportError mit verständlicher Meldung. */
+export async function workerFetch(link: BringLink, path: string, signal?: AbortSignal, body?: unknown): Promise<Response> {
   let res: Response
   try {
-    res = await fetch(link.url + path, { cache: 'no-store', headers: { Authorization: `Bearer ${link.token}` }, signal })
+    res = await fetch(link.url + path, {
+      cache: 'no-store',
+      signal,
+      ...(body === undefined
+        ? { headers: { Authorization: `Bearer ${link.token}` } }
+        : { method: 'POST', headers: { Authorization: `Bearer ${link.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    })
   } catch (e) {
     if (signal?.aborted) throw e
     throw new ImportError(t().importRecipe.unreachable)

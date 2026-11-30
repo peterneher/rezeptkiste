@@ -92,6 +92,34 @@ Rezeptkiste  ──►  dein Worker  ──►  Rezeptseite (z.B. chefkoch.de)
 - **Seite ohne Rezeptdaten?** Manche kleine Blogs betten keine schema.org-Daten ein. Dann meldet die App „Auf dieser Seite wurden keine Rezeptdaten gefunden“, und das Rezept muss von Hand eingetragen werden. Einige Seiten sperren außerdem Anfragen aus Rechenzentren. Dann meldet die App den Fehler der Seite, z.B. „Die Rezeptseite antwortet mit Fehler 403“.
 - **Bilder** sind urheberrechtlich geschützt. Für die private Familiensammlung ist das üblich. Quelle und Bildnachweis werden mitgespeichert.
 
+## Rezept aus Foto oder Text
+
+Derselbe Worker kann auch Rezepte von Fotos erkennen, z.B. Omas Rezeptkarte oder eine Kochbuchseite, oder aus eingefügtem Text, z.B. aus einer Nachricht. Dafür nutzt er **Cloudflare Workers AI**: KI-Modelle, die direkt bei Cloudflare laufen. Man braucht dafür weder einen API-Schlüssel noch ein ChatGPT-Konto.
+
+```
+Foto ──► Worker: Text abschreiben ──► Textfeld (prüfen, korrigieren) ──► Worker: Text → Rezept ──► Formular
+```
+
+Im Formular **Neues Rezept** gibt es dafür den Knopf **„Aus Foto oder Text“**:
+
+1. **Foto aufnehmen oder wählen.** Bei Rezepten über mehrere Seiten weitere Fotos hinzufügen, ihr Text wird angehängt. Text lässt sich auch direkt einfügen, z.B. aus Google Lens oder Live Text auf dem iPhone.
+2. **Text prüfen** und Lesefehler korrigieren, etwa „150 g“ statt „750 g“.
+3. Optional ein Foto **„Als Rezeptbild“** markieren.
+4. **„Rezept erkennen“**. Name, Portionen, Zeit, Zutaten und Schritte samt Abschnitten landen im Formular und lassen sich vor dem Speichern prüfen.
+
+**Einrichten (einmal, zusätzlich zu Schritt 2):**
+
+- **Variante A (Browser):** Den Code des Workers durch die aktuelle [`bring-proxy/worker.js`](../bring-proxy/worker.js) ersetzen → **Bereitstellen**. Dann im Worker unter **Einstellungen → Bindungen → Bindung hinzufügen → Workers AI** als Variablenname `AI` eintragen → **Bereitstellen**.
+- **Variante B (Kommandozeile):** Die Bindung steht schon in [`bring-proxy/wrangler.toml`](../bring-proxy/wrangler.toml) (`[ai]`). Einfach `npx wrangler deploy`.
+
+Fehlt die Bindung, meldet die App „Im Worker ist die KI noch nicht eingerichtet“. Ein älterer Worker meldet „Der Worker kennt den Import noch nicht“.
+
+- **Kosten:** keine. Der Gratis-Tarif enthält pro Tag 10.000 „Neurons“ (Cloudflares Recheneinheit für KI). Ein Rezept mit Foto braucht nach grober Schätzung einige hundert. Das reicht also für einige Dutzend Rezepte am Tag. Ist das Kontingent aufgebraucht, meldet die App das. Ab 00:00 UTC geht es wieder, also um 01:00 Uhr, in der Sommerzeit um 02:00 Uhr. Ohne hinterlegte Zahlungsdaten kann nichts Geld kosten.
+- **Modell:** *Mistral Small 3.1* (Apache-Lizenz), es liest Bilder und kann gut Deutsch. Die Llama-Bildmodelle von Meta schließen Nutzer in der EU per Lizenz aus und werden deshalb nicht verwendet. Wer ein anderes Modell ausprobieren möchte, setzt die Variable `AI_MODEL`, z.B. `@cf/google/gemma-3-12b-it`.
+- **Datenschutz:** Fotos und Text gehen an euren Worker und an Cloudflare Workers AI, nicht an OpenAI oder Google. Gespeichert wird im Worker nichts.
+- **Gute Fotos:** Seite möglichst gerade und formatfüllend, gleichmäßig hell, ohne Spiegelungen. Handschrift klappt meist, sehr verschnörkelte Schrift oder verblasste Bleistiftnotizen weniger. Unleserliche Stellen markiert die KI mit `[?]`.
+- **Ergebnis prüfen:** Die KI soll nur übernehmen, was im Text steht. Trotzdem können Mengen oder Schritte verrutschen. Deshalb landet das Rezept immer erst im Formular.
+
 ## Fragen
 
 **Was kommt in Bring an?** Der Name als Artikel und die Menge als Beschreibung darunter, z.B. „Mehl“ mit „600 g“.

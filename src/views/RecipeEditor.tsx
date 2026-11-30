@@ -12,6 +12,7 @@ import { messages, useT } from '../lib/i18n.ts'
 import { back, replace } from '../lib/router.ts'
 import { Chip, Empty, Icon, Sheet, toast } from '../components/ui.tsx'
 import { ImportedImage, ImportSheet } from '../components/recipeImport.tsx'
+import { AiImportSheet } from '../components/aiImport.tsx'
 
 /** Nicht gespeicherte Entwürfe, solange die App offen ist (z.B. nach Zurück-Geste) */
 const drafts = new Map<string, { draft: RecipeDraft; initial: RecipeDraft; base?: Recipe }>()
@@ -73,6 +74,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   // Zurück-Geste oder Neuladen ihn erneut
   const [shareUrl] = useState(isNew ? importUrl : undefined)
   const [importOpen, setImportOpen] = useState(!!shareUrl)
+  const [aiOpen, setAiOpen] = useState(false)
   const [focus, setFocus] = useState<string>()
   const done = useRef(false)
 
@@ -248,9 +250,14 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
       {isNew && (
         <div className="editor-where">
           <p className="hint">{t.editor.inCollection(`${collection.icon} ${collection.name}`)}</p>
-          <button type="button" className="btn small" onClick={() => setImportOpen(true)}>
-            <Icon name="globe" size={16} /> {t.importRecipe.button}
-          </button>
+          <div className="editor-imports">
+            <button type="button" className="btn small" onClick={() => setImportOpen(true)}>
+              <Icon name="globe" size={16} /> {t.importRecipe.button}
+            </button>
+            <button type="button" className="btn small" onClick={() => setAiOpen(true)}>
+              <Icon name="camera" size={16} /> {t.aiImport.button}
+            </button>
+          </div>
         </div>
       )}
 
@@ -471,6 +478,9 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
           replaces={dirty}
           onImported={onImported}
         />
+      )}
+      {isNew && (
+        <AiImportSheet open={aiOpen} onClose={() => setAiOpen(false)} replaces={dirty} onImported={onImported} />
       )}
     </div>
   )

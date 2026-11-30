@@ -38,6 +38,7 @@ Sammlungen werden über private GitHub-Repos geteilt. Kein eigener Server, kein 
 - 📅 **Wochenplan & Einkaufsliste** – Rezepte auf Tage legen, die Zutaten der Woche mit einem Tipp auf die Liste; gleiche Zutaten werden zusammengefasst.
 - 👨‍👩‍👧 **Gemeinsam nutzen** – jede Sammlung ist ein privates GitHub-Repo. Familienmitglieder treten per QR-Code bei, „kann bearbeiten“ oder „kann nur ansehen“, ganz ohne GitHub-Konto.
 - 🌐 **Rezepte importieren** – Link von Chefkoch & Co. einfügen (oder unter Android direkt aus dem Browser teilen), die App übernimmt Zutaten, Schritte und Bild.
+- 📷 **Rezept aus Foto oder Text** – Rezeptkarte oder Kochbuchseite fotografieren (auch handschriftlich), eine kostenlose KI bei Cloudflare liest sie ab und macht daraus ein Rezept.
 - 📤 **Exportieren & drucken** – Rezept drucken, als PDF speichern oder als Text teilen; ganze Sammlungen als ZIP für ein neues Repo oder für andere Rezept-Apps (schema.org, z. B. Mealie, Tandoor, Nextcloud Kochbuch).
 - 🛒 **Bring!** – Einkaufsliste auf Wunsch direkt an die Bring!-App schicken.
 - 🤖 **KI-freundlich** – Rezepte liegen als lesbares Markdown im Repo; ChatGPT oder Claude können sie direkt bearbeiten.
@@ -52,7 +53,7 @@ Alles im Detail: **[Funktionsumfang](docs/FUNKTIONEN.md)**
 | 📋 [Funktionsumfang](docs/FUNKTIONEN.md) | Alle Funktionen im Überblick |
 | 🔗 [Einrichtung](docs/EINRICHTUNG.md) | Sammlung mit GitHub sichern und mit der Familie teilen |
 | 📄 [Datenformat](docs/FORMAT.md) | So liegen Rezepte, Wochenpläne und Einkaufslisten im Repo |
-| 🛒 [Bring! & Rezept-Import](docs/BRING.md) | Optionaler Cloudflare Worker für Bring! und den Import von Webseiten |
+| 🛒 [Bring! & Rezept-Import](docs/BRING.md) | Optionaler Cloudflare Worker für Bring!, den Import von Webseiten und Rezepte aus Fotos |
 
 ## Installation
 

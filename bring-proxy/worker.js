@@ -9,6 +9,8 @@
 //   POST /items   <- { list, items: [{ name, spec? }] }   -> { added }
 //   GET  /recipe?url=<Rezeptseite>  -> { url, recipes: [schema.org/Recipe], meta: { title, image, siteName } }
 //   GET  /image?url=<Bild>          -> das Bild selbst
+//   POST /ai/ocr     <- { image: "data:image/jpeg;base64,…" }  -> { text }
+//   POST /ai/recipe  <- { text }                               -> { recipe: { name, ingredients, steps, … } }
 //
 // Beim Eintragen werden die Namen dem öffentlichen Bring-Artikelkatalog zugeordnet (dann mit Bild)
 // und Mengen mit denen zusammengeführt, die schon auf der Bring-Liste stehen.
@@ -19,9 +21,16 @@
 // fragt die App aber /lists ab, deshalb sind die Bring-Zugangsdaten derzeit trotzdem nötig.
 // Fehler kommen als { error, code, status? } – code übersetzt die App (src/lib/recipeImport.ts).
 //
+// /ai/* (Rezept aus Foto oder Text) nutzen Cloudflare Workers AI. Dafür braucht der Worker eine
+// Workers-AI-Bindung mit dem Namen AI (Dashboard: Einstellungen → Bindungen; wrangler.toml: [ai]).
+// Ohne Bindung antworten sie mit code "ai_missing". Es gibt ein tägliches Gratis-Kontingent;
+// ist es aufgebraucht, antworten sie mit code "ai_quota" bis zum nächsten Tag (00:00 UTC).
+//
 // Secrets:   APP_TOKEN, BRING_EMAIL, BRING_PASSWORD (die Bring-Daten nur für /lists und /items)
 // Variable:  ALLOWED_ORIGINS  (Komma-getrennt, z.B. "https://peterneher.github.io"; "*" = alle)
 //            BRING_LOCALE     (optional, Sprache des Artikelkatalogs, Standard "de-DE"; z.B. "de-CH", "de-AT")
+//            AI_MODEL         (optional, Workers-AI-Modell für /ai/*, Standard siehe AI_MODEL unten)
+// Bindung:   AI               (optional, Workers AI – nur für /ai/*)
 //
 // Hinweis: Bring hat keine offizielle öffentliche Schnittstelle. Die Endpunkte unten sind die,
 // die auch die Bring-Web-App nutzt (dokumentiert von Community-Bibliotheken). Ändert Bring
@@ -59,6 +68,8 @@ export async function handle(request, env, fetchImpl = fetch) {
   const path = reqUrl.pathname.replace(/\/+$/, '')
   if (request.method === 'GET' && path === '/recipe') return recipeEndpoint(reqUrl.searchParams.get('url'), json, fetchImpl)
   if (request.method === 'GET' && path === '/image') return imageEndpoint(reqUrl.searchParams.get('url'), cors, json, fetchImpl)
+  if (request.method === 'POST' && path === '/ai/ocr') return aiOcrEndpoint(request, env, json)
+  if (request.method === 'POST' && path === '/ai/recipe') return aiRecipeEndpoint(request, env, json)
 
   if (!env.BRING_EMAIL || !env.BRING_PASSWORD) {
     return json({ error: 'Worker nicht fertig eingerichtet: Secrets BRING_EMAIL, BRING_PASSWORD fehlen' }, 500)
@@ -640,6 +651,140 @@ export function extractRecipes(html) {
       image: metaContent(html, 'og:image'),
       siteName: metaContent(html, 'og:site_name'),
     },
+  }
+}
+
+// ---------- Rezept aus Foto oder Text (Workers AI) ----------
+
+// Mistral Small 3.1: liest Bilder, kann gut Deutsch, Apache-Lizenz. (Die Llama-Bildmodelle
+// schließen Nutzer in der EU per Lizenz aus.) Mit AI_MODEL lässt sich ein anderes Modell wählen.
+const AI_MODEL = '@cf/mistralai/mistral-small-3.1-24b-instruct'
+const MAX_AI_IMAGE_CHARS = 6_000_000 // Data-URL; die App schickt verkleinerte JPEGs (meist < 1 MB)
+const MAX_AI_TEXT = 20_000
+
+const OCR_PROMPT = `Du bist eine Texterkennung für Rezepte. Schreib den gesamten Text auf dem Bild wortgetreu ab – gedruckt oder handschriftlich.
+- Behalte Zeilenumbrüche, Aufzählungen und die Reihenfolge bei. Bei mehreren Spalten erst die linke, dann die rechte.
+- Nichts übersetzen, nichts zusammenfassen, nichts ergänzen und keine Erklärungen oder Kommentare.
+- Unleserliche Stellen als [?] markieren.
+- Ist auf dem Bild kein Text, antworte mit einer leeren Antwort.`
+
+const RECIPE_PROMPT = `Du wandelst Rezepttexte in JSON um. Der Text kann aus einer Texterkennung stammen und Lesefehler, Seitenzahlen oder fremde Textteile enthalten.
+Regeln:
+- Übernimm nur, was im Text steht. Erfinde keine Zutaten, Mengen, Zeiten oder Schritte.
+- Behalte die Sprache des Rezepts bei. Offensichtliche Lesefehler darfst du korrigieren (z. B. "2O0 g" → "200 g").
+- name: der Titel des Rezepts. description: ein kurzer einleitender Satz, nur wenn im Text vorhanden.
+- ingredients: Abschnitte mit Überschrift (z. B. "Teig", "Füllung"); ohne Abschnitte genau einer mit leerem title. Jede Zutat eine Zeile wie im Rezept: Menge, Einheit, Name, Zusatz – z. B. "200 g Mehl", "2 Eier", "1 Prise Salz", "Salz n. B.", "500 g Kartoffeln, mehligkochend".
+- steps: Abschnitte wie bei den Zutaten; jeder Arbeitsschritt ein eigener Eintrag, ohne Nummerierung. Fließtext an sinnvollen Stellen in Schritte teilen.
+- servings: Anzahl Portionen oder Stück als Zahl, servingsUnit z. B. "Portionen" oder "Stück" – nur wenn im Text angegeben.
+- time_min: Gesamtzeit in Minuten – nur wenn im Text angegeben.
+Antworte ausschließlich mit JSON.`
+
+const SECTIONS = (key) => ({
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { title: { type: 'string' }, [key]: { type: 'array', items: { type: 'string' } } },
+    required: ['title', key],
+  },
+})
+const RECIPE_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    description: { type: 'string' },
+    servings: { type: 'number' },
+    servingsUnit: { type: 'string' },
+    time_min: { type: 'number' },
+    ingredients: SECTIONS('items'),
+    steps: SECTIONS('steps'),
+  },
+  required: ['name', 'ingredients', 'steps'],
+}
+
+class AiError extends Error {
+  constructor(message, code, status) {
+    super(message)
+    this.code = code
+    this.status = status
+  }
+}
+
+async function runAi(env, input) {
+  if (!env.AI || typeof env.AI.run !== 'function') {
+    throw new AiError('Worker nicht fertig eingerichtet: Workers-AI-Bindung „AI“ fehlt', 'ai_missing', 501)
+  }
+  try {
+    return await env.AI.run(env.AI_MODEL || AI_MODEL, input)
+  } catch (e) {
+    const msg = String(e?.message ?? e)
+    // Gratis-Kontingent aufgebraucht (Fehler 4006 von Workers AI)
+    if (/4006|daily free allocation|neurons/i.test(msg)) throw new AiError('Tageskontingent der KI aufgebraucht', 'ai_quota', 429)
+    throw new AiError(`KI-Fehler: ${msg.slice(0, 200)}`, 'ai_error', 502)
+  }
+}
+
+const aiErrorJson = (json, e) =>
+  e instanceof AiError ? json({ error: e.message, code: e.code }, e.status) : json({ error: 'KI nicht erreichbar', code: 'ai_error' }, 502)
+
+/** Antwort des Modells: Text (bei JSON-Vorgabe manchmal schon ein Objekt) */
+const responseOf = (out) => out?.response ?? out?.result?.response ?? ''
+
+/** JSON aus der Modellantwort holen – auch mit ```json-Zaun oder Text drumherum */
+export function parseModelJson(r) {
+  if (r && typeof r === 'object') return r
+  const s = String(r ?? '')
+  const from = s.indexOf('{')
+  const to = s.lastIndexOf('}')
+  if (from < 0 || to <= from) return null
+  try {
+    const v = JSON.parse(s.slice(from, to + 1))
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+async function aiOcrEndpoint(request, env, json) {
+  const body = await request.json().catch(() => null)
+  const image = typeof body?.image === 'string' ? body.image : ''
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)) return json({ error: 'Kein Bild', code: 'not_image' }, 400)
+  if (image.length > MAX_AI_IMAGE_CHARS) return json({ error: 'Bild zu groß', code: 'too_large' }, 413)
+  try {
+    const out = await runAi(env, {
+      messages: [
+        { role: 'system', content: OCR_PROMPT },
+        { role: 'user', content: [{ type: 'text', text: 'Schreib den Text auf diesem Bild ab.' }, { type: 'image_url', image_url: { url: image } }] },
+      ],
+      max_tokens: 4096,
+      temperature: 0,
+    })
+    const text = String(responseOf(out)).replace(/^```\w*\n?|\n?```$/g, '').trim()
+    return json({ text })
+  } catch (e) {
+    return aiErrorJson(json, e)
+  }
+}
+
+async function aiRecipeEndpoint(request, env, json) {
+  const body = await request.json().catch(() => null)
+  const text = typeof body?.text === 'string' ? body.text.trim() : ''
+  if (!text) return json({ error: 'Kein Text', code: 'no_text' }, 400)
+  if (text.length > MAX_AI_TEXT) return json({ error: 'Text zu lang', code: 'too_large' }, 413)
+  try {
+    const out = await runAi(env, {
+      messages: [
+        { role: 'system', content: RECIPE_PROMPT },
+        { role: 'user', content: text },
+      ],
+      guided_json: RECIPE_SCHEMA,
+      max_tokens: 4096,
+      temperature: 0.1,
+    })
+    const recipe = parseModelJson(responseOf(out))
+    if (!recipe) return json({ error: 'Antwort der KI nicht lesbar', code: 'ai_bad_output' }, 502)
+    return json({ recipe })
+  } catch (e) {
+    return aiErrorJson(json, e)
   }
 }
 
