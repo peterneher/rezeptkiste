@@ -125,7 +125,7 @@ test.describe('Bild online suchen', () => {
     await sheet.getByRole('button', { name: 'Übernehmen' }).click()
     await expect(app.locator('.hero-credit')).toHaveText('Foto: Fotografin 1 · CC BY 2.0')
 
-    await app.locator('input[type=file]').setInputFiles({ name: 'eigen.jpg', mimeType: 'image/jpeg', buffer: JPEG_BLUE })
+    await app.getByTestId('photo-input').setInputFiles({ name: 'eigen.jpg', mimeType: 'image/jpeg', buffer: JPEG_BLUE })
     await expect(app.getByText('Foto gespeichert')).toBeVisible()
     await expect(app.locator('.hero-credit')).toHaveCount(0)
 

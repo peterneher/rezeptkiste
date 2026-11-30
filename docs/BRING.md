@@ -102,7 +102,7 @@ Foto ──► Worker: Text abschreiben ──► Textfeld (prüfen, korrigieren
 
 Im Formular **Neues Rezept** gibt es dafür den Knopf **„Aus Foto oder Text“**:
 
-1. **Foto aufnehmen oder wählen.** Bei Rezepten über mehrere Seiten weitere Fotos hinzufügen, ihr Text wird angehängt. Text lässt sich auch direkt einfügen, z.B. aus Google Lens oder Live Text auf dem iPhone.
+1. **„Foto aufnehmen“** öffnet direkt die Kamera, **„Aus Galerie“** wählt ein oder mehrere vorhandene Fotos. Bei Rezepten über mehrere Seiten weitere Fotos hinzufügen, ihr Text wird angehängt. Text lässt sich auch direkt einfügen, z.B. aus Google Lens oder Live Text auf dem iPhone.
 2. **Text prüfen** und Lesefehler korrigieren, etwa „150 g“ statt „750 g“.
 3. Optional ein Foto **„Als Rezeptbild“** markieren.
 4. **„Rezept erkennen“**. Name, Portionen, Zeit, Zutaten und Schritte samt Abschnitten landen im Formular und lassen sich vor dem Speichern prüfen.

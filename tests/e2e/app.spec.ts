@@ -574,3 +574,29 @@ test.describe('Sprache des Geräts', () => {
     await expect(app.getByText('Follows the device language – currently English.')).toBeVisible()
   })
 })
+
+/** kleines JPEG (16×12, einfarbig) */
+const TINY_JPEG = '/9j/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAMABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKABJN//2Q=='
+
+test.describe('Rezeptbild', () => {
+  test('Kamera-Knopf öffnet die Kamera, Galerie über das Menü', async ({ app, browserName }) => {
+    await openRecipe(app, 'Linsencurry')
+    // Ohne „capture“ zeigt Chrome auf Android nur die Fotoauswahl, ohne Kamera – deshalb zwei Felder
+    await expect(app.getByTestId('photo-camera-input')).toHaveAttribute('capture', 'environment')
+    await expect(app.getByTestId('photo-input')).not.toHaveAttribute('capture')
+    const [camera] = await Promise.all([app.waitForEvent('filechooser'), app.getByRole('button', { name: 'Foto aufnehmen' }).click()])
+    expect(await camera.element().getAttribute('data-testid')).toBe('photo-camera-input')
+    // das aufgenommene Foto wird gespeichert (WebKit im Test speichert keine Blobs in IndexedDB)
+    if (browserName !== 'webkit') {
+      await camera.setFiles({ name: 'kamera.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(TINY_JPEG, 'base64') })
+      await expect(app.getByText('Foto gespeichert')).toBeVisible()
+      await expect(app.locator('.hero-img img')).toBeVisible()
+    }
+
+    await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
+    const menu = app.getByRole('dialog', { name: 'Linsencurry' })
+    await expect(menu.getByRole('button', { name: 'Foto aufnehmen' })).toBeVisible()
+    const [gallery] = await Promise.all([app.waitForEvent('filechooser'), menu.getByRole('button', { name: 'Foto aus Galerie' }).click()])
+    expect(await gallery.element().getAttribute('data-testid')).toBe('photo-input')
+  })
+})
