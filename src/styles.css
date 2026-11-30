@@ -1015,7 +1015,7 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 .suggest-calc small { overflow-wrap: anywhere; }
 
 /* ---------- Mehrere Bilder: Galerie in der Rezeptansicht ---------- */
-.gallery { display: block; }
+.image-carousel { display: block; }
 .gallery-track {
   position: absolute; inset: 0; display: flex;
   overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none;

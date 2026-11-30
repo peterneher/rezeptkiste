@@ -217,7 +217,7 @@ export function RecipeGallery({ recipe, className, onIndex }: { recipe: Recipe; 
     show(i)
   }
   return (
-    <div className={`recipe-img gallery ${className ?? ''}`} style={{ '--hue-shift': recipeHueShift(recipe.id) } as React.CSSProperties}>
+    <div className={`recipe-img image-carousel ${className ?? ''}`} style={{ '--hue-shift': recipeHueShift(recipe.id) } as React.CSSProperties}>
       <div className="gallery-track" ref={track} onScroll={onScroll} role="region" aria-roledescription="carousel" aria-label={t.recipe.gallery(images.length)}>
         {images.map((k, i) => <GallerySlide key={k} imageKey={k} label={t.recipe.imageOf(i + 1, images.length)} />)}
       </div>

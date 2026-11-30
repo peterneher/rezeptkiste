@@ -41,11 +41,16 @@ test.describe('Galerie', () => {
     await app.getByRole('radio', { name: 'Liste' }).click()
     await expect(app.locator('.recipe-list li')).toHaveCount(4)
 
+    const widths: number[] = []
     for (const [label, size] of [['Kleine Kacheln', 's'], ['Mittlere Kacheln', 'm'], ['Große Kacheln', 'l']] as const) {
       await app.getByRole('radio', { name: label }).click()
       await expect(app.locator(`.gallery.size-${size} .card`)).toHaveCount(4)
       await expect(app.getByRole('radio', { name: label })).toHaveAttribute('aria-checked', 'true')
+      widths.push((await app.locator(`.gallery.size-${size} .card`).first().boundingBox())!.width)
     }
+    // Die Größen müssen wirklich unterschiedlich breite Kacheln ergeben (nicht nur die Klasse wechseln)
+    expect(widths[0]).toBeLessThan(widths[1])
+    expect(widths[1]).toBeLessThan(widths[2])
 
     await app.waitForTimeout(400) // Speichern ist entprellt
     await app.reload()
