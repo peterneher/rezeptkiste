@@ -3,11 +3,11 @@
 // Anpassen: das Rezept im Formular als Text an die KI, die Antwort ersetzt Titel, Zutaten und Schritte.
 // Die Antwort hat dasselbe Format wie bei „Aus Foto oder Text“ und läuft durch fromAiRecipe.
 import type { BringLink } from './bring.ts'
-import { fromAiRecipe, MAX_TEXT } from './aiImport.ts'
+import { fromAiRecipe, MAX_TEXT, positive } from './aiImport.ts'
 import type { EditableFields, RecipeDraft } from './edit.ts'
 import { numText, toDraft } from './edit.ts'
 import { ingredientLine } from './export.ts'
-import type { Recipe } from './model.ts'
+import type { Ingredient, IngredientSection, Recipe } from './model.ts'
 import { t } from './i18n.ts'
 import { cleanText, ImportError, workerFetch } from './recipeImport.ts'
 
@@ -15,7 +15,6 @@ import { cleanText, ImportError, workerFetch } from './recipeImport.ts'
 export const MAX_WISH = 1000
 
 type Json = Record<string, unknown>
-const positive = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? v : undefined)
 
 export interface AiResult {
   recipe: Recipe
@@ -78,33 +77,61 @@ export async function adaptRecipe(link: BringLink, fields: EditableFields, wish:
   return ask(link, { wish: w, recipe }, signal)
 }
 
-const lines = (secs: { title: string; items: Parameters<typeof ingredientLine>[0][] }[]) =>
-  secs.flatMap((s) => s.items.map((i) => ingredientLine(i).toLowerCase().replace(/\s+/g, ' ').trim())).join('\n')
+const norm = (s?: string) => (s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
+const flat = (secs: IngredientSection[]) => secs.flatMap((s) => s.items)
+
+/** dieselben Zutaten (Name und Hinweis, ohne Mengen)? */
+const sameFoods = (a: Ingredient[], b: Ingredient[]) =>
+  a.length === b.length && a.every((x, i) => norm(x.name) === norm(b[i].name) && norm(x.note) === norm(b[i].note))
+
+/** dieselben Mengen pro Portion (bis 10 % Abweichung, z. B. Rundung beim Umrechnen auf andere Portionen)? */
+const sameAmounts = (a: Ingredient[], aServings: number, b: Ingredient[], bServings: number) =>
+  a.every((x, i) => {
+    const y = b[i]
+    if (norm(x.unit) !== norm(y.unit)) return false
+    if (x.amount == null || y.amount == null) return x.amount == null && y.amount == null
+    const p = x.amount / aServings
+    const q = y.amount / bServings
+    return Math.abs(p - q) <= 0.1 * Math.max(p, q)
+  })
+
+/** was beim Anpassen geleert wurde, weil es nicht mehr stimmt */
+export interface Cleared { nutrition: boolean; labels: boolean }
 
 /**
  * Angepasstes Rezept ins Formular übernehmen: Titel, Beschreibung, Menge, Zeit, Zutaten und Schritte.
- * Was die KI nicht liefert, bleibt. Bilder, Kategorie, Tags, Quelle und Tipps bleiben ohnehin.
- * Haben sich die Zutaten geändert, stimmen Nährwerte, Allergene und Ernährungsformen nicht mehr –
- * die werden geleert (reset), damit „Fehlende Angaben vorschlagen“ sie neu ergänzt.
+ * Was die KI nicht liefert, bleibt (auch leere Zutaten oder Schritte). Bilder, Kategorie, Tags, Quelle
+ * und Tipps bleiben ohnehin. Was nicht mehr stimmt, wird geleert, damit „Fehlende Angaben vorschlagen“
+ * es neu ergänzt: andere Zutaten -> Allergene und Ernährungsformen; andere Zutaten oder Mengen pro
+ * Portion -> Nährwerte pro Portion. Nur umgerechnet („für 2 Personen“) bleibt alles.
  */
-export function adaptDraft(draft: RecipeDraft, fields: EditableFields, res: AiResult): { draft: RecipeDraft; reset: boolean } {
+export function adaptDraft(draft: RecipeDraft, fields: EditableFields, res: AiResult): { draft: RecipeDraft; cleared: Cleared } {
   const { recipe: r, raw } = res
   const next = toDraft(r)
   const amount = positive(raw.servings, 1000)
+  const unit = typeof raw.servingsUnit === 'string' && raw.servingsUnit.trim() ? next.servingsUnit : draft.servingsUnit
   const time = positive(raw.time_min, 60 * 24 * 14)
-  const changed = lines(fields.ingredients) !== lines(r.ingredients)
-  const reset = changed && !!(draft.kcal || draft.protein || draft.carbs || draft.fat || draft.diet.length || draft.allergens.length)
+  const ingredients = r.ingredients.length ? r.ingredients : fields.ingredients
+  const before = flat(fields.ingredients)
+  const after = flat(ingredients)
+  const foods = sameFoods(before, after)
+  const amounts = foods && sameAmounts(before, fields.servings.amount, after, amount ?? fields.servings.amount)
+  const cleared: Cleared = {
+    nutrition: !amounts && !!(draft.kcal || draft.protein || draft.carbs || draft.fat),
+    labels: !foods && !!(draft.diet.length || draft.allergens.length),
+  }
   return {
-    reset,
+    cleared,
     draft: {
       ...draft,
       name: typeof raw.name === 'string' && raw.name.trim() ? r.name : draft.name,
       description: r.description ?? draft.description,
-      ...(amount ? { servingsAmount: next.servingsAmount, servingsUnit: next.servingsUnit } : {}),
+      ...(amount ? { servingsAmount: next.servingsAmount, servingsUnit: unit } : {}),
       ...(time ? { time: next.time } : {}),
-      ingredients: next.ingredients,
-      steps: next.steps,
-      ...(reset ? { kcal: '', protein: '', carbs: '', fat: '', diet: [], allergens: [] } : {}),
+      ...(r.ingredients.length ? { ingredients: next.ingredients } : {}),
+      ...(r.steps.length ? { steps: next.steps } : {}),
+      ...(cleared.nutrition ? { kcal: '', protein: '', carbs: '', fat: '' } : {}),
+      ...(cleared.labels ? { diet: [], allergens: [] } : {}),
     },
   }
 }

@@ -28,6 +28,10 @@ export function AiCreateSheet({ open, onClose, adapt, replaces, onResult }: {
   const ctrl = useRef<AbortController>(undefined)
 
   useEffect(() => () => ctrl.current?.abort(), [])
+  // alte Fehlermeldung nicht beim nächsten Öffnen (evtl. für ein inzwischen geändertes Rezept) zeigen
+  useEffect(() => {
+    if (open) setError('')
+  }, [open])
 
   const run = async () => {
     if (!bring || busy || !wish.trim()) return

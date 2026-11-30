@@ -799,7 +799,7 @@ async function aiRecipeEndpoint(request, env, json) {
 
 const MAX_WISH = 1000
 
-const RECIPE_RULES = `- Behalte die Sprache des Wunsches bei (meist Deutsch). Metrische Einheiten (g, kg, ml, l), sonst EL, TL, Prise, Stück, Bund, Dose.
+const RECIPE_RULES = `- Metrische Einheiten (g, kg, ml, l), sonst EL, TL, Prise, Stück, Bund, Dose.
 - name: kurzer Titel. description: ein einladender Satz.
 - ingredients: Abschnitte mit Überschrift (z. B. "Teig", "Füllung"); ohne Abschnitte genau einer mit leerem title. Jede Zutat eine Zeile: Menge, Einheit, Name, Zusatz – z. B. "200 g Mehl", "2 Eier", "1 Prise Salz", "Salz n. B.", "500 g Kartoffeln, mehligkochend".
 - steps: Abschnitte wie bei den Zutaten; jeder Arbeitsschritt ein eigener Eintrag ohne Nummerierung, mit Temperaturen und Garzeiten.
@@ -811,6 +811,7 @@ const CREATE_PROMPT = `Du bist eine erfahrene Köchin und schreibst Rezepte für
 Schreib ein vollständiges, gut nachkochbares Rezept nach dem Wunsch. Halte dich an alle Vorgaben (Zutaten, Ernährungsform, Zeit, Portionen, Geräte).
 Realistische Mengen und Garzeiten, gängige Zutaten aus dem Supermarkt. Ohne Angabe: 4 Portionen.
 Regeln:
+- Schreib in der Sprache des Wunsches (meist Deutsch).
 ${RECIPE_RULES}`
 
 const ADAPT_PROMPT = `Du passt ein bestehendes Rezept an einen Wunsch an (z. B. vegetarisch, für 2 Personen, ohne Backofen, glutenfrei).
@@ -820,6 +821,7 @@ Gib das vollständige angepasste Rezept zurück.
 - Bei anderer Portionszahl alle Mengen umrechnen und sinnvoll runden; servings anpassen.
 - Den Titel nur ändern, wenn er sonst nicht mehr stimmt (z. B. "Vegetarische Lasagne").
 Regeln:
+- Behalte die Sprache des Rezepts bei, auch wenn der Wunsch in einer anderen Sprache ist.
 ${RECIPE_RULES}`
 
 const CREATE_SCHEMA = {
@@ -858,7 +860,7 @@ async function aiCreateEndpoint(request, env, json) {
       guided_json: CREATE_SCHEMA,
       max_tokens: 4096,
       // neu erfinden darf etwas freier sein, anpassen soll nah am Original bleiben
-      temperature: messages[0].content === CREATE_PROMPT ? 0.6 : 0.2,
+      temperature: typeof body.recipe === 'string' && body.recipe.trim() ? 0.2 : 0.6,
     })
     const recipe = parseModelJson(responseOf(out))
     if (!recipe) return json({ error: 'Antwort der KI nicht lesbar', code: 'ai_bad_output' }, 502)

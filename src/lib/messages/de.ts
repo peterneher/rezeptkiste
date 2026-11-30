@@ -407,6 +407,7 @@ export const de = {
     saveCopyLabel: 'Als neues Rezept speichern, das Original bleibt unverändert',
     copySuffix: 'Kopie',
     savedCopy: 'Als neues Rezept gespeichert – das Original ist unverändert',
+    copyImageFailed: 'Als neues Rezept gespeichert, aber nicht alle Bilder ließen sich kopieren',
     newTitle: 'Neues Rezept',
     inCollection: (name: string) => `in ${name}`,
     name: 'Name',
@@ -567,7 +568,8 @@ export const de = {
     adapt: 'Anpassen',
     adapting: 'Rezept wird angepasst …',
     adapted: 'Angepasst',
-    reset: 'Die Zutaten haben sich geändert: Nährwerte, Allergene und Ernährungsformen sind geleert – „Fehlende Angaben vorschlagen“ ergänzt sie neu.',
+    cleared: (nutrition: boolean, labels: boolean) =>
+      `Die Zutaten haben sich geändert: ${[nutrition && 'Nährwerte', labels && 'Allergene und Ernährungsformen'].filter(Boolean).join(', ')} sind geleert – „Fehlende Angaben vorschlagen“ ergänzt sie neu.`,
     undo: 'Rückgängig',
     undone: 'Anpassung rückgängig gemacht',
     dismiss: 'Hinweis schließen',

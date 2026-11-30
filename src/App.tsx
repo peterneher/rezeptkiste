@@ -39,7 +39,7 @@ export function App() {
   const editing = (route[0] === 'r' && route[2] === 'bearbeiten') || route[0] === 'neu'
   let page
   if (route[0] === 'r' && route[1]) {
-    page = cooking ? <CookMode id={route[1]} /> : editing ? <RecipeEditor key={route[1]} id={route[1]} /> : <RecipeView id={route[1]} />
+    page = cooking ? <CookMode id={route[1]} /> : editing ? <RecipeEditor key={route[1]} id={route[1]} /> : <RecipeView key={route[1]} id={route[1]} />
   }
   else if (route[0] === 'neu') {
     // #/neu/import/<Adresse, kodiert>: per „Teilen“ geschickter Link – gleich importieren.

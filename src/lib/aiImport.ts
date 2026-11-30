@@ -43,7 +43,7 @@ function sections<T>(v: unknown, key: 'items' | 'steps', map: (s: string) => T |
 
 const GENERIC_TITLE = /^(zutaten|zubereitung|anleitung|ingredients|instructions?|method|directions?)$/i
 
-const positive = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? v : undefined)
+export const positive = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? v : undefined)
 
 /** Antwort von /ai/recipe -> Rezept der Rezeptkiste. Ohne Zutaten und Schritte: ImportError (kein Rezept erkannt). */
 export function fromAiRecipe(data: unknown): Recipe {

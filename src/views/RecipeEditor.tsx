@@ -17,7 +17,7 @@ import { ImportSheet } from '../components/recipeImport.tsx'
 import { EditorImages } from '../components/editorImages.tsx'
 import { AiImportSheet } from '../components/aiImport.tsx'
 import { AiCreateSheet } from '../components/aiCreate.tsx'
-import { adaptDraft, type AiResult } from '../lib/aiCreate.ts'
+import { adaptDraft, type AiResult, type Cleared } from '../lib/aiCreate.ts'
 
 /** Nicht gespeicherte Entwürfe, solange die App offen ist (z.B. nach Zurück-Geste) */
 const drafts = new Map<string, { draft: RecipeDraft; initial: RecipeDraft; base?: Recipe; seen?: string[] }>()
@@ -84,7 +84,8 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   /** „Mit KI anpassen“: Rezept aus dem Formular, solange das Fenster offen ist */
   const [adaptFields, setAdaptFields] = useState<EditableFields>()
   /** letzte Anpassung: Zusammenfassung der KI und Stand davor (Rückgängig) */
-  const [adapted, setAdapted] = useState<{ before: RecipeDraft; changes: string; reset: boolean }>()
+  // after: nur solange das Formular genau so ist, bleibt der Hinweis stehen – „Rückgängig“ würfe sonst spätere Eingaben weg
+  const [adapted, setAdapted] = useState<{ before: RecipeDraft; after: RecipeDraft; changes: string; cleared: Cleared }>()
   const [suggest, setSuggest] = useState<{ fields: EditableFields; missing: SuggestKey[] }>()
   const [focus, setFocus] = useState<string>()
   const done = useRef(false)
@@ -300,24 +301,29 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     try {
       const original = recipe.images
       const images: string[] = []
-      for (const k of draft.images) {
+      let failed = false
+      /** Hauptbild des Originals steht (als Kopie) auch in der Kopie vorn – nur dann gilt der Bildnachweis */
+      let keepCredit = false
+      for (const [i, k] of draft.images.entries()) {
         if (!original.includes(k)) images.push(k)
         else {
           const copy = await duplicateImage(k).catch(() => undefined)
           if (copy) images.push(copy)
+          else failed = true
+          if (i === 0 && copy && k === original[0]) keepCredit = true
         }
       }
       const name = res.fields.name === recipe.name ? `${res.fields.name} (${t.editor.copySuffix})` : res.fields.name
       const d = today()
       const r: Recipe = {
         ...recipe, ...res.fields, name, id: newId('r'), slug: slugify(name), images,
-        image_credit: draft.images[0] && draft.images[0] === original[0] ? recipe.image_credit : undefined,
+        image_credit: keepCredit ? recipe.image_credit : undefined,
         created: d, updated: d, lastCooked: undefined,
       }
       // nur hier hinzugefügte und wieder entfernte Bilder wegräumen; die des Originals bleiben
       dropUnused(images, false)
       addRecipes([r])
-      toast(t.editor.savedCopy)
+      toast(failed ? t.editor.copyImageFailed : t.editor.savedCopy)
       leave(`/r/${r.id}`)
     } finally {
       saving.current = false
@@ -363,7 +369,9 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   }
   /** „Mit KI erstellen“: wie ein Import, schon hinzugefügte Bilder bleiben */
   const onCreated = (res: AiResult) => {
-    onImported({ ...res.recipe, images: draft.images })
+    // Bildnachweis eines vorher importierten Hauptbilds bleibt, solange es Hauptbild ist
+    const credit = draft.images[0] && draft.images[0] === recipe.images[0] ? recipe.image_credit : undefined
+    onImported({ ...res.recipe, images: draft.images, image_credit: credit })
     toast(t.aiCreate.created)
   }
 
@@ -382,7 +390,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     const next = adaptDraft(before, adaptFields, res)
     setDraft(next.draft)
     setErrors({})
-    setAdapted({ before, changes: res.changes, reset: next.reset })
+    setAdapted({ before, after: next.draft, changes: res.changes, cleared: next.cleared })
     window.scrollTo(0, 0)
   }
   const undoAdapt = () => {
@@ -425,11 +433,13 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
             <Icon name="sparkle" size={16} /> {t.suggest.button}
           </button>
         </div>
-        {adapted && (
+        {adapted && adapted.after === draft && (
           <div className="ai-adapted" role="status">
             <p>
               <strong>{t.aiCreate.adapted}{adapted.changes ? ': ' : ''}</strong>{adapted.changes}
-              {adapted.reset && <span className="hint"> {t.aiCreate.reset}</span>}
+              {(adapted.cleared.nutrition || adapted.cleared.labels) && (
+                <span className="hint"> {t.aiCreate.cleared(adapted.cleared.nutrition, adapted.cleared.labels)}</span>
+              )}
             </p>
             <div className="row gap">
               <button type="button" className="btn small" onClick={undoAdapt}>{t.aiCreate.undo}</button>

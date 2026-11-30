@@ -394,6 +394,7 @@ export const en: Messages = {
     saveCopyLabel: 'Save as a new recipe, leaving the original unchanged',
     copySuffix: 'copy',
     savedCopy: 'Saved as a new recipe – the original is unchanged',
+    copyImageFailed: 'Saved as a new recipe, but not all images could be copied',
     newTitle: 'New recipe',
     inCollection: (name: string) => `in ${name}`,
     name: 'Name',
@@ -553,7 +554,8 @@ export const en: Messages = {
     adapt: 'Adapt',
     adapting: 'Adapting recipe …',
     adapted: 'Adapted',
-    reset: 'The ingredients changed: nutrition, allergens and diets were cleared – "Suggest missing details" fills them in again.',
+    cleared: (nutrition: boolean, labels: boolean) =>
+      `The ingredients changed: ${[nutrition && 'nutrition', labels && 'allergens and diets'].filter(Boolean).join(', ')} were cleared – "Suggest missing details" fills them in again.`,
     undo: 'Undo',
     undone: 'Adaptation undone',
     dismiss: 'Close note',

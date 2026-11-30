@@ -671,14 +671,24 @@ test.describe('Rezept mit KI erstellen oder anpassen', () => {
     await expect(app.getByLabel('Kalorien (kcal)')).toHaveValue('230')
     await expect(app.locator('input[value="Apfelmus"]')).toHaveCount(0)
 
-    // nochmal anpassen und speichern
+    // nochmal anpassen; eine weitere Änderung schließt den Hinweis (Rückgängig würfe sie sonst weg)
     await app.getByRole('button', { name: 'Mit KI anpassen' }).click()
     await dialog.getByLabel('Änderungswunsch').fill('vegan')
     await dialog.getByRole('button', { name: 'Anpassen', exact: true }).click()
     await expect(app.getByLabel('Name')).toHaveValue('Vegane Testbrötchen')
-    await app.getByRole('button', { name: 'Speichern' }).click()
+    await expect(note).toBeVisible()
+    await app.getByLabel('Beschreibung').fill('Ohne Ei und Milch.')
+    await expect(note).toHaveCount(0)
+
+    // als Kopie speichern: das Original bleibt unverändert
+    await app.getByRole('button', { name: 'Als Kopie' }).click()
     await expect(app.getByRole('heading', { level: 1, name: 'Vegane Testbrötchen' })).toBeVisible()
     await expect(app.getByText('Haferdrink')).toBeVisible()
+    await app.goBack()
+    await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen', exact: true })).toBeVisible()
+    await expect(app.getByText('Haferdrink')).toHaveCount(0)
+    // eigene Portionszahl (12 Stück), nicht die der eben angesehenen Kopie
+    await expect(app.locator('.ingredients li', { hasText: 'Milch' })).toContainText('250 ml')
   })
 
   test('leeres Rezept: Hinweis statt Anfrage', async ({ app }) => {

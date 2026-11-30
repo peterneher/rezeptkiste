@@ -73,7 +73,7 @@ describe('adaptDraft', () => {
   it('übernimmt Titel, Menge, Zutaten und Schritte; Bilder, Kategorie, Tags und Tipps bleiben', () => {
     const r = bolognese()
     const draft = toDraft(r)
-    const { draft: next, reset } = adaptDraft(draft, fieldsOf(r), result(veggie))
+    const { draft: next, cleared } = adaptDraft(draft, fieldsOf(r), result(veggie))
     expect(next.name).toBe('Vegetarische Bolognese')
     expect(next.servingsAmount).toBe('2')
     expect(next.description).toBe('Der Klassiker.') // nicht geliefert: bleibt
@@ -85,7 +85,7 @@ describe('adaptDraft', () => {
     expect(next.tags).toBe('Italienisch')
     expect(next.tips).toBe('Schmeckt am nächsten Tag noch besser.')
     // Zutaten anders: Nährwerte, Allergene und Ernährung stimmen nicht mehr
-    expect(reset).toBe(true)
+    expect(cleared).toEqual({ nutrition: true, labels: true })
     expect([next.kcal, next.protein, next.carbs, next.fat]).toEqual(['', '', '', ''])
     expect(next.allergens).toEqual([])
     expect(fromDraft(next).errors).toBeUndefined()
@@ -101,13 +101,56 @@ describe('adaptDraft', () => {
       ],
       steps: [{ title: '', steps: ['Zwiebel fein würfeln.', 'Hackfleisch scharf anbraten.'] }],
     }
-    const { draft: next, reset } = adaptDraft(toDraft(r), fieldsOf(r), result(same))
-    expect(reset).toBe(false)
+    const { draft: next, cleared } = adaptDraft(toDraft(r), fieldsOf(r), result(same))
+    expect(cleared).toEqual({ nutrition: false, labels: false })
     expect(next.name).toBe('Spaghetti Bolognese')
     expect(next.kcal).toBe('650')
     expect(next.allergens).toEqual(['gluten', 'celery'])
     expect(next.servingsAmount).toBe('4')
     expect(next.steps[0].steps[0].text).toBe('Zwiebel fein würfeln.')
+  })
+
+  it('nur umgerechnet („für 2 Personen“): Nährwerte pro Portion, Allergene und Ernährung bleiben', () => {
+    const r = bolognese()
+    const half = {
+      name: 'Spaghetti Bolognese',
+      servings: 2,
+      servingsUnit: 'Portionen',
+      ingredients: [
+        { title: 'Soße', items: ['250 g Hackfleisch, gemischt', '½ Zwiebel', 'Salz n. B.'] },
+        { title: '', items: ['200 g Spaghetti'] },
+      ],
+      steps: [{ title: '', steps: ['Zwiebel würfeln.', 'Hackfleisch anbraten.'] }],
+    }
+    const { draft: next, cleared } = adaptDraft(toDraft(r), fieldsOf(r), result(half))
+    expect(cleared).toEqual({ nutrition: false, labels: false })
+    expect(next.servingsAmount).toBe('2')
+    expect(next.kcal).toBe('650')
+    expect(next.allergens).toEqual(['gluten', 'celery'])
+
+    // andere Mengen pro Portion: nur die Nährwerte stimmen nicht mehr
+    const more = { ...half, ingredients: [{ title: 'Soße', items: ['500 g Hackfleisch, gemischt', '½ Zwiebel', 'Salz n. B.'] }, { title: '', items: ['200 g Spaghetti'] }] }
+    const other = adaptDraft(toDraft(r), fieldsOf(r), result(more))
+    expect(other.cleared).toEqual({ nutrition: true, labels: false })
+    expect(other.draft.kcal).toBe('')
+    expect(other.draft.allergens).toEqual(['gluten', 'celery'])
+  })
+
+  it('fehlende Zutaten oder Schritte und Portionen ohne Einheit: das Formular behält seine', () => {
+    const r = { ...bolognese(), servings: { amount: 12, unit: 'Stück' } }
+    const onlySteps = { name: 'Bolognese', servings: 6, ingredients: [], steps: [{ title: '', steps: ['Schneller anbraten.'] }] }
+    const a = adaptDraft(toDraft(r), fieldsOf(r), result(onlySteps))
+    expect(a.draft.ingredients[0].items.map((i) => i.text)).toEqual(['Hackfleisch, gemischt', 'Zwiebel', 'Salz'])
+    expect(a.draft.steps[0].steps.map((x) => x.text)).toEqual(['Schneller anbraten.'])
+    expect(a.draft.servingsAmount).toBe('6')
+    expect(a.draft.servingsUnit).toBe('Stück')
+    // gleiche Zutaten, Mengen pro Stück aber verdoppelt (6 statt 12 Stück) -> Nährwerte geleert
+    expect(a.cleared).toEqual({ nutrition: true, labels: false })
+
+    const onlyIngredients = { name: 'Bolognese', ingredients: [{ title: '', items: ['500 g Hackfleisch'] }], steps: [] }
+    const b = adaptDraft(toDraft(r), fieldsOf(r), result(onlyIngredients))
+    expect(b.draft.steps[0].steps.map((x) => x.text)).toEqual(['Zwiebel würfeln.', 'Hackfleisch anbraten.'])
+    expect(b.draft.ingredients.flatMap((x) => x.items).map((i) => i.text)).toEqual(['Hackfleisch'])
   })
 })
 
