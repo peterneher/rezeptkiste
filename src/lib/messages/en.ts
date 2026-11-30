@@ -538,7 +538,7 @@ export const en: Messages = {
     retry: 'Try again',
     labels: {
       difficulty: 'Difficulty', time: 'Time', category: 'Category', tags: 'Tags',
-      diet: 'Diet', allergens: 'Allergens', nutrition: 'Nutrition per serving',
+      diet: 'Diet', allergens: 'Allergens', nutrition: 'Nutrition',
     },
     allergenWarning: 'Please check: AI can miss allergens, e.g. in ready-made products or spice mixes.',
     nutritionValues: (kcal: number, fat: number, carbs: number, protein: number) => `${kcal} kcal · ${fat} g fat · ${carbs} g carbs · ${protein} g protein`,

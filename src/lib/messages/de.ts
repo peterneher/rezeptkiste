@@ -551,8 +551,8 @@ export const de = {
     applied: 'Vorschläge übernommen – bitte vor dem Speichern prüfen',
     retry: 'Nochmal versuchen',
     labels: {
-      difficulty: 'Schwierigkeit', time: 'Zeit', category: 'Kategorie', tags: 'Stichwörter',
-      diet: 'Ernährung', allergens: 'Allergene', nutrition: 'Nährwerte pro Portion',
+      difficulty: 'Schwierigkeit', time: 'Zeit', category: 'Kategorie', tags: 'Tags',
+      diet: 'Ernährung', allergens: 'Allergene', nutrition: 'Nährwerte',
     },
     allergenWarning: 'Bitte prüfen: Die KI kann Allergene übersehen, etwa in Fertigprodukten oder Gewürzmischungen.',
     nutritionValues: (kcal: number, fat: number, carbs: number, protein: number) => `${kcal} kcal · ${fat} g Fett · ${carbs} g Kohlenhydrate · ${protein} g Eiweiß`,

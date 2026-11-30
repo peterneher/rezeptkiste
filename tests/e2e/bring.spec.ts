@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test'
 import { encodeBring } from '../../src/lib/bring.ts'
+import { FOODS } from '../../src/lib/nutritionData.ts'
 import { decodeInvite, encodeInvite } from '../../src/lib/sync/invite.ts'
 import { collectionOptions, expect, fixtureRepoFiles, inviteCode, openRecipe, test } from './fixtures.ts'
 
@@ -9,7 +10,7 @@ const TOKEN = 'app-geheim'
 /** simulierter Bring-Worker (bring-proxy/worker.js) */
 async function mockWorker(page: Page) {
   const sent: { list: string; items: { name: string; spec: string }[] }[] = []
-  const ai = { photos: 0, texts: [] as string[], ocr: 'ok' as 'ok' | 'quota' | 'empty' }
+  const ai = { photos: 0, texts: [] as string[], ocr: 'ok' as 'ok' | 'quota' | 'empty', details: [] as DetailsRequest[] }
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
   await page.route(`${WORKER}/**`, async (route: Route) => {
     const r = route.request()
@@ -42,6 +43,14 @@ async function mockWorker(page: Page) {
       if (text.includes('Kontingent')) return route.fulfill({ status: 429, headers: cors, json: { error: 'x', code: 'ai_quota' } })
       return route.fulfill({ headers: cors, json: { recipe: AI_RECIPE } })
     }
+    // Fehlende Angaben: pro Zutat das erste Lebensmittel der Auswahl
+    if (path === '/ai/details') {
+      const body: DetailsRequest = r.postDataJSON()
+      ai.details.push(body)
+      return route.fulfill({ headers: cors, json: { details: {
+        ...AI_DETAILS, ingredients: body.ingredients.map((x, i) => ({ i: i + 1, food: x.candidates[0]?.[0] ?? 0, grams: 0 })),
+      } } })
+    }
     if (path === '/image' && target === RECIPE_LD.image) {
       return route.fulfill({ headers: { ...cors, 'content-type': 'image/jpeg' }, body: Buffer.from(JPEG, 'base64') })
     }
@@ -73,6 +82,11 @@ const AI_RECIPE = {
   time_min: 45,
   ingredients: [{ title: 'Teig', items: ['250 g Mehl', '125 g Butter, weich'] }, { title: 'Belag', items: ['1 kg Äpfel'] }],
   steps: [{ title: '', steps: ['Teig kneten.', 'Äpfel darauf verteilen und 45 Min. backen.'] }],
+}
+interface DetailsRequest { ingredients: { line: string; candidates: [number, string][] }[]; categories: string[] }
+const AI_DETAILS = {
+  difficulty: 2, time_min: 60, category: 'Backen & Süßspeisen', tags: ['Kuchen', 'Herbst'],
+  diet: ['vegetarian'], allergens: ['gluten', 'milk'],
 }
 /** kleines JPEG (wie in imageSearch.spec.ts) */
 const JPEG = '/9j/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAMABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKABJN//2Q=='
@@ -448,3 +462,66 @@ function copiedLink(page: Page) {
     return copied
   })
 }
+
+test.describe('Fehlende Angaben vorschlagen', () => {
+  test('alles schon ausgefüllt: Hinweis statt Anfrage', async ({ app }) => {
+    await openRecipe(app, 'Testbrötchen')
+    await app.getByRole('button', { name: 'Bearbeiten' }).click()
+    await app.getByRole('button', { name: 'Fehlende Angaben vorschlagen' }).click()
+    await expect(app.locator('.toast')).toHaveText(/sind schon ausgefüllt/)
+    await expect(app.getByRole('dialog')).toHaveCount(0)
+  })
+
+  test('Vorschläge prüfen, auswählen und nur in leere Felder übernehmen', async ({ app }) => {
+    const { ai } = await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+
+    // Rezept aus Text: Name, Mengen, Zutaten, Schritte und Zeit (45 min) sind dann da, der Rest fehlt
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByRole('button', { name: 'Aus Foto oder Text' }).click()
+    await app.getByRole('dialog').getByLabel('Rezepttext').fill('Omas Apfelkuchen …')
+    await app.getByRole('dialog').getByRole('button', { name: 'Rezept erkennen' }).click()
+    await expect(app.getByLabel('Name')).toHaveValue('Omas Apfelkuchen')
+
+    await app.getByRole('button', { name: 'Fehlende Angaben vorschlagen' }).click()
+    const sheet = app.getByRole('dialog', { name: 'Fehlende Angaben' })
+    await expect(sheet.getByText(/Die KI kann Allergene übersehen/)).toBeVisible()
+
+    // geschickt wurden die Zutatenzeilen samt Auswahl aus der Nährwerttabelle und die Kategorien der Sammlung
+    const req = ai.details[0]
+    expect(req.ingredients.map((x) => x.line)).toEqual(['250 g Mehl', '125 g Butter, weich', '1 kg Äpfel'])
+    expect(req.ingredients[2].candidates[0][1]).toBe('Apfel, roh')
+    expect(req.categories).toContain('Backen & Süßspeisen')
+
+    // Nährwerte pro Stück: Gewicht aus der Zeile × Tabellenwert (alles in g, also nicht geschätzt)
+    const kcalOf = (id: number) => FOODS.find((f) => f[0] === id)![3]
+    const grams = [250, 125, 1000]
+    const kcal = Math.round(req.ingredients.reduce((a, x, i) => a + (kcalOf(x.candidates[0][0]) * grams[i]) / 100, 0) / 12)
+    await expect(sheet.getByText(new RegExp(`^${kcal} kcal · \\d+ g Fett`))).toBeVisible()
+    await sheet.getByText('So gerechnet').click()
+    await expect(sheet.getByText('→ Apfel, roh · 1000 g')).toBeVisible()
+    await expect(sheet.getByText(/Schweizer Nährwertdatenbank/)).toBeVisible()
+
+    // Zeit ist schon ausgefüllt: kein Vorschlag dafür; Tags abwählen
+    await expect(sheet.getByRole('checkbox')).toHaveCount(6)
+    await expect(sheet.getByRole('checkbox', { name: /^Zeit/ })).toHaveCount(0)
+    await sheet.getByRole('checkbox', { name: /^Tags/ }).uncheck()
+    await sheet.getByRole('button', { name: 'Übernehmen' }).click()
+    await expect(app.locator('.toast')).toHaveText('Vorschläge übernommen – bitte vor dem Speichern prüfen')
+    await expect(sheet).toHaveCount(0)
+
+    await expect(app.getByLabel('Zeit (min)')).toHaveValue('45')
+    await expect(app.getByLabel('Kategorie')).toHaveValue('Backen & Süßspeisen')
+    await expect(app.getByPlaceholder(/durch Komma getrennt/)).toHaveValue('')
+    await expect(app.getByRole('button', { name: 'leicht', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(app.getByRole('button', { name: /Vegetarisch/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(app.getByRole('button', { name: '🌾 Gluten', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(app.getByRole('button', { name: /^🥛 Milch/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(app.getByLabel('Kalorien (kcal)')).toHaveValue(String(kcal))
+
+    await app.getByRole('button', { name: 'Speichern' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Omas Apfelkuchen' })).toBeVisible()
+  })
+})
