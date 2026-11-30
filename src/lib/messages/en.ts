@@ -504,7 +504,6 @@ export const en: Messages = {
     replaces: 'Anything already entered will be replaced.',
     takePhoto: 'Take photo',
     choosePhotos: 'From gallery',
-    morePhotos: 'Take another photo',
     reading: (i: number, n: number) => (n > 1 ? `Reading photo ${i} of ${n} …` : 'Reading photo …'),
     photoAlt: (i: number) => `Photo ${i}`,
     useAsImage: 'Use as recipe image',

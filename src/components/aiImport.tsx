@@ -1,5 +1,5 @@
 // Rezept aus Foto oder Text: Fotos abschreiben lassen, Text prüfen, daraus ein Rezept erkennen (Worker /ai/*)
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { appendText, MAX_TEXT, readPhoto, recognizeRecipe } from '../lib/aiImport.ts'
 import { ImportError } from '../lib/recipeImport.ts'
 import { useBring } from '../lib/bringSettings.ts'
@@ -105,6 +105,11 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
     }
   }
 
+  const onPick = (e: ChangeEvent<HTMLInputElement>) => {
+    void addPhotos([...(e.target.files ?? [])])
+    e.target.value = ''
+  }
+
   const removePhoto = (p: Photo) => {
     URL.revokeObjectURL(p.url)
     urls.current.delete(p.url)
@@ -162,11 +167,11 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
           {/* zwei Felder: Mit „multiple“ bietet Android nur die Galerie an, „capture“ öffnet direkt die Kamera */}
           <input
             ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-testid="ai-camera-input"
-            onChange={(e) => { void addPhotos([...(e.target.files ?? [])]); e.target.value = '' }}
+            onChange={onPick}
           />
           <input
             ref={fileRef} type="file" accept="image/*" multiple hidden data-testid="ai-photo-input"
-            onChange={(e) => { void addPhotos([...(e.target.files ?? [])]); e.target.value = '' }}
+            onChange={onPick}
           />
           {photos.length > 0 && (
             <ul className="ai-photos">
@@ -188,7 +193,7 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
           )}
           <div className="ai-photo-btns">
             <button type="button" className="btn" disabled={!!busy || !bring} onClick={() => cameraRef.current?.click()}>
-              <Icon name="camera" size={18} /> {photos.length ? t.aiImport.morePhotos : t.aiImport.takePhoto}
+              <Icon name="camera" size={18} /> {t.aiImport.takePhoto}
             </button>
             <button type="button" className="btn" disabled={!!busy || !bring} onClick={() => fileRef.current?.click()}>
               <Icon name="upload" size={18} /> {t.aiImport.choosePhotos}

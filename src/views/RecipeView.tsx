@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import {
   activeData, addPlanEntry, clearFilters, copyRecipeTo, deleteImage, deleteRecipe, findShoppingFor, getState, isReadOnly,
   saveRecipe, setFilters, storeImage, unshopIngredient, useStore,
@@ -108,6 +108,11 @@ export function RecipeView({ id }: { id: string }) {
     toast(messages().imageSearch.taken)
   }
 
+  const onPick = (e: ChangeEvent<HTMLInputElement>) => {
+    void onPhoto(e.target.files?.[0])
+    e.target.value = ''
+  }
+
   const removePhoto = async () => {
     const [first, ...rest] = recipe.images
     if (!first) return
@@ -144,8 +149,8 @@ export function RecipeView({ id }: { id: string }) {
           </div>
         </div>
         {/* Kamera und Galerie getrennt: Ohne „capture“ zeigt Chrome auf Android nur die Fotoauswahl, ohne Kamera */}
-        <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-testid="photo-camera-input" onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = '' }} />
-        <input ref={fileRef} type="file" accept="image/*" hidden data-testid="photo-input" onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = '' }} />
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-testid="photo-camera-input" onChange={onPick} />
+        <input ref={fileRef} type="file" accept="image/*" hidden data-testid="photo-input" onChange={onPick} />
       </div>
 
       <article className="recipe">

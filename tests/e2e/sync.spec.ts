@@ -69,6 +69,8 @@ test.describe('GitHub-Abgleich', () => {
     await expect(blank.getByRole('button', { name: 'Einkaufen' })).toBeDisabled()
     await blank.getByRole('button', { name: 'Weitere Aktionen' }).click()
     await expect(blank.getByRole('button', { name: 'Rezept löschen' })).toHaveCount(0)
+    await expect(blank.getByRole('button', { name: 'Foto aufnehmen' })).toHaveCount(0)
+    await expect(blank.getByRole('button', { name: 'Foto aus Galerie' })).toHaveCount(0)
     await blank.keyboard.press('Escape')
     await blank.getByRole('link', { name: /Einkauf/ }).click()
     await expect(blank.getByText(/nur zum Ansehen/)).toBeVisible()

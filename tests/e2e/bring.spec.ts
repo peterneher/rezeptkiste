@@ -400,7 +400,6 @@ test.describe('Rezept aus Foto oder Text', () => {
     await gallery.setFiles([photo('karte-hinten.jpg')])
     await expect(text).toHaveValue(`${AI_OCR_1}\n\n${AI_OCR_2}`)
     await expect(dialog.getByRole('img', { name: /^Foto \d$/ })).toHaveCount(2)
-    await expect(dialog.getByRole('button', { name: 'Weiteres Foto aufnehmen' })).toBeVisible()
 
     // Fehler der KI: verständliche Meldung, Text bleibt stehen
     await text.fill('Kontingent')

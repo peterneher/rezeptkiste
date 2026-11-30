@@ -518,7 +518,6 @@ export const de = {
     replaces: 'Schon Eingegebenes wird dabei ersetzt.',
     takePhoto: 'Foto aufnehmen',
     choosePhotos: 'Aus Galerie',
-    morePhotos: 'Weiteres Foto aufnehmen',
     reading: (i: number, n: number) => (n > 1 ? `Foto ${i} von ${n} wird gelesen …` : 'Foto wird gelesen …'),
     photoAlt: (i: number) => `Foto ${i}`,
     useAsImage: 'Als Rezeptbild',
