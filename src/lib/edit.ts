@@ -52,6 +52,8 @@ export interface RecipeDraft {
   tips: string
   ingredients: IngredientSectionDraft[]
   steps: StepSectionDraft[]
+  /** Schlüssel der Bilder im Bildspeicher, erstes = Hauptbild (nicht Teil von EditableFields: das Formular speichert sie gesondert) */
+  images: string[]
 }
 
 export type DraftErrors = Record<string, string>
@@ -151,6 +153,7 @@ export function toDraft(r: Recipe): RecipeDraft {
     tips: r.tips ?? '',
     ingredients,
     steps,
+    images: [...r.images],
   }
 }
 

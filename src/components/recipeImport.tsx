@@ -1,8 +1,8 @@
-// Rezept von einer Webseite importieren: Dialog im Editor (neues Rezept) und Bildvorschau
+// Rezept von einer Webseite importieren: Dialog im Editor (neues Rezept)
 import { useEffect, useRef, useState } from 'react'
 import { fetchImportImage, findUrl, ImportError, importRecipe } from '../lib/recipeImport.ts'
 import { useBring } from '../lib/bringSettings.ts'
-import { deleteImage, imageUrl, storeImage } from '../lib/store.ts'
+import { deleteImage, storeImage } from '../lib/store.ts'
 import type { Recipe } from '../lib/model.ts'
 import { go } from '../lib/router.ts'
 import { messages, useT } from '../lib/i18n.ts'
@@ -122,26 +122,5 @@ export function ImportSheet({ open, onClose, initialUrl = '', autoStart = false,
         </form>
       )}
     </Sheet>
-  )
-}
-
-/** Vorschau des übernommenen Bildes im Editor */
-export function ImportedImage({ imageKey, credit, onRemove }: { imageKey: string; credit?: string; onRemove: () => void }) {
-  const t = useT()
-  const [src, setSrc] = useState<string>()
-  useEffect(() => {
-    let alive = true
-    void imageUrl(imageKey).then((u) => alive && setSrc(u))
-    return () => { alive = false }
-  }, [imageKey])
-  return (
-    <div className="import-image">
-      {src ? <img src={src} alt="" /> : <span className="import-image-ph" />}
-      <div className="grow">
-        <strong>{t.importRecipe.image}</strong>
-        {credit && <small className="muted">{credit}</small>}
-      </div>
-      <button type="button" className="icon-btn small" aria-label={t.importRecipe.removeImage} onClick={onRemove}><Icon name="trash" size={18} /></button>
-    </div>
   )
 }

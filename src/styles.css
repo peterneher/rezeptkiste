@@ -901,24 +901,24 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 /* ---------- Rezept-Import ---------- */
 .import-form .add-row { padding: 0 0 8px; }
 .import-form .field-error { margin: 0 0 8px; }
-.import-image { display: flex; align-items: center; gap: 12px; }
-.import-image img, .import-image-ph { flex: none; width: 72px; height: 54px; border-radius: 10px; object-fit: cover; background: var(--line); }
-.import-image .grow { display: grid; gap: 2px; min-width: 0; }
-.import-image small { overflow-wrap: anywhere; }
 .editor-imports { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Rezept aus Foto oder Text */
 .ai-form { display: grid; gap: 10px; }
 .ai-form .hint, .ai-form .field-error { margin: 0; }
 .ai-form textarea { font-family: inherit; font-size: .95rem; min-height: 9rem; }
-.ai-photos { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.ai-photo { position: relative; display: grid; gap: 6px; width: 104px; }
-.ai-photo img { width: 104px; height: 78px; border-radius: 10px; object-fit: cover; background: var(--line); }
-.ai-photo .icon-btn { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; background: var(--surface); box-shadow: var(--shadow); }
-.ai-photo .chip { justify-content: center; font-size: .72rem; padding: 4px 6px; white-space: normal; }
 /* nebeneinander, bei schmalen Bildschirmen untereinander */
-.ai-photo-btns { display: flex; flex-wrap: wrap; gap: 8px; }
-.ai-photo-btns .btn { flex: 1 1 9rem; justify-content: center; }
+.photo-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.photo-btns .btn { flex: 1 1 9rem; justify-content: center; }
+.ai-busy { display: flex; align-items: center; gap: 10px; }
+
+/* Bilder im Formular */
+.editor-images { display: grid; gap: 10px; }
+.editor-image-list { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.editor-image { position: relative; display: grid; gap: 6px; width: 112px; }
+.editor-image img, .editor-image-ph { display: block; width: 112px; height: 84px; border-radius: 10px; object-fit: cover; background: var(--line); }
+.editor-image .icon-btn { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; background: var(--surface); box-shadow: var(--shadow); }
+.editor-image .chip { justify-content: center; font-size: .72rem; padding: 4px 6px; white-space: normal; }
 .ai-run { width: 100%; justify-content: center; }
 
 /* ---------- Online-Bildsuche ---------- */
@@ -997,3 +997,20 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 .suggest-calc ul { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
 .suggest-calc li { display: grid; gap: 1px; }
 .suggest-calc small { overflow-wrap: anywhere; }
+
+/* ---------- Mehrere Bilder: Galerie in der Rezeptansicht ---------- */
+.gallery { display: block; }
+.gallery-track {
+  position: absolute; inset: 0; display: flex;
+  overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.gallery-track::-webkit-scrollbar { display: none; }
+.gallery-slide { position: relative; flex: 0 0 100%; scroll-snap-align: start; }
+.gallery-dots { position: absolute; left: 0; right: 0; bottom: 32px; display: flex; justify-content: center; gap: 2px; pointer-events: none; }
+.gallery-dots button { pointer-events: auto; width: 20px; height: 20px; display: grid; place-items: center; background: none; border: 0; padding: 0; cursor: pointer; }
+.gallery-dots button::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: rgb(255 255 255 / 55%); box-shadow: 0 0 3px rgb(0 0 0 / 45%); }
+.gallery-dots button.on::before { background: #fff; }
+@media print {
+  .gallery-dots { display: none; }
+  .gallery-slide:not(:first-child) { display: none; }
+}

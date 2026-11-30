@@ -1,4 +1,5 @@
-// Rezept aus Foto oder Text: Fotos abschreiben lassen, Text prüfen, daraus ein Rezept erkennen (Worker /ai/*)
+// Rezept aus Foto oder Text: Fotos abschreiben lassen und gleich ein Rezept daraus erkennen (Worker /ai/*).
+// Geprüft und korrigiert wird danach im Formular; die Fotos kommen dort als Bilder des Rezepts an.
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { appendText, MAX_TEXT, readPhoto, recognizeRecipe } from '../lib/aiImport.ts'
 import { ImportError } from '../lib/recipeImport.ts'
@@ -13,14 +14,6 @@ const HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/BRING.md#
 /** Kantenlänge für die Texterkennung: reicht für Handschrift, hält Anfrage und KI-Kontingent klein */
 const OCR_MAX_PX = 1600
 
-interface Photo {
-  id: number
-  /** Originaldatei – wird als Rezeptbild einmal verkleinert gespeichert (storeImage) */
-  file: Blob
-  /** Vorschau (verkleinertes JPEG) */
-  url: string
-}
-
 const dataUrl = (blob: Blob) =>
   new Promise<string>((res, rej) => {
     const r = new FileReader()
@@ -28,8 +21,6 @@ const dataUrl = (blob: Blob) =>
     r.onerror = () => rej(r.error)
     r.readAsDataURL(blob)
   })
-
-let nextPhotoId = 1
 
 export function AiImportSheet({ open, onClose, replaces, onImported }: {
   open: boolean
@@ -40,9 +31,9 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
 }) {
   const t = useT()
   const bring = useBring()
-  const [photos, setPhotos] = useState<Photo[]>([])
-  const [imageId, setImageId] = useState<number>()
   const [text, setText] = useState('')
+  /** schon abgeschriebene Fotos – kommen mit dem erkannten Rezept als Bilder ins Formular */
+  const [photos, setPhotos] = useState<File[]>([])
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
@@ -51,7 +42,6 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
   const alive = useRef(true)
   const runs = useRef(0)
   const ctrl = useRef<AbortController>(undefined)
-  const urls = useRef(new Set<string>())
 
   useEffect(() => {
     alive.current = true
@@ -59,8 +49,6 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
       alive.current = false
       runs.current++
       ctrl.current?.abort()
-      urls.current.forEach((u) => URL.revokeObjectURL(u))
-      urls.current.clear()
     }
   }, [])
 
@@ -75,9 +63,47 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
   }
   const fail = (e: unknown) => setError(e instanceof ImportError ? e.message : messages().importRecipe.siteError(String(e)))
 
+  /** Text -> Rezept; die Fotos werden dabei zu Bildern des Rezepts */
+  const recognize = async (input: string, withPhotos: File[], run = start()) => {
+    if (!bring) return
+    const { current, signal } = run
+    setBusy(messages().aiImport.recognizing)
+    try {
+      const recipe = await recognizeRecipe(bring, input, signal)
+      if (!current()) return
+      const keys: string[] = []
+      let imageFailed = false
+      for (const f of withPhotos) {
+        try {
+          const key = await storeImage(f)
+          // zu spät fertig: Bilder nicht verwaisen lassen
+          if (!current()) return void [...keys, key].forEach((k) => void deleteImage(k))
+          keys.push(key)
+        } catch {
+          if (!current()) return
+          imageFailed = true
+        }
+      }
+      recipe.images = keys
+      onImported(recipe)
+      toast(imageFailed ? messages().aiImport.imageFailed : messages().aiImport.done)
+      setPhotos([])
+      setText('')
+      onClose()
+    } catch (e) {
+      if (current()) fail(e)
+    } finally {
+      if (current()) setBusy('')
+    }
+  }
+
+  /** Fotos abschreiben – und sobald Text da ist, gleich das Rezept erkennen */
   const addPhotos = async (files: File[]) => {
     if (!bring || !files.length) return
-    const { current, signal } = start()
+    const run = start()
+    const { current, signal } = run
+    let acc = text
+    const read: File[] = []
     try {
       for (let i = 0; i < files.length; i++) {
         setBusy(messages().aiImport.reading(i + 1, files.length))
@@ -89,66 +115,33 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
           continue
         }
         if (!current()) return
-        // erst nach dem Lesen anzeigen: Schlägt es fehl (Netz, Kontingent), bleibt kein Foto ohne Text zurück
-        const read = await readPhoto(bring, await dataUrl(small), signal)
+        const found = await readPhoto(bring, await dataUrl(small), signal)
         if (!current()) return
-        const url = URL.createObjectURL(small)
-        urls.current.add(url)
-        setPhotos((p) => [...p, { id: nextPhotoId++, file: files[i], url }])
-        if (read) setText((s) => appendText(s, read))
+        read.push(files[i])
+        if (found) acc = appendText(acc, found)
         else setError(messages().aiImport.noTextOnPhoto(i + 1, files.length))
       }
     } catch (e) {
-      if (current()) fail(e)
-    } finally {
-      if (current()) setBusy('')
+      // z. B. Kontingent aufgebraucht: schon Gelesenes bleibt im Textfeld, die Fotos bleiben gemerkt
+      if (current()) {
+        fail(e)
+        setText(acc)
+        setPhotos((p) => [...p, ...read])
+        setBusy('')
+      }
+      return
     }
+    if (!current()) return
+    const all = [...photos, ...read]
+    setText(acc)
+    setPhotos(all)
+    if (acc.trim()) await recognize(acc, all, run)
+    else setBusy('')
   }
 
   const onPick = (e: ChangeEvent<HTMLInputElement>) => {
     void addPhotos([...(e.target.files ?? [])])
     e.target.value = ''
-  }
-
-  const removePhoto = (p: Photo) => {
-    URL.revokeObjectURL(p.url)
-    urls.current.delete(p.url)
-    setPhotos((ps) => ps.filter((x) => x.id !== p.id))
-    if (imageId === p.id) setImageId(undefined)
-  }
-
-  const recognize = async () => {
-    if (!bring) return
-    const { current, signal } = start()
-    setBusy(messages().aiImport.recognizing)
-    try {
-      const recipe = await recognizeRecipe(bring, text, signal)
-      if (!current()) return
-      const photo = photos.find((p) => p.id === imageId)
-      let imageFailed = false
-      if (photo) {
-        try {
-          const key = await storeImage(photo.file)
-          // zu spät fertig: Bild nicht verwaisen lassen
-          if (!current()) return void deleteImage(key)
-          recipe.images = [key]
-        } catch {
-          if (!current()) return
-          imageFailed = true
-        }
-      }
-      onImported(recipe)
-      toast(imageFailed ? messages().aiImport.imageFailed : messages().aiImport.done)
-      photos.forEach((p) => { URL.revokeObjectURL(p.url); urls.current.delete(p.url) })
-      setPhotos([])
-      setImageId(undefined)
-      setText('')
-      onClose()
-    } catch (e) {
-      if (current()) fail(e)
-    } finally {
-      if (current()) setBusy('')
-    }
   }
 
   return (
@@ -162,36 +155,12 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
           </div>
         </>
       ) : (
-        <form className="import-form ai-form" noValidate onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) void recognize() }}>
+        <form className="import-form ai-form" noValidate onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) void recognize(text, photos) }}>
           <p className="hint">{t.aiImport.hint}{replaces ? ` ${t.aiImport.replaces}` : ''}</p>
           {/* zwei Felder: Mit „multiple“ bietet Android nur die Galerie an, „capture“ öffnet direkt die Kamera */}
-          <input
-            ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-testid="ai-camera-input"
-            onChange={onPick}
-          />
-          <input
-            ref={fileRef} type="file" accept="image/*" multiple hidden data-testid="ai-photo-input"
-            onChange={onPick}
-          />
-          {photos.length > 0 && (
-            <ul className="ai-photos">
-              {photos.map((p, i) => (
-                <li key={p.id} className="ai-photo">
-                  <img src={p.url} alt={t.aiImport.photoAlt(i + 1)} />
-                  <button type="button" className="icon-btn small" aria-label={t.aiImport.removePhoto(i + 1)} disabled={!!busy} onClick={() => removePhoto(p)}>
-                    <Icon name="close" size={16} />
-                  </button>
-                  <button
-                    type="button" className={`chip${imageId === p.id ? ' is-active' : ''}`} aria-pressed={imageId === p.id} disabled={!!busy}
-                    onClick={() => setImageId(imageId === p.id ? undefined : p.id)}
-                  >
-                    {imageId === p.id && <Icon name="check" size={14} />} {t.aiImport.useAsImage}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="ai-photo-btns">
+          <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-testid="ai-camera-input" onChange={onPick} />
+          <input ref={fileRef} type="file" accept="image/*" multiple hidden data-testid="ai-photo-input" onChange={onPick} />
+          <div className="photo-btns">
             <button type="button" className="btn" disabled={!!busy || !bring} onClick={() => cameraRef.current?.click()}>
               <Icon name="camera" size={18} /> {t.aiImport.takePhoto}
             </button>
@@ -199,16 +168,17 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
               <Icon name="upload" size={18} /> {t.aiImport.choosePhotos}
             </button>
           </div>
+          {busy && <p className="hint ai-busy" role="status"><span className="spinner" aria-hidden /> {busy}</p>}
+          {error && <p className="field-error" id="ai-error" role="alert">{error}</p>}
+          {photos.length > 0 && !busy && <p className="hint">{t.aiImport.pendingPhotos(photos.length)}</p>}
           <label className="field">
             <span>{t.aiImport.textLabel}</span>
             <textarea
-              rows={9} value={text} maxLength={MAX_TEXT} disabled={!!busy} placeholder={t.aiImport.textPlaceholder}
+              rows={6} value={text} maxLength={MAX_TEXT} disabled={!!busy} placeholder={t.aiImport.textPlaceholder}
               onChange={(e) => { setText(e.target.value); setError('') }}
               aria-invalid={error ? true : undefined} aria-describedby={error ? 'ai-error' : undefined}
             />
           </label>
-          {busy && <p className="hint" role="status">{busy}</p>}
-          {error && <p className="field-error" id="ai-error" role="alert">{error}</p>}
           <button className="btn primary ai-run" type="submit" disabled={!text.trim() || !!busy || !bring} aria-busy={!!busy}>
             {busy ? <span className="spinner" aria-hidden /> : <Icon name="sparkle" size={18} />} {t.aiImport.run}
           </button>

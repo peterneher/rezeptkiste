@@ -16,7 +16,7 @@ import { ImageSearchSheet } from '../components/imageSearch.tsx'
 import { RecipeExportSheet } from '../components/export.tsx'
 import { addDays, dayMonth, isoDate, mondayOf, weekdayShort } from '../lib/dates.ts'
 import { back, go } from '../lib/router.ts'
-import { Chip, Empty, Icon, RecipeImage, Sheet, Stepper, toast } from '../components/ui.tsx'
+import { Chip, Empty, Icon, RecipeGallery, Sheet, Stepper, toast } from '../components/ui.tsx'
 
 /** Portionen pro Rezept merken, solange die App offen ist (für Kochmodus/Einkauf) */
 export const servingsMemory = new Map<string, number>()
@@ -31,6 +31,7 @@ export function RecipeView({ id }: { id: string }) {
   const [servings, setServingsState] = useState(() => servingsMemory.get(id) ?? recipe?.servings.amount ?? 4)
   const [planOpen, setPlanOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [slide, setSlide] = useState(0)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
@@ -113,11 +114,13 @@ export function RecipeView({ id }: { id: string }) {
     e.target.value = ''
   }
 
+  /** das gerade angezeigte Bild entfernen; der Bildnachweis gehört zum Hauptbild */
   const removePhoto = async () => {
-    const [first, ...rest] = recipe.images
-    if (!first) return
-    await deleteImage(first)
-    saveRecipe({ ...recipe, images: rest, image_credit: undefined })
+    const i = Math.min(slide, recipe.images.length - 1)
+    const key = recipe.images[i]
+    if (!key) return
+    await deleteImage(key)
+    saveRecipe({ ...recipe, images: recipe.images.filter((k) => k !== key), image_credit: i === 0 ? undefined : recipe.image_credit })
   }
 
   const credit = recipe.images.length > 0 ? recipe.image_credit : undefined
@@ -135,8 +138,9 @@ export function RecipeView({ id }: { id: string }) {
   return (
     <div className="page recipe-page">
       <div className="hero">
-        <RecipeImage recipe={recipe} className="hero-img" />
-        {credit && (creditUrl
+        <RecipeGallery recipe={recipe} className="hero-img" onIndex={setSlide} />
+        {/* Bildnachweis gilt nur fürs Hauptbild */}
+        {credit && slide === 0 && (creditUrl
           ? <a className="hero-credit" href={creditUrl.href} target="_blank" rel="noreferrer">{creditLabel(credit)}</a>
           : <span className="hero-credit">{creditLabel(credit)}</span>)}
         <div className="hero-bar">
