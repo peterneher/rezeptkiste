@@ -175,6 +175,17 @@ test.describe('Rezept bearbeiten', () => {
     const overflow = await app.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(overflow).toBeLessThanOrEqual(0)
   })
+
+  test('Formular passt auch mit breiter Schrift', async ({ app }) => {
+    // Linux ohne Windows-/Apple-Schriften (z. B. GitHub Actions) nimmt DejaVu Sans, deutlich breiter;
+    // Verdana hat fast dieselben Maße – fehlt sie, greift DejaVu. Große Schrift am Handy wirkt ähnlich.
+    await app.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' })
+    await openEditor(app, 'Testbrötchen')
+    // gegen die Bildschirmbreite: Chrome für Android vergrößert bei zu breitem Inhalt den Layout-Bereich
+    // (innerWidth wächst mit) und verkleinert die ganze Seite
+    const overflow = await app.evaluate(() => Math.max(document.documentElement.scrollWidth, window.innerWidth) - screen.width)
+    expect(overflow).toBeLessThanOrEqual(0)
+  })
 })
 
 test.describe('Als Kopie speichern', () => {

@@ -642,8 +642,9 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
         <div className="editor-bar">
           <button type="button" className="btn" onClick={cancel}>{t.common.cancel}</button>
           {!isNew && (
-            <button type="button" className="btn" onClick={saveCopy} disabled={busySaving} title={t.editor.saveCopyLabel}>
-              <Icon name="copy" size={18} /> {t.editor.saveCopy}
+            // auf schmalen Bildschirmen nur das Symbol (Beschriftung bleibt für Screenreader und als Tooltip)
+            <button type="button" className="btn copy-btn" onClick={saveCopy} disabled={busySaving} title={t.editor.saveCopyLabel}>
+              <Icon name="copy" size={18} /> <span className="copy-label">{t.editor.saveCopy}</span>
             </button>
           )}
           <button type="submit" className="btn primary grow" disabled={busySaving} aria-busy={busySaving}>{t.editor.save}</button>

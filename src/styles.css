@@ -879,6 +879,12 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--line);
 }
+/* „Als Kopie“: auf schmalen Bildschirmen nur das Symbol – drei beschriftete Knöpfe passen dort nicht
+   (Linux-Schriften, große Systemschrift) */
+@media (max-width: 30rem) {
+  .copy-btn { padding: 0 14px; }
+  .copy-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .list-row:disabled { opacity: .4; }
 .editor-where { margin: -4px var(--gutter) 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .editor-where .hint { margin: 0; }
