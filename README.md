@@ -39,6 +39,7 @@ Sammlungen werden über private GitHub-Repos geteilt. Kein eigener Server, kein 
 - 👨‍👩‍👧 **Gemeinsam nutzen** – jede Sammlung ist ein privates GitHub-Repo. Familienmitglieder treten per QR-Code bei, „kann bearbeiten“ oder „kann nur ansehen“, ganz ohne GitHub-Konto.
 - 🌐 **Rezepte importieren** – Link von Chefkoch & Co. einfügen (oder unter Android direkt aus dem Browser teilen), die App übernimmt Zutaten, Schritte und Bild.
 - 📷 **Rezept aus Foto oder Text** – Rezeptkarte oder Kochbuchseite fotografieren (auch handschriftlich), eine kostenlose KI bei Cloudflare liest sie ab und macht daraus ein Rezept.
+- ✨ **Fehlende Angaben vorschlagen** – Schwierigkeit, Allergene, Tags und Nährwerte ergänzen; die Nährwerte werden aus der Schweizer Nährwertdatenbank berechnet.
 - 📤 **Exportieren & drucken** – Rezept drucken, als PDF speichern oder als Text teilen; ganze Sammlungen als ZIP für ein neues Repo oder für andere Rezept-Apps (schema.org, z. B. Mealie, Tandoor, Nextcloud Kochbuch).
 - 🛒 **Bring!** – Einkaufsliste auf Wunsch direkt an die Bring!-App schicken.
 - 🤖 **KI-freundlich** – Rezepte liegen als lesbares Markdown im Repo; ChatGPT oder Claude können sie direkt bearbeiten.
@@ -134,3 +135,5 @@ Jeder Push auf `main` führt alle Tests aus und veröffentlicht die App bei Erfo
 [PolyForm Noncommercial 1.0.0](LICENSE.md) – Nutzung, Änderung und Weitergabe sind für nicht-kommerzielle Zwecke erlaubt (z.B. privat, in der Familie, für gemeinnützige Organisationen). Kommerzielle Nutzung ist nicht gestattet.
 
 Required Notice: Copyright 2026 Peter Neher – Rezeptkiste (https://github.com/peterneher/rezeptkiste)
+
+Nährwerte: Schweizer Nährwertdatenbank, Bundesamt für Lebensmittelsicherheit und Veterinärwesen BLV, [naehrwertdaten.ch](https://naehrwertdaten.ch) – freie Nutzung mit Quellenangabe.

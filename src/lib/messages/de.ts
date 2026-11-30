@@ -539,6 +539,38 @@ export const de = {
     badOutput: 'Die KI hat keine verwertbare Antwort geliefert. Bitte nochmal versuchen.',
     aiError: 'Die KI ist gerade nicht erreichbar. Bitte später nochmal versuchen.',
   },
+  suggest: {
+    button: 'Fehlende Angaben vorschlagen',
+    title: 'Fehlende Angaben',
+    loading: 'Zutaten werden zugeordnet und Angaben geschätzt …',
+    hint: 'Vorschläge für die leeren Felder. Die Nährwerte sind aus den Zutaten berechnet, der Rest ist von der KI geschätzt. Bitte vor dem Speichern prüfen.',
+    allFilled: 'Schwierigkeit, Zeit, Kategorie, Stichwörter, Ernährung, Allergene und Nährwerte sind schon ausgefüllt',
+    nothing: 'Für die leeren Felder gab es keine Vorschläge',
+    noContent: 'Bitte zuerst Zutaten oder Schritte eintragen',
+    apply: 'Übernehmen',
+    applied: 'Vorschläge übernommen – bitte vor dem Speichern prüfen',
+    retry: 'Nochmal versuchen',
+    labels: {
+      difficulty: 'Schwierigkeit', time: 'Zeit', category: 'Kategorie', tags: 'Tags',
+      diet: 'Ernährung', allergens: 'Allergene', nutrition: 'Nährwerte',
+    },
+    allergenWarning: 'Bitte prüfen: Die KI kann Allergene übersehen, etwa in Fertigprodukten oder Gewürzmischungen.',
+    nutritionValues: (kcal: number, fat: number, carbs: number, protein: number) => `${kcal} kcal · ${fat} g Fett · ${carbs} g Kohlenhydrate · ${protein} g Eiweiß`,
+    /** „pro Portion“, „pro Stück“ – sonst ausdrücklich der Bruchteil („1/12 des Rezepts“) statt einer falschen Einzahl */
+    perUnit: (amount: number, unit: string) => {
+      const one: Record<string, string> = { portion: 'Portion', portionen: 'Portion', person: 'Person', personen: 'Person', stück: 'Stück', stücke: 'Stück', stk: 'Stück' }
+      const u = one[unit.trim().toLowerCase().replace(/\.$/, '')]
+      return u ? `pro ${u}` : `1/${amount} des Rezepts`
+    },
+    breakdown: 'So gerechnet',
+    estimated: 'geschätzt',
+    noFood: 'nicht in der Tabelle',
+    noGrams: 'ohne Gewicht',
+    missing: (list: string) => `Nicht mitgerechnet: ${list}`,
+    failed: (msg: string) => `Vorschläge fehlgeschlagen: ${msg}`,
+    source: (s: string) => `Nährwerte: ${s}`,
+    needsWorker: 'Für die Vorschläge braucht die App den Rezeptkiste-Worker (derselbe wie für Bring!) mit eingerichteter KI (Cloudflare Workers AI, kostenlos).',
+  },
   export: {
     recipeMenu: 'Exportieren & drucken',
     recipeTitle: 'Rezept exportieren',

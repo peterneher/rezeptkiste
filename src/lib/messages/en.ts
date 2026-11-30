@@ -525,6 +525,40 @@ export const en: Messages = {
     badOutput: 'The AI did not return a usable answer. Please try again.',
     aiError: 'The AI is not reachable right now. Please try again later.',
   },
+  suggest: {
+    button: 'Suggest missing details',
+    title: 'Missing details',
+    loading: 'Matching ingredients and estimating details …',
+    hint: 'Suggestions for the empty fields. Nutrition is calculated from the ingredients, the rest is estimated by AI. Please check before saving.',
+    allFilled: 'Difficulty, time, category, tags, diet, allergens and nutrition are already filled in',
+    nothing: 'There were no suggestions for the empty fields',
+    noContent: 'Please enter ingredients or steps first',
+    apply: 'Apply',
+    applied: 'Suggestions applied – please check before saving',
+    retry: 'Try again',
+    labels: {
+      difficulty: 'Difficulty', time: 'Time', category: 'Category', tags: 'Tags',
+      diet: 'Diet', allergens: 'Allergens', nutrition: 'Nutrition',
+    },
+    allergenWarning: 'Please check: AI can miss allergens, e.g. in ready-made products or spice mixes.',
+    nutritionValues: (kcal: number, fat: number, carbs: number, protein: number) => `${kcal} kcal · ${fat} g fat · ${carbs} g carbs · ${protein} g protein`,
+    perUnit: (amount: number, unit: string) => {
+      const one: Record<string, string> = {
+        serving: 'serving', servings: 'serving', portion: 'serving', portionen: 'serving', person: 'person', people: 'person', personen: 'person',
+        piece: 'piece', pieces: 'piece', stück: 'piece',
+      }
+      const u = one[unit.trim().toLowerCase().replace(/\.$/, '')]
+      return u ? `per ${u}` : `1/${amount} of the recipe`
+    },
+    breakdown: 'How it was calculated',
+    estimated: 'estimated',
+    noFood: 'not in the table',
+    noGrams: 'no weight',
+    missing: (list: string) => `Not counted: ${list}`,
+    failed: (msg: string) => `Suggestions failed: ${msg}`,
+    source: (s: string) => `Nutrition: ${s}`,
+    needsWorker: 'Suggestions need the Rezeptkiste worker (the same as for Bring!) with AI set up (Cloudflare Workers AI, free).',
+  },
   export: {
     recipeMenu: 'Export & print',
     recipeTitle: 'Export recipe',
