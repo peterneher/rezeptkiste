@@ -108,18 +108,18 @@ Die Adresse des Helfers (aus Schritt 4) in einem neuen Browser-Tab öffnen.
 
 | Du siehst | Bedeutung |
 |---|---|
-| `{"error":"App-Schlüssel falsch"}` (oder `error: "App-Schlüssel falsch"`) | **Alles richtig.** Der Helfer läuft und lässt ohne Schlüssel niemanden herein. |
+| `{"error":"App-Schlüssel falsch"}` (oder `error: "App-Schlüssel falsch"`) | **Gut so.** Der Helfer läuft, das Programm ist ersetzt und der App-Schlüssel gesetzt. Ob Bring-Zugangsdaten und `ALLOWED_ORIGINS` stimmen, zeigt erst Schritt 9. |
 | `Hello World!` | Der Programmcode wurde nicht ersetzt oder nicht bereitgestellt → Schritt 5 wiederholen. |
 | `Worker nicht fertig eingerichtet: Secret APP_TOKEN fehlt` | Der App-Schlüssel fehlt oder ist falsch benannt → Schritt 6. |
-| Seite nicht gefunden | Adresse vertippt? Sie steht oben auf der Seite des Workers. |
+| Seite nicht gefunden oder nicht erreichbar | Adresse vertippt? Sie steht oben auf der Seite des Workers. Beim allerersten Worker ist die Adresse oft erst nach ein paar Minuten erreichbar – kurz warten und neu laden. |
 
 ### Schritt 9: In der App verbinden
 
 1. In der Rezeptkiste **Mehr → Bring! → Eigener Worker** öffnen.
-2. Die **Adresse des Helfers** (mit `https://` am Anfang) und den **App-Schlüssel** eintragen → **Verbinden**.
+2. Ins Feld **Adresse des Workers** die Adresse des Helfers aus Schritt 4 eintragen (mit `https://` am Anfang), ins Feld **App-Schlüssel (APP_TOKEN)** den App-Schlüssel aus Schritt 2 → **Verbinden**.
 3. Die Bring-Liste wählen, in die eingekauft wird, z.B. „Zuhause“.
 
-Fertig. In der Einkaufsliste gibt es jetzt den Knopf **„An Bring! senden (Liste)“**, und im Formular **Neues Rezept** die Knöpfe **„Von Webseite importieren“** und **„Aus Foto oder Text“**. Die Bring-Liste lässt sich jederzeit unter **Mehr → Bring!** wechseln.
+Fertig. In der Einkaufsliste gibt es jetzt den Knopf **„An Bring! senden (Liste)“**, und im Formular **Neues Rezept** funktionieren die Knöpfe **„Von Webseite importieren“** und **„Aus Foto oder Text“** (ohne Helfer zeigen sie nur einen Hinweis zur Einrichtung). Die Bring-Liste lässt sich jederzeit unter **Mehr → Bring!** wechseln.
 
 Wer die Einkaufsliste der Rezeptkiste gar nicht nutzen will, schaltet unter **Mehr → Bring!** die Option **„Zutaten aus Rezepten direkt an Bring! senden“** ein. Dann gehen Zutaten aus Rezepten und dem Wochenplan sofort an Bring!. Die Option gilt nur auf diesem Gerät und wird beim Weitergeben nicht mitgegeben.
 
@@ -145,10 +145,10 @@ Zugangsdaten, App-Schlüssel und KI-Bindung bleiben dabei erhalten. In der App u
 
 | Meldung in der App | Ursache und Lösung |
 |---|---|
-| **„Bring-Vermittler nicht erreichbar – offline, Adresse falsch oder … (ALLOWED_ORIGINS)“** | Hat das Gerät Internet? Ist die Adresse des Helfers richtig (beginnt mit `https://`, endet auf `workers.dev`)? Steht in `ALLOWED_ORIGINS` genau `https://peterneher.github.io` (ohne Schrägstrich am Ende)? → [Schritt 6](#schritt-6-zugangsdaten-eintragen) |
+| **„Bring-Vermittler nicht erreichbar – …“** bzw. **„Worker nicht erreichbar – offline, Adresse falsch oder diese App ist im Worker nicht freigegeben“** | Hat das Gerät Internet? Ist die Adresse des Helfers richtig (beginnt mit `https://`, endet auf `workers.dev`)? Steht in `ALLOWED_ORIGINS` genau `https://peterneher.github.io` (ohne Schrägstrich am Ende)? → [Schritt 6](#schritt-6-zugangsdaten-eintragen) |
 | **„App-Schlüssel falsch“** | Der Schlüssel in der App stimmt nicht mit `APP_TOKEN` bei Cloudflare überein. Oft ein Leerzeichen am Anfang oder Ende. Im Zweifel `APP_TOKEN` bei Cloudflare neu setzen und in der App neu verbinden. |
 | **„Bring-Anmeldung fehlgeschlagen – E-Mail/Passwort im Worker prüfen“** | `BRING_EMAIL` oder `BRING_PASSWORD` stimmen nicht, oder das Bring-Konto hat kein Passwort (nur Google/Apple-Anmeldung) → [Schritt 1](#schritt-1-bring-konto-vorbereiten) und 6. |
-| **„Worker nicht fertig eingerichtet: … fehlt“** | Ein Eintrag aus [Schritt 6](#schritt-6-zugangsdaten-eintragen) fehlt oder ist anders geschrieben (Großbuchstaben, Unterstrich). |
+| **„Worker nicht fertig eingerichtet: … fehlt“** bzw. **„… fehlen“** | Ein Eintrag aus [Schritt 6](#schritt-6-zugangsdaten-eintragen) fehlt oder ist anders geschrieben (Großbuchstaben, Unterstrich). |
 | **„Der Worker kennt den Import noch nicht“** | Das Programm im Helfer ist älter als die App → [Helfer aktualisieren](#helfer-aktualisieren). |
 | **„Im Worker ist die KI noch nicht eingerichtet“** | Die Bindung `AI` fehlt → [Schritt 7](#schritt-7-ki-einschalten). |
 | **„Das heutige Gratis-Kontingent der KI ist aufgebraucht“** | Für heute sind die kostenlosen KI-Anfragen verbraucht. Ab 01:00 Uhr nachts (Sommerzeit 02:00 Uhr) geht es wieder. |
@@ -183,7 +183,7 @@ Passt nichts, kommt der Name unverändert als freier Eintrag an, ohne Bild.
 
 ## Rezepte importieren
 
-Ist der Helfer unter **Mehr → Bring!** verbunden, gibt es im Formular **Neues Rezept** den Knopf **„Von Webseite importieren“**: Link einfügen, z.B. von Chefkoch, und Name, Zutaten, Schritte und Bild landen im Formular. Auf Android kann man einen Link auch aus dem Browser per **Teilen → Rezeptkiste** schicken.
+Ist der Helfer unter **Mehr → Bring!** verbunden, funktioniert im Formular **Neues Rezept** der Knopf **„Von Webseite importieren“**: Link einfügen, z.B. von Chefkoch, und Name, Zutaten, Schritte und Bild landen im Formular. Auf Android kann man einen Link auch aus dem Browser per **Teilen → Rezeptkiste** schicken.
 
 ```
 Rezeptkiste  ──►  dein Helfer  ──►  Rezeptseite (z.B. chefkoch.de)
@@ -213,9 +213,9 @@ Im Formular **Neues Rezept** gibt es dafür den Knopf **„Aus Foto oder Text“
 Text lässt sich auch direkt einfügen, z.B. aus Google Lens oder Live Text auf dem iPhone, und mit **„Rezept erkennen“** übernehmen.
 
 - **Kosten:** keine. Der Gratis-Tarif enthält pro Tag ein Kontingent für KI-Anfragen (10.000 „Neurons“, Cloudflares Recheneinheit). Ein Rezept mit Foto braucht grob einige hundert, das reicht also für einige Dutzend Rezepte am Tag. Ist das Kontingent aufgebraucht, meldet die App das. Ab 01:00 Uhr nachts (Sommerzeit 02:00 Uhr) geht es wieder.
-- **Datenschutz:** Fotos und Text gehen an deinen Helfer und an die KI bei Cloudflare, nicht an OpenAI oder Google. Gespeichert wird dort nichts.
+- **Datenschutz:** Fotos und Text gehen an deinen Helfer und an die KI bei Cloudflare, nicht an OpenAI oder Google. Der Helfer selbst speichert nichts; für die KI gelten die Datenschutzbestimmungen von Cloudflare.
 - **Gute Fotos:** Seite möglichst gerade und formatfüllend, gleichmäßig hell, ohne Spiegelungen. Handschrift klappt meist, sehr verschnörkelte Schrift oder verblasste Bleistiftnotizen weniger. Unleserliche Stellen markiert die KI mit `[?]`.
-- **Ergebnis prüfen:** Die KI soll nur übernehmen, was auf dem Foto steht. Trotzdem können Mengen oder Schritte verrutschen. Deshalb landet das Rezept immer erst im Formular.
+- **Ergebnis prüfen:** Die KI soll nur übernehmen, was auf dem Foto bzw. im Text steht. Trotzdem können Mengen oder Schritte verrutschen. Deshalb landet das Rezept immer erst im Formular.
 
 ## Fehlende Angaben vorschlagen
 
