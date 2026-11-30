@@ -298,6 +298,21 @@ export function applyEdit(current: Recipe, before: EditableFields, after: Editab
 
 export const changedFields = (before: EditableFields, after: EditableFields) => EDITABLE.filter((k) => !same(before[k], after[k]))
 
+/**
+ * Bilder aus dem Formular auf den aktuellen Stand übertragen (wie applyEdit, drei Wege): Entfernte
+ * fallen weg, Hinzugefügte kommen hinten dazu, ein neu gewähltes Hauptbild nach vorn. Was der
+ * Abgleich während des Bearbeitens geändert hat (Fotos eines anderen Geräts), bleibt erhalten –
+ * sonst würde der nächste Abgleich es im Repo löschen.
+ */
+export function mergeImages(initial: string[], draft: string[], current: string[]): string[] {
+  const removed = new Set(initial.filter((k) => !draft.includes(k)))
+  const out = current.filter((k) => !removed.has(k))
+  for (const k of draft) if (!initial.includes(k) && !out.includes(k)) out.push(k)
+  const main = draft[0]
+  if (main && main !== initial[0] && out.includes(main)) return [main, ...out.filter((k) => k !== main)]
+  return out
+}
+
 // ---------- Listen umsortieren ----------
 
 export function move<T>(list: T[], from: number, to: number): T[] {

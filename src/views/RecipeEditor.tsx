@@ -3,7 +3,7 @@ import {
   activeCollection, activeData, addRecipes, deleteImage, duplicateImage, getState, isReadOnly, saveRecipe, setActiveCollection, toggleIn, useStore,
 } from '../lib/store.ts'
 import {
-  applyEdit, blankRecipe, changedFields, draftKey, emptyIngredient, emptyStep, fromDraft, move, toDraft,
+  applyEdit, blankRecipe, changedFields, draftKey, emptyIngredient, emptyStep, fromDraft, mergeImages, move, toDraft,
   type DraftErrors, type EditableFields, type IngredientDraft, type RecipeDraft, type StepDraft,
 } from '../lib/edit.ts'
 import { applySuggestions, missingKeys, type SuggestKey, type Suggestions } from '../lib/suggest.ts'
@@ -18,7 +18,7 @@ import { EditorImages } from '../components/editorImages.tsx'
 import { AiImportSheet } from '../components/aiImport.tsx'
 
 /** Nicht gespeicherte Entwürfe, solange die App offen ist (z.B. nach Zurück-Geste) */
-const drafts = new Map<string, { draft: RecipeDraft; initial: RecipeDraft; base?: Recipe }>()
+const drafts = new Map<string, { draft: RecipeDraft; initial: RecipeDraft; base?: Recipe; seen?: string[] }>()
 const NEW_DRAFT = 'neu'
 
 type Menu =
@@ -82,8 +82,10 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   const [focus, setFocus] = useState<string>()
   const done = useRef(false)
   // alle Bilder, die in diesem Formular vorkamen (Import, hinzugefügt) – zum Aufräumen beim Speichern oder Verwerfen
-  const seen = useRef(new Set<string>())
+  const seen = useRef(new Set<string>(drafts.get(draftId)?.seen))
   draft?.images.forEach((k) => seen.current.add(k))
+  const saving = useRef(false)
+  const [busySaving, setBusySaving] = useState(false)
 
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(initial), [draft, initial])
   /**
@@ -109,7 +111,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   latest.current = { draft, dirty, base }
   useEffect(() => () => {
     if (done.current || !initial) return
-    if (latest.current.dirty) drafts.set(draftId, { draft: latest.current.draft!, initial, base: latest.current.base })
+    if (latest.current.dirty) drafts.set(draftId, { draft: latest.current.draft!, initial, base: latest.current.base, seen: [...seen.current] })
     else {
       drafts.delete(draftId)
       dropUnused(initial.images, false)
@@ -223,14 +225,16 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   }
 
   /**
-   * Bilder fürs Speichern: Bildnachweis nur, solange das Hauptbild dasselbe ist. Wird ein schon
-   * gespeichertes Bild zum Hauptbild, kommt eine Kopie nach vorn – nur ein neues Hauptbild legt
-   * der Abgleich als image.jpg ab (sonst zeigten andere Geräte weiter das alte).
+   * Bilder fürs Speichern eines bestehenden Rezepts, auf dem aktuellen Stand (mergeImages).
+   * Bildnachweis nur, solange das Hauptbild dasselbe ist. Wird ein schon gespeichertes Bild zum
+   * Hauptbild, kommt eine neu kodierte Kopie nach vorn: Nur ein *neues* Hauptbild legt der Abgleich
+   * als image.jpg ab, und mit eigenen Bytes ordnen andere Geräte es auch nach einer Umbenennung
+   * des Ordners nicht dem alten Bild zu.
    */
-  const finalImages = async () => {
-    let images = [...draft.images]
-    const credit = images[0] && images[0] === recipe.images[0] ? recipe.image_credit : undefined
-    if (images[0] && images[0] !== initial.images[0] && initial.images.includes(images[0])) {
+  const savedImages = async (current: Recipe) => {
+    let images = mergeImages(initial.images, draft.images, current.images)
+    const credit = images[0] && images[0] === current.images[0] ? current.image_credit : undefined
+    if (images[0] && images[0] !== current.images[0] && current.images.includes(images[0])) {
       const copy = await duplicateImage(images[0])
       if (copy) images = [copy, ...images.slice(1)]
     }
@@ -238,25 +242,41 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   }
 
   const save = async () => {
+    if (saving.current) return
     const res = fromDraft(draft)
     if (res.errors) return showErrors(res.errors)
-    if (isNew) {
-      const d = today()
-      const r: Recipe = { ...recipe, ...res.fields, ...(await finalImages()), slug: slugify(res.fields.name), created: d, updated: d }
-      dropUnused(r.images, true)
-      addRecipes([r])
-      toast(t.editor.created)
-      return leave(`/r/${r.id}`)
+    saving.current = true
+    setBusySaving(true)
+    try {
+      if (isNew) {
+        const d = today()
+        const images = draft.images
+        const r: Recipe = {
+          ...recipe, ...res.fields, images, image_credit: images[0] && images[0] === recipe.images[0] ? recipe.image_credit : undefined,
+          slug: slugify(res.fields.name), created: d, updated: d,
+        }
+        dropUnused(r.images, true)
+        addRecipes([r])
+        toast(t.editor.created)
+        return leave(`/r/${r.id}`)
+      }
+      const before = fromDraft(initial).fields
+      const imagesChanged = draft.images.join() !== initial.images.join()
+      if (before && changedFields(before, res.fields).length === 0 && !imagesChanged) {
+        dropUnused(initial.images, false)
+        return leave()
+      }
+      const current = activeData(getState()).recipes.find((r) => r.id === id) ?? recipe
+      let next = before ? applyEdit(current, before, res.fields) : { ...current, ...res.fields }
+      if (imagesChanged) next = { ...next, ...(await savedImages(current)) }
+      dropUnused(next.images, true)
+      saveRecipe(next)
+      toast(t.editor.saved)
+      leave()
+    } finally {
+      saving.current = false
+      setBusySaving(false)
     }
-    const before = fromDraft(initial).fields
-    const imagesChanged = draft.images.join() !== initial.images.join()
-    if (before && changedFields(before, res.fields).length === 0 && !imagesChanged) return leave()
-    let next = before ? applyEdit(activeData(getState()).recipes.find((r) => r.id === id) ?? recipe, before, res.fields) : { ...recipe, ...res.fields }
-    if (imagesChanged) next = { ...next, ...(await finalImages()) }
-    dropUnused(next.images, true)
-    saveRecipe(next)
-    toast(t.editor.saved)
-    leave()
   }
 
   /** „Fehlende Angaben vorschlagen“: nur sinnvoll, wenn etwas leer ist und das Formular gültig */
@@ -276,7 +296,12 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     toast(t.suggest.applied)
   }
 
-  const cancel = () => (dirty ? setConfirmDiscard(true) : leave())
+  const cancel = () => {
+    if (dirty) return setConfirmDiscard(true)
+    // nichts geändert – aber evtl. ein Bild hinzugefügt und wieder entfernt
+    dropUnused(initial.images, false)
+    leave()
+  }
   /** verwerfen: Bilder, die erst in diesem Formular dazukamen, wieder aus dem Bildspeicher nehmen */
   const discard = () => {
     dropUnused(initial.images, false)
@@ -509,7 +534,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
 
         <div className="editor-bar">
           <button type="button" className="btn" onClick={cancel}>{t.common.cancel}</button>
-          <button type="submit" className="btn primary grow">{t.editor.save}</button>
+          <button type="submit" className="btn primary grow" disabled={busySaving} aria-busy={busySaving}>{t.editor.save}</button>
         </div>
       </form>
 

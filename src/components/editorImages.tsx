@@ -1,7 +1,7 @@
 // Bilder eines Rezepts im Formular: aufnehmen, aus der Galerie wählen (mehrere), entfernen, Hauptbild wählen.
 // Gespeichert wird erst mit dem Rezept (RecipeEditor); hier werden nur die Schlüssel im Entwurf geändert.
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { imageUrl, storeImage } from '../lib/store.ts'
+import { deleteImage, imageUrl, storeImage } from '../lib/store.ts'
 import { useT } from '../lib/i18n.ts'
 import { Icon, toast } from './ui.tsx'
 
@@ -35,7 +35,8 @@ export function EditorImages({ images, credit, onChange }: {
     for (const f of files) {
       try {
         const key = await storeImage(f)
-        if (!alive.current) return
+        // Formular inzwischen verlassen: Bild nicht verwaisen lassen
+        if (!alive.current) return void deleteImage(key)
         onChange((imgs) => [...imgs, key])
       } catch {
         failed = true

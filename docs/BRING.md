@@ -104,7 +104,7 @@ Im Formular **Neues Rezept** gibt es dafür den Knopf **„Aus Foto oder Text“
 
 1. **„Foto aufnehmen“** öffnet direkt die Kamera, **„Aus Galerie“** wählt ein oder mehrere vorhandene Fotos. Bei Rezepten über mehrere Seiten alle Fotos zusammen aus der Galerie wählen.
 2. Sobald die Fotos abgeschrieben sind, wird das Rezept **automatisch erkannt**: Name, Portionen, Zeit, Zutaten und Schritte samt Abschnitten landen im Formular. Dort prüfen und Lesefehler korrigieren, etwa „150 g“ statt „750 g“.
-3. Die Fotos sind im Formular unter **Bilder** dabei (das erste als Hauptbild) und lassen sich dort entfernen oder umsortieren.
+3. Die Fotos sind im Formular unter **Bilder** dabei (das erste als Hauptbild). Dort lassen sie sich entfernen, oder man wählt ein anderes als Hauptbild.
 
 Text lässt sich auch direkt einfügen, z.B. aus Google Lens oder Live Text auf dem iPhone, und mit **„Rezept erkennen“** übernehmen.
 

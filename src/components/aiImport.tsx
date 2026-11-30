@@ -104,6 +104,7 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
     const { current, signal } = run
     let acc = text
     const read: File[] = []
+    let found = false
     try {
       for (let i = 0; i < files.length; i++) {
         setBusy(messages().aiImport.reading(i + 1, files.length))
@@ -115,10 +116,13 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
           continue
         }
         if (!current()) return
-        const found = await readPhoto(bring, await dataUrl(small), signal)
+        const ocr = await readPhoto(bring, await dataUrl(small), signal)
         if (!current()) return
         read.push(files[i])
-        if (found) acc = appendText(acc, found)
+        if (ocr) {
+          acc = appendText(acc, ocr)
+          found = true
+        }
         else setError(messages().aiImport.noTextOnPhoto(i + 1, files.length))
       }
     } catch (e) {
@@ -135,7 +139,8 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
     const all = [...photos, ...read]
     setText(acc)
     setPhotos(all)
-    if (acc.trim()) await recognize(acc, all, run)
+    // nur erkennen, wenn die neuen Fotos Text geliefert haben – sonst bliebe die Fehlermeldung ungesehen
+    if (found && acc.trim()) await recognize(acc, all, run)
     else setBusy('')
   }
 
