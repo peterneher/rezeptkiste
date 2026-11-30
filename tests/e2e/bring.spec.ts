@@ -9,6 +9,7 @@ const TOKEN = 'app-geheim'
 /** simulierter Bring-Worker (bring-proxy/worker.js) */
 async function mockWorker(page: Page) {
   const sent: { list: string; items: { name: string; spec: string }[] }[] = []
+  const ai = { photos: 0, texts: [] as string[] }
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
   await page.route(`${WORKER}/**`, async (route: Route) => {
     const r = route.request()
@@ -28,12 +29,23 @@ async function mockWorker(page: Page) {
       if (target !== RECIPE_PAGE) return route.fulfill({ status: 422, headers: cors, json: { error: 'Auf der Seite wurde kein Rezept gefunden' } })
       return route.fulfill({ headers: cors, json: { url: RECIPE_PAGE, recipes: [RECIPE_LD], meta: { siteName: 'Kochseite' } } })
     }
+    // Rezept aus Foto oder Text (Workers AI): erstes Foto Zutaten, zweites Zubereitung
+    if (path === '/ai/ocr') {
+      ai.photos++
+      return route.fulfill({ headers: cors, json: { text: ai.photos === 1 ? AI_OCR_1 : AI_OCR_2 } })
+    }
+    if (path === '/ai/recipe') {
+      const text: string = r.postDataJSON().text
+      ai.texts.push(text)
+      if (text.includes('Kontingent')) return route.fulfill({ status: 429, headers: cors, json: { error: 'x', code: 'ai_quota' } })
+      return route.fulfill({ headers: cors, json: { recipe: AI_RECIPE } })
+    }
     if (path === '/image' && target === RECIPE_LD.image) {
       return route.fulfill({ headers: { ...cors, 'content-type': 'image/jpeg' }, body: Buffer.from(JPEG, 'base64') })
     }
     return route.fulfill({ status: 404, headers: cors })
   })
-  return sent
+  return Object.assign(sent, { ai })
 }
 
 // Rezept-Import: Daten, wie sie der Worker aus einer Rezeptseite liest (schema.org/Recipe)
@@ -48,6 +60,17 @@ const RECIPE_LD = {
   recipeYield: '4 Portionen',
   recipeIngredient: ['1 kg Kartoffeln, mehligkochend', '1 Zwiebel', '1 l Gemüsebrühe', 'n. B. Petersilie'],
   recipeInstructions: [{ '@type': 'HowToStep', text: 'Kartoffeln schälen und würfeln.' }, { '@type': 'HowToStep', text: 'In Brühe weich kochen.' }],
+}
+// Rezept aus Foto: was die KI abschreibt bzw. daraus macht
+const AI_OCR_1 = 'Omas Apfelkuchen\nTeig: 250 g Mehl, 125 g Butter'
+const AI_OCR_2 = 'Teig kneten. Äpfel darauf, 45 Min. backen.'
+const AI_RECIPE = {
+  name: 'Omas Apfelkuchen',
+  servings: 12,
+  servingsUnit: 'Stück',
+  time_min: 45,
+  ingredients: [{ title: 'Teig', items: ['250 g Mehl', '125 g Butter, weich'] }, { title: 'Belag', items: ['1 kg Äpfel'] }],
+  steps: [{ title: '', steps: ['Teig kneten.', 'Äpfel darauf verteilen und 45 Min. backen.'] }],
 }
 /** kleines JPEG (wie in imageSearch.spec.ts) */
 const JPEG = '/9j/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAMABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKABJN//2Q=='
@@ -324,6 +347,70 @@ test.describe('Rezept-Import', () => {
     await app.getByRole('button', { name: 'In 🔒 Privat anlegen' }).click()
     await expect(app.getByLabel('Name')).toHaveValue('Kartoffelsuppe')
     await expect(app.getByText('in 🔒 Privat')).toBeVisible()
+  })
+})
+
+test.describe('Rezept aus Foto oder Text', () => {
+  test('ohne Worker: Hinweis auf die Einrichtung', async ({ app }) => {
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByRole('button', { name: 'Aus Foto oder Text' }).click()
+    await expect(app.getByRole('dialog').getByText(/braucht die App den Rezeptkiste-Worker/)).toBeVisible()
+  })
+
+  test('zwei Fotos abschreiben, Text prüfen, Rezept erkennen, speichern', async ({ app, browserName }) => {
+    const { ai } = await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByRole('button', { name: 'Aus Foto oder Text' }).click()
+    const dialog = app.getByRole('dialog')
+    const photo = (name: string) => ({ name, mimeType: 'image/jpeg', buffer: Buffer.from(JPEG, 'base64') })
+    const text = dialog.getByLabel('Rezepttext')
+
+    // Texterkennung pro Foto, Texte landen hintereinander im Textfeld
+    await dialog.getByTestId('ai-photo-input').setInputFiles([photo('karte-vorne.jpg')])
+    await expect(text).toHaveValue(AI_OCR_1)
+    await dialog.getByTestId('ai-photo-input').setInputFiles([photo('karte-hinten.jpg')])
+    await expect(text).toHaveValue(`${AI_OCR_1}\n\n${AI_OCR_2}`)
+    await expect(dialog.getByRole('img', { name: /^Foto \d$/ })).toHaveCount(2)
+    await expect(dialog.getByRole('button', { name: 'Weiteres Foto' })).toBeVisible()
+
+    // Fehler der KI: verständliche Meldung, Text bleibt stehen
+    await text.fill('Kontingent')
+    await dialog.getByRole('button', { name: 'Rezept erkennen' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText(/Gratis-Kontingent der KI ist aufgebraucht/)
+    await expect(text).toHaveValue('Kontingent')
+
+    // Text von Hand korrigiert, erstes Foto als Rezeptbild, zweites wieder entfernt
+    await text.fill(`${AI_OCR_1}\nBelag: 1 kg Äpfel\n${AI_OCR_2}`)
+    await dialog.getByRole('button', { name: 'Foto 2 entfernen' }).click()
+    await expect(dialog.getByRole('img', { name: /^Foto \d$/ })).toHaveCount(1)
+    const useImage = dialog.getByRole('button', { name: 'Als Rezeptbild' })
+    await useImage.click()
+    await expect(useImage).toHaveAttribute('aria-pressed', 'true')
+    await dialog.getByRole('button', { name: 'Rezept erkennen' }).click()
+    await expect(app.locator('.toast')).toHaveText(browserName !== 'webkit'
+      ? 'Rezept erkannt – bitte vor dem Speichern prüfen'
+      : 'Rezept erkannt, das Foto ließ sich aber nicht als Rezeptbild speichern')
+    await expect(dialog).toHaveCount(0)
+    expect(ai.texts.at(-1)).toContain('Belag: 1 kg Äpfel')
+
+    // alles im Formular, noch nicht gespeichert
+    await expect(app.getByLabel('Name')).toHaveValue('Omas Apfelkuchen')
+    await expect(app.getByLabel('Zeit (min)')).toHaveValue('45')
+    await expect(app.getByLabel('Abschnitt', { exact: true }).first()).toHaveValue('Teig')
+    await expect(app.getByLabel('Menge').first()).toHaveValue('250')
+    await expect(app.locator('.edit-ing').getByLabel('Einheit').first()).toHaveValue('g')
+    await expect(app.getByLabel('Zutat', { exact: true }).nth(1)).toHaveValue('Butter, weich')
+    await expect(app.getByLabel('Schritt 2', { exact: true })).toHaveValue('Äpfel darauf verteilen und 45 Min. backen.')
+    // WebKit im Test speichert keine Blobs in IndexedDB (wie beim Webseiten-Import)
+    if (browserName !== 'webkit') await expect(app.locator('.import-image img')).toBeVisible()
+
+    await app.getByRole('button', { name: 'Speichern' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Omas Apfelkuchen' })).toBeVisible()
+    if (browserName !== 'webkit') await expect(app.locator('.hero-img')).toBeVisible()
   })
 })
 
