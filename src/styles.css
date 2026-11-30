@@ -912,6 +912,16 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 .photo-btns .btn { flex: 1 1 9rem; justify-content: center; }
 .ai-busy { display: flex; align-items: center; gap: 10px; }
 
+/* Rezept mit KI erstellen oder anpassen */
+.ai-form textarea.ai-wish { min-height: 5rem; }
+.ai-adapted {
+  flex-basis: 100%; display: flex; align-items: flex-start; gap: 8px;
+  background: var(--accent-soft); border-radius: var(--radius-s); padding: 10px 12px;
+}
+.ai-adapted p { margin: 0; flex: 1; min-width: 0; font-size: .9rem; }
+.ai-adapted .hint { display: block; margin-top: 4px; }
+.ai-adapted .row { flex-shrink: 0; align-items: center; }
+
 /* Bilder im Formular */
 .editor-images { display: grid; gap: 10px; }
 .editor-image-list { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }

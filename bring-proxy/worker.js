@@ -13,6 +13,7 @@
 //   POST /ai/recipe  <- { text }                               -> { recipe: { name, ingredients, steps, … } }
 //   POST /ai/details <- { name, servings, ingredients: [{ line, candidates: [[id, name]] }], steps, categories }
 //                    -> { details: { difficulty, time_min, category, tags, diet, allergens, ingredients: [{ i, food, grams }] } }
+//   POST /ai/create  <- { wish, recipe? }  (recipe: Rezepttext zum Anpassen) -> { recipe: { name, ingredients, steps, changes, … } }
 //
 // Beim Eintragen werden die Namen dem öffentlichen Bring-Artikelkatalog zugeordnet (dann mit Bild)
 // und Mengen mit denen zusammengeführt, die schon auf der Bring-Liste stehen.
@@ -23,7 +24,7 @@
 // fragt die App aber /lists ab, deshalb sind die Bring-Zugangsdaten derzeit trotzdem nötig.
 // Fehler kommen als { error, code, status? } – code übersetzt die App (src/lib/recipeImport.ts).
 //
-// /ai/* (Rezept aus Foto oder Text) nutzen Cloudflare Workers AI. Dafür braucht der Worker eine
+// /ai/* (Rezept aus Foto oder Text, fehlende Angaben, Rezept mit KI erstellen/anpassen) nutzen Cloudflare Workers AI. Dafür braucht der Worker eine
 // Workers-AI-Bindung mit dem Namen AI (Dashboard: Einstellungen → Bindungen; wrangler.toml: [ai]).
 // Ohne Bindung antworten sie mit code "ai_missing". Es gibt ein tägliches Gratis-Kontingent;
 // ist es aufgebraucht, antworten sie mit code "ai_quota" bis zum nächsten Tag (00:00 UTC).
@@ -73,6 +74,7 @@ export async function handle(request, env, fetchImpl = fetch) {
   if (request.method === 'POST' && path === '/ai/ocr') return aiOcrEndpoint(request, env, json)
   if (request.method === 'POST' && path === '/ai/recipe') return aiRecipeEndpoint(request, env, json)
   if (request.method === 'POST' && path === '/ai/details') return aiDetailsEndpoint(request, env, json)
+  if (request.method === 'POST' && path === '/ai/create') return aiCreateEndpoint(request, env, json)
 
   if (!env.BRING_EMAIL || !env.BRING_PASSWORD) {
     return json({ error: 'Worker nicht fertig eingerichtet: Secrets BRING_EMAIL, BRING_PASSWORD fehlen' }, 500)
@@ -782,6 +784,83 @@ async function aiRecipeEndpoint(request, env, json) {
       guided_json: RECIPE_SCHEMA,
       max_tokens: 4096,
       temperature: 0.1,
+    })
+    const recipe = parseModelJson(responseOf(out))
+    if (!recipe) return json({ error: 'Antwort der KI nicht lesbar', code: 'ai_bad_output' }, 502)
+    return json({ recipe })
+  } catch (e) {
+    return aiErrorJson(json, e)
+  }
+}
+
+// ---------- Rezept mit KI erstellen oder anpassen ----------
+// Ohne recipe: aus einem Wunsch („schnelles Curry für 4, ohne Kokos“) ein neues Rezept schreiben.
+// Mit recipe (Rezepttext aus der App): dieses Rezept nach dem Wunsch umschreiben.
+
+const MAX_WISH = 1000
+
+const RECIPE_RULES = `- Metrische Einheiten (g, kg, ml, l), sonst EL, TL, Prise, Stück, Bund, Dose.
+- name: kurzer Titel. description: ein einladender Satz.
+- ingredients: Abschnitte mit Überschrift (z. B. "Teig", "Füllung"); ohne Abschnitte genau einer mit leerem title. Jede Zutat eine Zeile: Menge, Einheit, Name, Zusatz – z. B. "200 g Mehl", "2 Eier", "1 Prise Salz", "Salz n. B.", "500 g Kartoffeln, mehligkochend".
+- steps: Abschnitte wie bei den Zutaten; jeder Arbeitsschritt ein eigener Eintrag ohne Nummerierung, mit Temperaturen und Garzeiten.
+- servings: Anzahl Portionen oder Stück als Zahl, servingsUnit z. B. "Portionen" oder "Stück". time_min: Gesamtzeit in Minuten.
+- changes: ein bis zwei kurze Sätze, was du gemacht bzw. geändert hast.
+Antworte ausschließlich mit JSON.`
+
+const CREATE_PROMPT = `Du bist eine erfahrene Köchin und schreibst Rezepte für den Familienalltag.
+Schreib ein vollständiges, gut nachkochbares Rezept nach dem Wunsch. Halte dich an alle Vorgaben (Zutaten, Ernährungsform, Zeit, Portionen, Geräte).
+Realistische Mengen und Garzeiten, gängige Zutaten aus dem Supermarkt. Ohne Angabe: 4 Portionen.
+Regeln:
+- Schreib in der Sprache des Wunsches (meist Deutsch).
+${RECIPE_RULES}`
+
+const ADAPT_PROMPT = `Du passt ein bestehendes Rezept an einen Wunsch an (z. B. vegetarisch, für 2 Personen, ohne Backofen, glutenfrei).
+Gib das vollständige angepasste Rezept zurück.
+- Ändere nur, was der Wunsch erfordert. Alle anderen Zutaten, Mengen, Abschnitte und Schritte übernimmst du wörtlich.
+- Ersetzte Zutaten in passender Menge; Schritte, die sie betreffen, anpassen (Garzeiten, Reihenfolge).
+- Bei anderer Portionszahl alle Mengen umrechnen und sinnvoll runden; servings anpassen.
+- Den Titel nur ändern, wenn er sonst nicht mehr stimmt (z. B. "Vegetarische Lasagne").
+Regeln:
+- Behalte die Sprache des Rezepts bei, auch wenn der Wunsch in einer anderen Sprache ist.
+${RECIPE_RULES}`
+
+const CREATE_SCHEMA = {
+  ...RECIPE_SCHEMA,
+  properties: { ...RECIPE_SCHEMA.properties, changes: { type: 'string' } },
+}
+
+/** Anfrage der App -> Nachrichten fürs Modell; null bei ungültiger Anfrage */
+export function createMessages(body) {
+  const wish = typeof body?.wish === 'string' ? body.wish.trim() : ''
+  if (!wish || wish.length > MAX_WISH) return null
+  const recipe = typeof body?.recipe === 'string' ? body.recipe.trim() : ''
+  if (recipe.length > MAX_AI_TEXT) return null
+  return recipe
+    ? [
+        { role: 'system', content: ADAPT_PROMPT },
+        { role: 'user', content: `Rezept:\n${recipe}\n\nWunsch: ${wish}` },
+      ]
+    : [
+        { role: 'system', content: CREATE_PROMPT },
+        { role: 'user', content: `Wunsch: ${wish}` },
+      ]
+}
+
+async function aiCreateEndpoint(request, env, json) {
+  const body = await request.json().catch(() => null)
+  const messages = createMessages(body)
+  if (!messages) {
+    const tooLong = typeof body?.wish === 'string' && body.wish.length > MAX_WISH
+      || typeof body?.recipe === 'string' && body.recipe.length > MAX_AI_TEXT
+    return tooLong ? json({ error: 'Text zu lang', code: 'too_large' }, 413) : json({ error: 'Kein Wunsch', code: 'no_text' }, 400)
+  }
+  try {
+    const out = await runAi(env, {
+      messages,
+      guided_json: CREATE_SCHEMA,
+      max_tokens: 4096,
+      // neu erfinden darf etwas freier sein, anpassen soll nah am Original bleiben
+      temperature: typeof body.recipe === 'string' && body.recipe.trim() ? 0.2 : 0.6,
     })
     const recipe = parseModelJson(responseOf(out))
     if (!recipe) return json({ error: 'Antwort der KI nicht lesbar', code: 'ai_bad_output' }, 502)

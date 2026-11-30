@@ -8,6 +8,7 @@ Einige Funktionen der Rezeptkiste brauchen einen kleinen Helfer im Internet, ein
 | 🌐 **Rezept von einer Webseite importieren** (z.B. Chefkoch) | Der Browser darf fremde Seiten nicht auslesen. |
 | 📷 **Rezept aus Foto oder Text** | Die KI, die Fotos abliest, läuft bei Cloudflare. |
 | ✨ **Fehlende Angaben vorschlagen** | ebenso |
+| 🪄 **Rezept mit KI erstellen oder anpassen** | ebenso |
 
 Alles andere in der Rezeptkiste funktioniert auch ohne Helfer.
 
@@ -93,7 +94,7 @@ Jetzt bekommt der Helfer die Bring-Zugangsdaten und den App-Schlüssel. Diese Ei
 
 ### Schritt 7: KI einschalten
 
-Nötig für **„Aus Foto oder Text“** und **„Fehlende Angaben vorschlagen“**. Wer nur Bring! und den Import von Webseiten nutzen will, kann diesen Schritt überspringen und später nachholen.
+Nötig für **„Aus Foto oder Text“**, **„Fehlende Angaben vorschlagen“**, **„Mit KI erstellen“** und **„Mit KI anpassen“**. Wer nur Bring! und den Import von Webseiten nutzen will, kann diesen Schritt überspringen und später nachholen.
 
 1. Im Worker **Einstellungen** (*Settings*) → **Bindungen** (*Bindings*) → **Bindung hinzufügen** (*Add binding*).
 2. **Workers AI** wählen.
@@ -232,6 +233,18 @@ App: Gewicht × Nährwerte pro 100 g ──► Nährwerte pro Portion
 - **Allergene:** Die KI berücksichtigt auch versteckte Allergene (Gluten im Mehl, Sellerie in Brühe, Sulfite im Wein). Sie kann trotzdem etwas übersehen, etwa bei Fertigprodukten. Deshalb immer selbst prüfen.
 - **Nur leere Felder:** Was schon eingetragen ist, bleibt unverändert. Jeder Vorschlag lässt sich vor dem Übernehmen abwählen, gespeichert wird erst mit **Speichern**.
 - **Kosten:** Eine Anfrage braucht grob 100–200 Neurons des Gratis-Kontingents.
+
+## Rezept mit KI erstellen oder anpassen
+
+Zwei Knöpfe im Rezept-Formular, beide brauchen die KI aus [Schritt 7](#schritt-7-ki-einschalten). Meldet die App „Der Worker kennt den Import noch nicht“, den [Helfer aktualisieren](#helfer-aktualisieren).
+
+- **„Mit KI erstellen“** (nur bei **Neues Rezept**): Beschreiben, was man kochen möchte – z. B. „schnelles vegetarisches Curry für 4, ohne Kokos, höchstens 30 Minuten“. Die KI schreibt ein vollständiges Rezept mit Zutaten, Mengen und Schritten ins Formular. Es bekommt das Stichwort **KI-Vorschlag**, damit man solche Rezepte später wiederfindet.
+- **„Mit KI anpassen“** (neu und bearbeiten): Das Rezept im Formular nach einem Wunsch umschreiben lassen – z. B. „vegetarisch“, „für 2 Personen“, „ohne Backofen“, „glutenfrei“. Vorschläge lassen sich antippen und kombinieren. Die KI ändert nur, was der Wunsch erfordert; Bilder, Kategorie, Tags, Quelle und Tipps bleiben. Oben im Formular steht danach kurz, was geändert wurde, mit **„Rückgängig“**.
+  - Haben sich die Zutaten geändert, leert die App Nährwerte, Allergene und Ernährungsformen, weil sie nicht mehr stimmen. **„Fehlende Angaben vorschlagen“** ergänzt sie neu.
+  - Soll das Original erhalten bleiben: mit **„Als Kopie“** speichern statt mit **Speichern**. Das gespeicherte Original bleibt dann unverändert.
+- **Keine Online-Suche:** Die KI schreibt aus ihrem Wissen, sie sucht nicht im Netz. Die Rezepte sind nicht erprobt – Mengen und Garzeiten beim ersten Kochen im Blick behalten. Gespeichert wird erst mit **Speichern** bzw. **Als Kopie**.
+- **Datenschutz:** Wunsch und Rezept gehen an deinen Helfer und an die KI bei Cloudflare.
+- **Kosten:** Eine Anfrage braucht grob einige hundert Neurons des Gratis-Kontingents.
 
 ## Für Entwickler:innen
 

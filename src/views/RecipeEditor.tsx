@@ -8,7 +8,7 @@ import {
 } from '../lib/edit.ts'
 import { applySuggestions, missingKeys, type SuggestKey, type Suggestions } from '../lib/suggest.ts'
 import { SuggestSheet } from '../components/suggest.tsx'
-import { ALLERGENS, DIETS, slugify, today, type Difficulty, type Recipe } from '../lib/model.ts'
+import { ALLERGENS, DIETS, newId, slugify, today, type Difficulty, type Recipe } from '../lib/model.ts'
 import { ALLERGEN_LABELS, DIET_LABELS, difficultyLabel } from '../lib/labels.ts'
 import { messages, useT } from '../lib/i18n.ts'
 import { back, replace } from '../lib/router.ts'
@@ -16,6 +16,8 @@ import { Chip, Empty, Icon, Sheet, toast } from '../components/ui.tsx'
 import { ImportSheet } from '../components/recipeImport.tsx'
 import { EditorImages } from '../components/editorImages.tsx'
 import { AiImportSheet } from '../components/aiImport.tsx'
+import { AiCreateSheet } from '../components/aiCreate.tsx'
+import { adaptDraft, type AiResult, type Cleared } from '../lib/aiCreate.ts'
 
 /** Nicht gespeicherte Entwürfe, solange die App offen ist (z.B. nach Zurück-Geste) */
 const drafts = new Map<string, { draft: RecipeDraft; initial: RecipeDraft; base?: Recipe; seen?: string[] }>()
@@ -78,6 +80,12 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   const [shareUrl] = useState(isNew ? importUrl : undefined)
   const [importOpen, setImportOpen] = useState(!!shareUrl)
   const [aiOpen, setAiOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  /** „Mit KI anpassen“: Rezept aus dem Formular, solange das Fenster offen ist */
+  const [adaptFields, setAdaptFields] = useState<EditableFields>()
+  /** letzte Anpassung: Zusammenfassung der KI und Stand davor (Rückgängig) */
+  // after: nur solange das Formular genau so ist, bleibt der Hinweis stehen – „Rückgängig“ würfe sonst spätere Eingaben weg
+  const [adapted, setAdapted] = useState<{ before: RecipeDraft; after: RecipeDraft; changes: string; cleared: Cleared }>()
   const [suggest, setSuggest] = useState<{ fields: EditableFields; missing: SuggestKey[] }>()
   const [focus, setFocus] = useState<string>()
   const done = useRef(false)
@@ -279,6 +287,50 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     }
   }
 
+  /**
+   * „Als Kopie“: Stand des Formulars als neues Rezept speichern, das Original bleibt unverändert.
+   * Bilder des Originals bekommt die Kopie als eigene Kopien – beim Löschen eines Rezepts
+   * verschwinden seine Bilder aus dem Bildspeicher. Gleicher Name: „(Kopie)“ dahinter.
+   */
+  const saveCopy = async () => {
+    if (saving.current) return
+    const res = fromDraft(draft)
+    if (res.errors) return showErrors(res.errors)
+    saving.current = true
+    setBusySaving(true)
+    try {
+      const original = recipe.images
+      const images: string[] = []
+      let failed = false
+      /** Hauptbild des Originals steht (als Kopie) auch in der Kopie vorn – nur dann gilt der Bildnachweis */
+      let keepCredit = false
+      for (const [i, k] of draft.images.entries()) {
+        if (!original.includes(k)) images.push(k)
+        else {
+          const copy = await duplicateImage(k).catch(() => undefined)
+          if (copy) images.push(copy)
+          else failed = true
+          if (i === 0 && copy && k === original[0]) keepCredit = true
+        }
+      }
+      const name = res.fields.name === recipe.name ? `${res.fields.name} (${t.editor.copySuffix})` : res.fields.name
+      const d = today()
+      const r: Recipe = {
+        ...recipe, ...res.fields, name, id: newId('r'), slug: slugify(name), images,
+        image_credit: keepCredit ? recipe.image_credit : undefined,
+        created: d, updated: d, lastCooked: undefined,
+      }
+      // nur hier hinzugefügte und wieder entfernte Bilder wegräumen; die des Originals bleiben
+      dropUnused(images, false)
+      addRecipes([r])
+      toast(failed ? t.editor.copyImageFailed : t.editor.savedCopy)
+      leave(`/r/${r.id}`)
+    } finally {
+      saving.current = false
+      setBusySaving(false)
+    }
+  }
+
   /** „Fehlende Angaben vorschlagen“: nur sinnvoll, wenn etwas leer ist und das Formular gültig */
   const openSuggest = () => {
     const missing = missingKeys(draft)
@@ -312,7 +364,40 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     setBase(r)
     setDraft(toDraft(r))
     setErrors({})
+    setAdapted(undefined)
     window.scrollTo(0, 0)
+  }
+  /** „Mit KI erstellen“: wie ein Import, schon hinzugefügte Bilder bleiben */
+  const onCreated = (res: AiResult) => {
+    // Bildnachweis eines vorher importierten Hauptbilds bleibt, solange es Hauptbild ist
+    const credit = draft.images[0] && draft.images[0] === recipe.images[0] ? recipe.image_credit : undefined
+    onImported({ ...res.recipe, images: draft.images, image_credit: credit })
+    toast(t.aiCreate.created)
+  }
+
+  /** „Mit KI anpassen“: braucht Inhalt und ein gültiges Formular (das Rezept geht als Text an die KI) */
+  const openAdapt = () => {
+    const hasContent = draft.ingredients.some((s) => s.items.some((i) => i.text.trim()))
+      || draft.steps.some((s) => s.steps.some((x) => x.text.trim()))
+    if (!hasContent) return toast(t.aiCreate.noContent)
+    const res = fromDraft(draft)
+    if (res.errors) return showErrors(res.errors)
+    setAdaptFields(res.fields)
+  }
+  const onAdapted = (res: AiResult) => {
+    if (!adaptFields) return
+    const before = draft
+    const next = adaptDraft(before, adaptFields, res)
+    setDraft(next.draft)
+    setErrors({})
+    setAdapted({ before, after: next.draft, changes: res.changes, cleared: next.cleared })
+    window.scrollTo(0, 0)
+  }
+  const undoAdapt = () => {
+    if (!adapted) return
+    setDraft(adapted.before)
+    setAdapted(undefined)
+    toast(t.aiCreate.undone)
   }
 
   let stepNo = 0
@@ -336,12 +421,34 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
               <button type="button" className="btn small" onClick={() => setAiOpen(true)}>
                 <Icon name="camera" size={16} /> {t.aiImport.button}
               </button>
+              <button type="button" className="btn small" onClick={() => setCreateOpen(true)}>
+                <Icon name="wand" size={16} /> {t.aiCreate.createButton}
+              </button>
             </>
           )}
+          <button type="button" className="btn small" onClick={openAdapt}>
+            <Icon name="wand" size={16} /> {t.aiCreate.adaptButton}
+          </button>
           <button type="button" className="btn small" onClick={openSuggest}>
             <Icon name="sparkle" size={16} /> {t.suggest.button}
           </button>
         </div>
+        {adapted && adapted.after === draft && (
+          <div className="ai-adapted" role="status">
+            <p>
+              <strong>{t.aiCreate.adapted}{adapted.changes ? ': ' : ''}</strong>{adapted.changes}
+              {(adapted.cleared.nutrition || adapted.cleared.labels) && (
+                <span className="hint"> {t.aiCreate.cleared(adapted.cleared.nutrition, adapted.cleared.labels)}</span>
+              )}
+            </p>
+            <div className="row gap">
+              <button type="button" className="btn small" onClick={undoAdapt}>{t.aiCreate.undo}</button>
+              <button type="button" className="icon-btn" onClick={() => setAdapted(undefined)} aria-label={t.aiCreate.dismiss}>
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <form className="editor" noValidate onSubmit={(e) => { e.preventDefault(); save() }}>
@@ -534,6 +641,11 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
 
         <div className="editor-bar">
           <button type="button" className="btn" onClick={cancel}>{t.common.cancel}</button>
+          {!isNew && (
+            <button type="button" className="btn" onClick={saveCopy} disabled={busySaving} title={t.editor.saveCopyLabel}>
+              <Icon name="copy" size={18} /> {t.editor.saveCopy}
+            </button>
+          )}
           <button type="submit" className="btn primary grow" disabled={busySaving} aria-busy={busySaving}>{t.editor.save}</button>
         </div>
       </form>
@@ -569,6 +681,10 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
       {isNew && (
         <AiImportSheet open={aiOpen} onClose={() => setAiOpen(false)} replaces={dirty} onImported={onImported} />
       )}
+      {isNew && (
+        <AiCreateSheet open={createOpen} onClose={() => setCreateOpen(false)} replaces={dirty} onResult={onCreated} />
+      )}
+      <AiCreateSheet open={!!adaptFields} onClose={() => setAdaptFields(undefined)} adapt={adaptFields} onResult={onAdapted} />
       <SuggestSheet request={suggest} onClose={() => setSuggest(undefined)} categories={categories} onApply={applySuggested} />
     </div>
   )

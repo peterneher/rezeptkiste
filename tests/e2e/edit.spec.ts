@@ -177,6 +177,46 @@ test.describe('Rezept bearbeiten', () => {
   })
 })
 
+test.describe('Als Kopie speichern', () => {
+  test('Änderungen als neues Rezept, das Original bleibt unverändert', async ({ app }) => {
+    const before = await cards(app).count()
+    await openEditor(app, 'Testbrötchen')
+    await expect(app.getByRole('button', { name: 'Als Kopie' })).toHaveAttribute('title', /Original bleibt unverändert/)
+    await app.getByLabel('Beschreibung').fill('Mit Dinkel statt Weizen.')
+
+    // gleicher Name: „(Kopie)“ dahinter
+    await app.getByRole('button', { name: 'Als Kopie' }).click()
+    await expect(app.locator('.toast')).toHaveText('Als neues Rezept gespeichert – das Original ist unverändert')
+    await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen (Kopie)' })).toBeVisible()
+    await expect(app.getByText('Mit Dinkel statt Weizen.')).toBeVisible()
+
+    // zurück: das Original, unverändert
+    await app.goBack()
+    await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen', exact: true })).toBeVisible()
+    await expect(app.getByText('Weiche Brötchen mit Vorteig – Testrezept.')).toBeVisible()
+
+    // neuer Name: bleibt, wie er ist
+    await app.getByRole('button', { name: 'Bearbeiten' }).click()
+    await app.getByLabel('Name').fill('Dinkelbrötchen')
+    await app.getByRole('button', { name: 'Als Kopie' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Dinkelbrötchen' })).toBeVisible()
+
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await expect(cards(app)).toHaveCount(before + 2)
+  })
+
+  test('neues Rezept: kein „Als Kopie“; ungültiges Formular wird nicht kopiert', async ({ app }) => {
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await expect(app.getByRole('button', { name: 'Als Kopie' })).toHaveCount(0)
+    await app.goBack()
+    await openEditor(app, 'Testbrötchen')
+    await app.getByLabel('Name').fill('')
+    await app.getByRole('button', { name: 'Als Kopie' }).click()
+    await expect(app.locator('.toast')).toHaveText('Bitte die markierten Felder prüfen')
+    await expect(app.getByRole('heading', { level: 1, name: 'Bearbeiten' })).toBeVisible()
+  })
+})
+
 test.describe('Bearbeiten und Abgleich', () => {
   test.beforeEach(async ({ github }) => {
     github.write(fixtureRepoFiles())
@@ -334,6 +374,31 @@ test.describe('Bilder im Formular', () => {
     await app.getByRole('dialog', { name: 'Testbrötchen' }).getByRole('button', { name: 'Foto entfernen' }).click()
     await expect(app.getByRole('button', { name: /^Bild \d von/ })).toHaveCount(0)
     await expect.poll(async () => (await storedImages(app, 'Testbrötchen')).images).toEqual([after.images[0]])
+  })
+
+  test('Als Kopie: Kopie bekommt eigene Bilder, das Original behält seine', async ({ app }) => {
+    await openEditor(app, 'Testbrötchen')
+    const [gallery] = await Promise.all([app.waitForEvent('filechooser'), app.getByRole('button', { name: 'Aus Galerie' }).click()])
+    await gallery.setFiles([photo('a.jpg')])
+    await expect(app.locator('.editor-image')).toHaveCount(1)
+    await app.getByRole('button', { name: 'Speichern' }).click()
+    await expect.poll(async () => (await storedImages(app, 'Testbrötchen')).images.length).toBe(1)
+    const [a] = (await storedImages(app, 'Testbrötchen')).images
+
+    // in der Kopie ein weiteres Bild dazu
+    await app.getByRole('button', { name: 'Bearbeiten' }).click()
+    const [more] = await Promise.all([app.waitForEvent('filechooser'), app.getByRole('button', { name: 'Aus Galerie' }).click()])
+    await more.setFiles([photo('b.jpg')])
+    await expect(app.locator('.editor-image')).toHaveCount(2)
+    await app.getByRole('button', { name: 'Als Kopie' }).click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen (Kopie)' })).toBeVisible()
+
+    await expect.poll(async () => (await storedImages(app, 'Testbrötchen (Kopie)')).images.length).toBe(2)
+    const copy = await storedImages(app, 'Testbrötchen (Kopie)')
+    expect(copy.images[0]).not.toBe(a)
+    expect(Object.values(copy.inStore)).toEqual([true, true])
+    const original = await storedImages(app, 'Testbrötchen')
+    expect(original).toEqual({ images: [a], inStore: { [a]: true } })
   })
 
   test('mehrere Bilder hinzufügen, Hauptbild wählen, entfernen; Galerie in der Rezeptansicht', async ({ app }) => {
