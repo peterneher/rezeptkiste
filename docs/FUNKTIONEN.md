@@ -45,7 +45,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - Anzeige mit Zutaten (inkl. Abschnitten), Schritten, Nährwerten pro Portion, Allergenen, Quelle. Jede Zutat mit Piktogramm (siehe Einkaufsliste), auch im Kochmodus.
 - **Portionen umrechnen.** Zutaten ohne Menge („n.B.“, „etwas“) bleiben unverändert.
 - **Kochmodus:** große Schrift, Schritt für Schritt, Bildschirm bleibt an.
-- **Bearbeiten** auf dem Handy (Stift im Rezept oder Menü): alle Felder, Zutaten und Schritte inkl. Abschnitten. Umsortieren, Einfügen und Entfernen über das ⋮-Menü jeder Zeile, auch über Abschnittsgrenzen hinweg.
+- **Bearbeiten** auf dem Handy (Stift im Rezept oder Menü): alle Felder, Zutaten und Schritte inkl. Abschnitten. Umsortieren, Einfügen und Entfernen über das ⋮-Menü jeder Zeile, auch über Abschnittsgrenzen hinweg. Zutaten lassen sich außerdem am Griff (⠿) links in der Zeile per Drag & Drop an eine andere Stelle ziehen – mit Maus oder Finger, ebenfalls in einen anderen Abschnitt; die übrigen Zeilen rücken beim Ziehen schon nach, Esc bricht ab.
   - Mengen als `200`, `1,5`, `½`, `1 ½` oder `3/4`. Ein Hinweis zur Zutat folgt nach einem Komma: „Mehl, gesiebt“. Steht „n. B.“ oder „nach Belieben“ im Zutatenfeld („Salz n. B.“) und sind Menge und Einheit leer, wird es beim Speichern zur Einheit „n.B.“.
   - Ungültige Eingaben werden markiert. Beim Abbrechen mit Änderungen fragt die App nach. Nach der Zurück-Geste bleibt der Entwurf erhalten, solange die App offen ist.
   - Gespeichert werden nur die geänderten Felder, damit Änderungen aus einem zwischenzeitlichen Abgleich erhalten bleiben. Beim Umbenennen bleibt der Ordner im Repo gleich.

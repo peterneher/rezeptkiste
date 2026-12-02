@@ -154,6 +154,84 @@ test.describe('Rezept bearbeiten', () => {
     await expect(sections.nth(1).locator('li').first()).toContainText('Hefe')
   })
 
+  test('Zutaten per Drag & Drop umsortieren, auch in einen anderen Abschnitt', async ({ app }) => {
+    await openEditor(app, 'Testbrötchen')
+    const rows = app.locator('.edit-ing')
+    const names = () => app.getByLabel('Zutat', { exact: true }).evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value))
+    await expect.poll(names).toEqual(['Mehl', 'Hefe', 'Mehl', 'Ei', 'Salz', 'Milch, lauwarm'])
+    // Zutatenliste weit oben ins Bild, damit beim Ziehen nichts mitscrollt
+    await rows.first().evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 140))
+
+    /** Zeile `from` am Griff greifen und über (oder unter) Zeile `to` loslassen */
+    const drag = async (from: number, to: number, where: 'above' | 'below') => {
+      const h = (await rows.nth(from).locator('.ing-grip').boundingBox())!
+      const t = (await rows.nth(to).boundingBox())!
+      const x = h.x + h.width / 2
+      const y0 = h.y + h.height / 2
+      await app.mouse.move(x, y0)
+      await app.mouse.down()
+      await app.mouse.move(x, y0 + 12, { steps: 3 })
+      await expect(app.locator('.drag-ghost')).toBeVisible()
+      await app.mouse.move(x, where === 'above' ? t.y + 6 : t.y + t.height - 6, { steps: 12 })
+      await app.mouse.up()
+      await expect(app.locator('.drag-ghost')).toHaveCount(0)
+    }
+
+    // Salz im Hauptteig ganz nach oben
+    await drag(4, 2, 'above')
+    await expect.poll(names).toEqual(['Mehl', 'Hefe', 'Salz', 'Mehl', 'Ei', 'Milch, lauwarm'])
+    // Hefe aus dem Vorteig ans Ende des Hauptteigs
+    await drag(1, 5, 'below')
+    await expect.poll(names).toEqual(['Mehl', 'Salz', 'Mehl', 'Ei', 'Milch, lauwarm', 'Hefe'])
+
+    // Esc bricht ab, nichts ändert sich
+    const h = (await rows.nth(0).locator('.ing-grip').boundingBox())!
+    await app.mouse.move(h.x + h.width / 2, h.y + h.height / 2)
+    await app.mouse.down()
+    await app.mouse.move(h.x + h.width / 2, h.y + 120, { steps: 6 })
+    await expect(app.locator('.edit-ing.is-placeholder')).toHaveCount(1)
+    // Vorschau: Mehl steht schon im Hauptteig
+    await expect(app.locator('.edit-section').nth(1).locator('.edit-ing.is-placeholder')).toHaveCount(1)
+    await app.keyboard.press('Escape')
+    await expect(app.locator('.drag-ghost')).toHaveCount(0)
+    await app.mouse.up()
+    await expect.poll(names).toEqual(['Mehl', 'Salz', 'Mehl', 'Ei', 'Milch, lauwarm', 'Hefe'])
+
+    await app.getByRole('button', { name: 'Speichern' }).click()
+    const sections = app.locator('.ing-section')
+    await expect(sections.first().locator('li')).toHaveCount(1)
+    await expect(sections.nth(1).locator('li')).toHaveCount(5)
+    await expect(sections.nth(1).locator('li').first()).toContainText('Salz')
+    await expect(sections.nth(1).locator('li').last()).toContainText('Hefe')
+  })
+
+  test('Zutat mit dem Finger über die Abschnittsgrenze ziehen (Touch)', async ({ app, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Touch-Gesten lassen sich nur unter Chromium (CDP) simulieren')
+    await openEditor(app, 'Testbrötchen')
+    const rows = app.locator('.edit-ing')
+    const names = () => app.getByLabel('Zutat', { exact: true }).evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value))
+    await expect.poll(names).toEqual(['Mehl', 'Hefe', 'Mehl', 'Ei', 'Salz', 'Milch, lauwarm'])
+    await rows.first().evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 140))
+
+    // Milch (letzte Zeile im Hauptteig) an den Anfang des Vorteigs – die Zeile wechselt dabei die Liste
+    const cdp = await app.context().newCDPSession(app)
+    const h = (await rows.last().locator('.ing-grip').boundingBox())!
+    const t = (await rows.first().boundingBox())!
+    const x = h.x + h.width / 2
+    const y0 = h.y + h.height / 2
+    const y1 = t.y + 6
+    const touch = (type: string, y?: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y == null ? [] : [{ x, y }] })
+    const scrollBefore = await app.evaluate(() => window.scrollY)
+    await touch('touchStart', y0)
+    for (let i = 1; i <= 12; i++) await touch('touchMove', y0 + ((y1 - y0) * i) / 12)
+    await expect(app.locator('.edit-section').first().locator('.edit-ing').first()).toHaveClass(/is-placeholder/)
+    expect(await app.evaluate(() => window.scrollY)).toBe(scrollBefore) // Seite scrollt nicht mit dem Finger mit
+    await touch('touchEnd')
+    await expect(app.locator('.drag-ghost')).toHaveCount(0)
+    await expect.poll(names).toEqual(['Milch, lauwarm', 'Mehl', 'Hefe', 'Mehl', 'Ei', 'Salz'])
+  })
+
   test('neuer Abschnitt in einem Rezept ohne Abschnitte', async ({ app }) => {
     await openEditor(app, 'Schnelles Pesto')
     await expect(app.getByLabel('Abschnitt', { exact: true })).toHaveCount(0)

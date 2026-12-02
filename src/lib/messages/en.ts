@@ -410,6 +410,7 @@ export const en: Messages = {
     amount: 'Amount',
     ingredient: 'Ingredient',
     ingredientActions: (name: string) => `Ingredient ${name}: actions`,
+    dragIngredient: 'Drag to move',
     section: 'Section',
     sectionPlaceholder: 'Section, e.g. dough',
     sectionActions: (name: string) => (name ? `Section “${name}”: actions` : 'Section: actions'),

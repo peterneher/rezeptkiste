@@ -860,8 +860,15 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 }
 .edit-section-head input::placeholder { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .edit-list { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 6px; }
-.edit-ing { display: grid; grid-template-columns: 4.2em 4.6em 1fr auto; gap: 4px; align-items: center; }
+.edit-ing { display: grid; grid-template-columns: auto 4.2em 4.6em 1fr auto; gap: 4px; align-items: center; }
 .edit-ing input { padding: 9px 8px; }
+/* Griff zum Ziehen: schmal, aber mit voller Zeilenhöhe als Trefferfläche */
+.ing-grip { display: grid; place-items: center; width: 22px; height: 40px; margin-left: -6px; color: var(--ink-3); }
+.ing-grip svg { stroke-width: 3.5; }
+.edit-ing.is-placeholder { border-radius: var(--radius-s); outline: 2px dashed var(--accent-text); outline-offset: 2px; background: var(--accent-soft); }
+.edit-ing.is-placeholder > * { visibility: hidden; }
+.edit-ing.drag-ghost { display: grid; padding: 0; background: var(--surface); }
+.edit-ing.drag-ghost .ing-grip { color: var(--accent-text); }
 .edit-ing .field-error { grid-column: 1 / -1; }
 .edit-step { display: grid; grid-template-columns: 1.6em 1fr auto; gap: 6px; align-items: start; }
 .edit-step-no { padding-top: 10px; font-weight: 700; color: var(--accent-text); text-align: right; font-variant-numeric: tabular-nums; }

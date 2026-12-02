@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { amountText, applyEdit, blankRecipe, changedFields, fromDraft, mergeImages, move, normalizeUrl, parseAmount, toDraft, type RecipeDraft } from '../../src/lib/edit.ts'
+import {
+  amountText, applyEdit, blankRecipe, changedFields, dropTarget, fromDraft, mergeImages, move, moveTo, normalizeUrl, parseAmount, toDraft,
+  type RecipeDraft,
+} from '../../src/lib/edit.ts'
 import type { Recipe } from '../../src/lib/model.ts'
 
 const recipe = (): Recipe => ({
@@ -213,6 +216,49 @@ describe('move', () => {
     const l = [1, 2]
     expect(move(l, 0, -1)).toBe(l)
     expect(move(l, 1, 2)).toBe(l)
+  })
+})
+
+describe('moveTo', () => {
+  type Sec = { title: string; items: string[] }
+  const secs: Sec[] = [{ title: 'A', items: ['a1', 'a2'] }, { title: 'B', items: ['b1', 'b2', 'b3'] }]
+  const mv = (from: [number, number], to: [number, number]) =>
+    moveTo(secs, (s) => s.items, (s, items) => ({ ...s, items }), { si: from[0], i: from[1] }, { si: to[0], i: to[1] })
+      .map((s) => s.items)
+
+  it('verschiebt innerhalb eines Abschnitts (Ziel zählt ohne den Eintrag)', () => {
+    expect(mv([1, 0], [1, 2])).toEqual([['a1', 'a2'], ['b2', 'b3', 'b1']])
+    expect(mv([1, 2], [1, 0])).toEqual([['a1', 'a2'], ['b3', 'b1', 'b2']])
+  })
+  it('verschiebt in einen anderen Abschnitt', () => {
+    expect(mv([0, 1], [1, 0])).toEqual([['a1'], ['a2', 'b1', 'b2', 'b3']])
+    expect(mv([1, 1], [0, 2])).toEqual([['a1', 'a2', 'b2'], ['b1', 'b3']])
+    expect(mv([1, 1], [0, 9])).toEqual([['a1', 'a2', 'b2'], ['b1', 'b3']])
+  })
+  it('gleiche Stelle oder ungültige Angaben ändern nichts', () => {
+    const same = moveTo(secs, (s) => s.items, (s, items) => ({ ...s, items }), { si: 0, i: 1 }, { si: 0, i: 1 })
+    expect(same).toBe(secs)
+    expect(moveTo(secs, (s) => s.items, (s, items) => ({ ...s, items }), { si: 0, i: 5 }, { si: 1, i: 0 })).toBe(secs)
+    expect(moveTo(secs, (s) => s.items, (s, items) => ({ ...s, items }), { si: 0, i: 0 }, { si: 3, i: 0 })).toBe(secs)
+  })
+})
+
+describe('dropTarget', () => {
+  // Abschnitt A ab 0 mit Zeilen-Mitten 20/60, Abschnitt B ab 120 mit 160/200
+  const zones = [{ top: 0, mids: [20, 60] }, { top: 120, mids: [160, 200] }]
+  it('Stelle vor der ersten Zeile, deren Mitte tiefer liegt', () => {
+    expect(dropTarget(zones, -50)).toEqual({ si: 0, i: 0 })
+    expect(dropTarget(zones, 10)).toEqual({ si: 0, i: 0 })
+    expect(dropTarget(zones, 30)).toEqual({ si: 0, i: 1 })
+    expect(dropTarget(zones, 100)).toEqual({ si: 0, i: 2 })
+  })
+  it('ab der Oberkante des nächsten Abschnitts zählt dieser', () => {
+    expect(dropTarget(zones, 120)).toEqual({ si: 1, i: 0 })
+    expect(dropTarget(zones, 170)).toEqual({ si: 1, i: 1 })
+    expect(dropTarget(zones, 999)).toEqual({ si: 1, i: 2 })
+  })
+  it('leerer Abschnitt nimmt an Stelle 0 auf', () => {
+    expect(dropTarget([{ top: 0, mids: [20] }, { top: 80, mids: [] }], 90)).toEqual({ si: 1, i: 0 })
   })
 })
 
