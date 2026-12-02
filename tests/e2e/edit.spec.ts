@@ -163,7 +163,12 @@ test.describe('Rezept bearbeiten', () => {
     await rows.first().evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 140))
 
     /** Zeile `from` am Griff greifen und über (oder unter) Zeile `to` loslassen */
+    /** nachrückende Zeilen gleiten noch kurz (FLIP) – erst danach stimmen die gemessenen Lagen */
+    const settled = () => app.waitForFunction(() =>
+      !document.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.target?.closest('.edit-ing')),
+    undefined, { timeout: 5000 })
     const drag = async (from: number, to: number, where: 'above' | 'below') => {
+      await settled()
       const h = (await rows.nth(from).locator('.ing-grip').boundingBox())!
       const t = (await rows.nth(to).boundingBox())!
       const x = h.x + h.width / 2
@@ -185,10 +190,12 @@ test.describe('Rezept bearbeiten', () => {
     await expect.poll(names).toEqual(['Mehl', 'Salz', 'Mehl', 'Ei', 'Milch, lauwarm', 'Hefe'])
 
     // Esc bricht ab, nichts ändert sich
+    await settled()
     const h = (await rows.nth(0).locator('.ing-grip').boundingBox())!
+    const t = (await rows.nth(2).boundingBox())! // zweite Zeile im Hauptteig
     await app.mouse.move(h.x + h.width / 2, h.y + h.height / 2)
     await app.mouse.down()
-    await app.mouse.move(h.x + h.width / 2, h.y + 120, { steps: 6 })
+    await app.mouse.move(h.x + h.width / 2, t.y + 6, { steps: 6 })
     await expect(app.locator('.edit-ing.is-placeholder')).toHaveCount(1)
     // Vorschau: Mehl steht schon im Hauptteig
     await expect(app.locator('.edit-section').nth(1).locator('.edit-ing.is-placeholder')).toHaveCount(1)
