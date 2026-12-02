@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { dropTarget, type DropZone, type ItemPos } from '../lib/edit.ts'
 
 /**
@@ -86,7 +86,6 @@ export function useDragSort(onDrop: (from: ItemPos, to: ItemPos) => void) {
   }
   const endRef = useRef(end)
   endRef.current = end
-  const cancel = useCallback(() => endRef.current(false), [])
 
   const handle = (key: string, from: ItemPos) => ({
     onPointerDown: (ev: ReactPointerEvent<HTMLElement>) => {
@@ -199,5 +198,5 @@ export function useDragSort(onDrop: (from: ItemPos, to: ItemPos) => void) {
     positions.current = next
   })
 
-  return { state, listRef, ghostRef, handle, cancel }
+  return { state, listRef, ghostRef, handle }
 }

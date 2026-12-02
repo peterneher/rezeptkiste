@@ -205,15 +205,15 @@ test.describe('Rezept bearbeiten', () => {
     await expect(sections.nth(1).locator('li').last()).toContainText('Hefe')
   })
 
-  test('Zutat mit dem Finger ziehen (Touch)', async ({ app, browserName }) => {
+  test('Zutat mit dem Finger über die Abschnittsgrenze ziehen (Touch)', async ({ app, browserName }) => {
     test.skip(browserName !== 'chromium', 'Touch-Gesten lassen sich nur unter Chromium (CDP) simulieren')
-    await openEditor(app, 'Schnelles Pesto')
+    await openEditor(app, 'Testbrötchen')
     const rows = app.locator('.edit-ing')
     const names = () => app.getByLabel('Zutat', { exact: true }).evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value))
-    const before = await names()
-    expect(before.length).toBeGreaterThanOrEqual(3)
+    await expect.poll(names).toEqual(['Mehl', 'Hefe', 'Mehl', 'Ei', 'Salz', 'Milch, lauwarm'])
     await rows.first().evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 140))
 
+    // Milch (letzte Zeile im Hauptteig) an den Anfang des Vorteigs – die Zeile wechselt dabei die Liste
     const cdp = await app.context().newCDPSession(app)
     const h = (await rows.last().locator('.ing-grip').boundingBox())!
     const t = (await rows.first().boundingBox())!
@@ -225,10 +225,11 @@ test.describe('Rezept bearbeiten', () => {
     const scrollBefore = await app.evaluate(() => window.scrollY)
     await touch('touchStart', y0)
     for (let i = 1; i <= 12; i++) await touch('touchMove', y0 + ((y1 - y0) * i) / 12)
-    await expect(rows.first()).toHaveClass(/is-placeholder/)
+    await expect(app.locator('.edit-section').first().locator('.edit-ing').first()).toHaveClass(/is-placeholder/)
     expect(await app.evaluate(() => window.scrollY)).toBe(scrollBefore) // Seite scrollt nicht mit dem Finger mit
     await touch('touchEnd')
-    await expect.poll(names).toEqual([before[before.length - 1], ...before.slice(0, -1)])
+    await expect(app.locator('.drag-ghost')).toHaveCount(0)
+    await expect.poll(names).toEqual(['Milch, lauwarm', 'Mehl', 'Hefe', 'Mehl', 'Ei', 'Salz'])
   })
 
   test('neuer Abschnitt in einem Rezept ohne Abschnitte', async ({ app }) => {
