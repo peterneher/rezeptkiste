@@ -424,6 +424,7 @@ export const de = {
     amount: 'Menge',
     ingredient: 'Zutat',
     ingredientActions: (name: string) => `Zutat ${name}: Aktionen`,
+    dragIngredient: 'Ziehen zum Verschieben',
     section: 'Abschnitt',
     sectionPlaceholder: 'Abschnitt, z.B. Teig',
     sectionActions: (name: string) => (name ? `Abschnitt „${name}“: Aktionen` : 'Abschnitt: Aktionen'),

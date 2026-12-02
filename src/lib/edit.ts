@@ -322,3 +322,38 @@ export function move<T>(list: T[], from: number, to: number): T[] {
   next.splice(to, 0, x)
   return next
 }
+
+/** Stelle eines Eintrags in einer Liste mit Abschnitten */
+export interface ItemPos { si: number; i: number }
+
+/**
+ * Eintrag an eine andere Stelle verschieben, auch in einen anderen Abschnitt.
+ * `to.i` zählt in der Liste ohne den verschobenen Eintrag.
+ */
+export function moveTo<S, T>(secs: S[], get: (s: S) => T[], put: (s: S, l: T[]) => S, from: ItemPos, to: ItemPos): S[] {
+  if (from.si === to.si && from.i === to.i) return secs
+  const src = secs[from.si] && get(secs[from.si])
+  if (!src || from.i < 0 || from.i >= src.length || !secs[to.si]) return secs
+  const item = src[from.i]
+  return secs
+    .map((s, k) => (k === from.si ? put(s, get(s).filter((_, j) => j !== from.i)) : s))
+    .map((s, k) => {
+      if (k !== to.si) return s
+      const l = get(s)
+      const at = Math.max(0, Math.min(to.i, l.length))
+      return put(s, [...l.slice(0, at), item, ...l.slice(at)])
+    })
+}
+
+/** Lage eines Abschnitts beim Ziehen: Oberkante und die Mitten seiner Zeilen (ohne die gezogene) */
+export interface DropZone { top: number; mids: number[] }
+
+/**
+ * Zielstelle für die Höhe y (Mitte der gezogenen Zeile): der Abschnitt, in dessen Bereich y liegt
+ * (bis zum Beginn des nächsten), darin vor der ersten Zeile, deren Mitte tiefer liegt.
+ */
+export function dropTarget(zones: DropZone[], y: number): ItemPos {
+  let si = 0
+  for (let k = 1; k < zones.length; k++) if (y >= zones[k].top) si = k
+  return { si, i: zones[si] ? zones[si].mids.filter((m) => m < y).length : 0 }
+}

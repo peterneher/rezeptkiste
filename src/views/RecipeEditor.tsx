@@ -3,7 +3,7 @@ import {
   activeCollection, activeData, addRecipes, deleteImage, duplicateImage, getState, isReadOnly, saveRecipe, setActiveCollection, toggleIn, useStore,
 } from '../lib/store.ts'
 import {
-  applyEdit, blankRecipe, changedFields, draftKey, emptyIngredient, emptyStep, fromDraft, mergeImages, move, toDraft,
+  applyEdit, blankRecipe, changedFields, draftKey, emptyIngredient, emptyStep, fromDraft, mergeImages, move, moveTo, toDraft,
   type DraftErrors, type EditableFields, type IngredientDraft, type RecipeDraft, type StepDraft,
 } from '../lib/edit.ts'
 import { applySuggestions, missingKeys, type SuggestKey, type Suggestions } from '../lib/suggest.ts'
@@ -15,6 +15,7 @@ import { back, replace } from '../lib/router.ts'
 import { Chip, Empty, Icon, Sheet, toast } from '../components/ui.tsx'
 import { ImportSheet } from '../components/recipeImport.tsx'
 import { EditorImages } from '../components/editorImages.tsx'
+import { useDragSort } from '../components/dragSort.ts'
 import { AiImportSheet } from '../components/aiImport.tsx'
 import { AiCreateSheet } from '../components/aiCreate.tsx'
 import { adaptDraft, type AiResult, type Cleared } from '../lib/aiCreate.ts'
@@ -28,6 +29,9 @@ type Menu =
   | { kind: 'step'; si: number; i: number }
   | { kind: 'ingSec'; si: number }
   | { kind: 'stepSec'; si: number }
+
+const ingItems = (s: RecipeDraft['ingredients'][number]) => s.items
+const putIngItems = (s: RecipeDraft['ingredients'][number], items: IngredientDraft[]) => ({ ...s, items })
 
 /** Eintrag eine Position weiter; am Rand eines Abschnitts in den Nachbarabschnitt */
 function moveAcross<S, T>(secs: S[], get: (s: S) => T[], put: (s: S, l: T[]) => S, si: number, i: number, dir: -1 | 1): S[] {
@@ -145,6 +149,10 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     [collection.categories, recipes],
   )
 
+  // Zutaten am Griff ziehen: Vorschau beim Ziehen, übernommen erst beim Loslassen
+  const ingDrag = useDragSort((from, to) =>
+    setDraft((d) => d && { ...d, ingredients: moveTo(d.ingredients, ingItems, putIngItems, from, to) }))
+
   if (!recipe || !draft || !initial) {
     return (
       <div className="page">
@@ -189,6 +197,9 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
 
   // ----- Zutaten -----
   const ingSecs = draft.ingredients
+  const dragging = ingDrag.state
+  const shownIng = dragging ? moveTo(ingSecs, ingItems, putIngItems, dragging.from, dragging.to) : ingSecs
+  const draggedIng = dragging && ingSecs[dragging.from.si]?.items[dragging.from.i]
   const setIngSecs = (fn: (s: RecipeDraft['ingredients']) => RecipeDraft['ingredients']) =>
     setDraft((d) => ({ ...d!, ingredients: fn(d!.ingredients) }))
   const updIng = (si: number, i: number, patch: Partial<IngredientDraft>) => {
@@ -504,12 +515,12 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
           </div>
         </section>
 
-        <section className="panel">
+        <section className="panel" ref={ingDrag.listRef}>
           <h2>{t.recipe.ingredients}</h2>
           <p className="hint">{t.editor.ingredientsHint}</p>
-          {ingSecs.map((sec, si) => (
-            <div key={sec.key} className="edit-section">
-              {(ingSecs.length > 1 || sec.title) && (
+          {shownIng.map((sec, si) => (
+            <div key={sec.key} className="edit-section" data-drag-zone>
+              {(shownIng.length > 1 || sec.title) && (
                 <SectionHead
                   value={sec.title}
                   focusKey={`${sec.key}:title`}
@@ -519,7 +530,11 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
               )}
               <ul className="edit-list">
                 {sec.items.map((it, i) => (
-                  <li key={it.key} className="edit-ing">
+                  <li key={it.key} data-drag-key={it.key} className={`edit-ing${ingDrag.state?.key === it.key ? ' is-placeholder' : ''}`}>
+                    {/* nur für Zeiger – Tastatur und Screenreader nehmen „Nach oben/unten“ im ⋮-Menü */}
+                    <span className="drag-handle ing-grip" aria-hidden="true" title={t.editor.dragIngredient} {...ingDrag.handle(it.key, { si, i })}>
+                      <Icon name="grip" size={18} />
+                    </span>
                     <input className="ing-in-amount" aria-label={t.editor.amount} placeholder={t.editor.amount} inputMode="decimal" enterKeyHint="next"
                       data-focus={`${it.key}:amount`} value={it.amount} onChange={(e) => updIng(si, i, { amount: e.target.value })}
                       onKeyDown={ingKeys(si, i, 'amount')} {...inv(`ing:${it.key}`)} />
@@ -545,6 +560,16 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
             setFocus(`${key}:title`)
           }}><Icon name="plus" size={16} /> {t.editor.section}</button>
         </section>
+        {/* außerhalb des Panels – sonst gilt der letzte Abschnitt nicht mehr als :last-of-type */}
+        {ingDrag.state && draggedIng && (
+          <div className="drag-ghost edit-ing" ref={ingDrag.ghostRef} style={{ left: ingDrag.state.left, width: ingDrag.state.width }} aria-hidden="true">
+            <span className="ing-grip"><Icon name="grip" size={18} /></span>
+            <input className="ing-in-amount" readOnly tabIndex={-1} value={draggedIng.amount} />
+            <input className="ing-in-unit" readOnly tabIndex={-1} value={draggedIng.unit} />
+            <input className="ing-in-text" readOnly tabIndex={-1} value={draggedIng.text} />
+            <span className="icon-btn row-menu"><Icon name="moreV" size={20} /></span>
+          </div>
+        )}
 
         <section className="panel">
           <h2>{t.recipe.steps}</h2>
