@@ -17,6 +17,7 @@ import { RecipeExportSheet } from '../components/export.tsx'
 import { addDays, dayMonth, isoDate, mondayOf, weekdayShort } from '../lib/dates.ts'
 import { back, go } from '../lib/router.ts'
 import { Chip, Empty, Icon, RecipeGallery, Sheet, Stepper, toast } from '../components/ui.tsx'
+import { TimerHint } from '../components/timers.tsx'
 
 /** Portionen pro Rezept merken, solange die App offen ist (für Kochmodus/Einkauf) */
 export const servingsMemory = new Map<string, number>()
@@ -183,6 +184,7 @@ export function RecipeView({ id }: { id: string }) {
           </button>
           <button className="btn" onClick={() => setPlanOpen(true)} disabled={readOnly}><Icon name="calendar" size={18} /> {t.recipe.plan}</button>
         </div>
+        <TimerHint recipeId={recipe.id} />
 
         <section className="block">
           <div className="block-head">
