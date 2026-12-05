@@ -553,6 +553,53 @@ button.chip:active { transform: scale(.96); }
 .cook-done-icon { font-size: 4rem; }
 .cook-foot { display: flex; gap: 10px; padding: 12px 16px 16px; }
 
+/* ---------- Timer (Kochmodus) ---------- */
+.cook-time {
+  display: inline-flex; align-items: center; gap: 4px; vertical-align: baseline;
+  font: inherit; color: var(--accent-text); background: var(--accent-soft);
+  border: 0; border-radius: 10px; padding: 0 8px; margin: 0 1px; cursor: pointer;
+}
+.cook-time svg { flex: none; }
+.cook-time-left { font-family: var(--font); font-size: .7em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cook-time.is-running { background: var(--surface-2); }
+.cook-time.is-paused .cook-time-left { opacity: .6; }
+.cook-time.is-done, .timer-pill.is-done, .timer-hint.is-done { background: var(--danger); color: var(--danger-ink); animation: timer-blink 1s ease-in-out infinite; }
+@keyframes timer-blink { 50% { opacity: .55; } }
+.timer-bar { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px 0; scrollbar-width: none; }
+.timer-bar::-webkit-scrollbar { display: none; }
+.timer-pill {
+  flex: none; display: grid; justify-items: start; gap: 0; padding: 6px 14px; border: 0; border-radius: 14px;
+  background: var(--surface-2); color: var(--ink); text-align: left; cursor: pointer;
+}
+.timer-pill.is-paused { opacity: .6; }
+.timer-pill-time { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.timer-pill-label { font-size: .75rem; color: inherit; opacity: .8; white-space: nowrap; }
+.timer-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.timer-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.timer-row-main { flex: 1; min-width: 120px; display: grid; }
+.timer-row-time { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer-row.is-done .timer-row-time { color: var(--danger); }
+.timer-row-label { color: var(--ink-2); font-size: .85rem; }
+.timer-row-actions { display: flex; align-items: center; gap: 4px; }
+.timer-new { margin: 14px 0 6px; }
+.timer-presets { margin-bottom: 10px; }
+.timer-new h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin-bottom: 8px; }
+.timer-hint {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 12px; border: 0; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-text); font-weight: 600; font-size: .9rem; cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.timer-alert {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 70; display: grid; gap: 6px;
+  padding: calc(var(--safe-top) + 8px) 12px 0; pointer-events: none;
+}
+.timer-alert-row {
+  pointer-events: auto; display: flex; align-items: center; gap: 10px; justify-content: space-between;
+  max-width: 560px; width: 100%; margin: 0 auto; padding: 10px 10px 10px 16px; border-radius: var(--radius-s);
+  background: var(--danger); color: var(--danger-ink); box-shadow: var(--shadow);
+}
+.timer-alert-row .btn { flex: none; background: var(--danger-ink); color: var(--danger); border-color: transparent; }
+
 /* ---------- Wochenplan ---------- */
 .week-nav { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 10px; }
 .week-label { display: grid; justify-items: center; background: none; border: 0; }
@@ -990,7 +1037,7 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body, body.no-scroll { overflow: visible !important; background: #fff; }
   .app { min-height: 0; padding-bottom: 0; }
-  .tabbar, .toast-wrap, .sheet-backdrop, .hero-bar, .actions, .ing-shop, .stepper button, .hint .link { display: none !important; }
+  .tabbar, .toast-wrap, .sheet-backdrop, .hero-bar, .actions, .timer-hint, .timer-alert, .ing-shop, .stepper button, .hint .link { display: none !important; }
   .recipe-page { max-width: none; }
   .hero-img { aspect-ratio: auto; height: 7cm; max-height: none; border-radius: 10px; }
   .hero-img:not(:has(img)) { display: none; }

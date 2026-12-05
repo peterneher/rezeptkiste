@@ -5,6 +5,17 @@ import { back, go } from '../lib/router.ts'
 import { Icon, Sheet } from '../components/ui.tsx'
 import { IngredientList, servingsMemory } from './RecipeView.tsx'
 import { useT } from '../lib/i18n.ts'
+import { splitDurations } from '../lib/durations.ts'
+import { TimeChip, TimerBar, TimerSheet } from '../components/timers.tsx'
+
+/** zuletzt gezeigter Schritt pro Rezept – wer den Kochmodus kurz verlässt, landet wieder dort.
+ *  Gilt nur einige Stunden: Wer das Rezept ein andermal kocht, beginnt wieder vorn. */
+const stepMemory = new Map<string, { step: number; at: number }>()
+const STEP_MEMORY_MS = 4 * 3600_000
+const rememberedStep = (id: string) => {
+  const m = stepMemory.get(id)
+  return m && Date.now() - m.at < STEP_MEMORY_MS ? m.step : 0
+}
 
 export function CookMode({ id }: { id: string }) {
   const t = useT()
@@ -13,8 +24,9 @@ export function CookMode({ id }: { id: string }) {
   const lastSeen = useRef(stored)
   if (stored) lastSeen.current = stored
   const recipe = stored ?? lastSeen.current
-  const [i, setI] = useState(0)
+  const [shown, setShown] = useState(() => rememberedStep(id))
   const [ingOpen, setIngOpen] = useState(false)
+  const [timersOpen, setTimersOpen] = useState(false)
   const touchX = useRef<number | null>(null)
 
   // Bildschirm anlassen, solange gekocht wird
@@ -53,15 +65,24 @@ export function CookMode({ id }: { id: string }) {
   const total = steps.length + 1 // + Abschluss
   const servings = servingsMemory.get(id) ?? recipe.servings.amount
   const factor = scaleFactor(recipe.servings.amount, servings)
-  const prev = () => setI((n) => Math.max(0, n - 1))
-  const next = () => setI((n) => Math.min(total - 1, n + 1))
+  // gemerkter Schritt hinter dem Ende (Rezept inzwischen gekürzt): beim Abschluss bleiben
+  const i = Math.min(shown, total - 1)
+  const show = (n: number) => {
+    const next = Math.max(0, Math.min(total - 1, n))
+    // den Abschluss nicht merken: wer dort aussteigt, beginnt beim nächsten Mal vorn
+    if (next < steps.length) stepMemory.set(id, { step: next, at: Date.now() })
+    else stepMemory.delete(id)
+    setShown(next)
+  }
+  const prev = () => show(i - 1)
+  const next = () => show(i + 1)
   const step = steps[i]
 
   return (
     <div
       className="cook"
       // Wischen in der Zutatenliste (Sheet) blättert nicht die Schritte um
-      onTouchStart={(e) => (touchX.current = ingOpen ? null : e.touches[0].clientX)}
+      onTouchStart={(e) => (touchX.current = ingOpen || timersOpen ? null : e.touches[0].clientX)}
       onTouchEnd={(e) => {
         if (touchX.current == null) return
         const dx = e.changedTouches[0].clientX - touchX.current
@@ -73,24 +94,33 @@ export function CookMode({ id }: { id: string }) {
       <header className="cook-head">
         <button className="icon-btn" onClick={() => back(`/r/${id}`)} aria-label={t.cook.exit}><Icon name="close" /></button>
         <div className="cook-title">{recipe.name}</div>
+        <button className="icon-btn" onClick={() => setTimersOpen(true)} aria-label={t.cook.timers}><Icon name="clock" /></button>
         <button className="btn small" onClick={() => setIngOpen(true)}><Icon name="list" size={18} /> {t.recipe.ingredients}</button>
       </header>
       <div className="cook-progress" aria-hidden="true">
         <div style={{ width: `${((i + 1) / total) * 100}%` }} />
       </div>
+      <TimerBar recipeId={recipe.id} onOpen={() => setTimersOpen(true)} />
 
       <main className="cook-body" aria-live="polite">
         {step ? (
           <>
             <div className="cook-step-no">{t.cook.step(i + 1, steps.length)}</div>
             {step.title && <div className="cook-section">{step.title}</div>}
-            <p className="cook-text">{step.text}</p>
+            <p className="cook-text">
+              {splitDurations(step.text).map((part, k) => typeof part === 'string' ? part : (
+                <TimeChip key={k} duration={part} recipeId={recipe.id} recipeName={recipe.name} step={i} onOpen={() => setTimersOpen(true)} />
+              ))}
+            </p>
           </>
         ) : (
           <div className="cook-done">
             <div className="cook-done-icon">🍽️</div>
             <p className="cook-text">{t.cook.enjoy}</p>
-            <button className="btn primary" onClick={() => back(`/r/${id}`)}>{t.cook.done}</button>
+            <button className="btn primary" onClick={() => {
+              stepMemory.delete(id)
+              back(`/r/${id}`)
+            }}>{t.cook.done}</button>
           </div>
         )}
       </main>
@@ -100,6 +130,8 @@ export function CookMode({ id }: { id: string }) {
         <button className="btn big primary" onClick={next} disabled={i >= total - 1}>{t.cook.next} <Icon name="next" /></button>
       </footer>
 
+      <TimerSheet open={timersOpen} onClose={() => setTimersOpen(false)} recipeId={recipe.id} recipeName={recipe.name}
+        onJump={show} />
       <Sheet open={ingOpen} onClose={() => setIngOpen(false)} title={`${t.recipe.ingredients} · ${servings} ${recipe.servings.unit}`}>
         <IngredientList recipe={recipe} factor={factor} />
       </Sheet>

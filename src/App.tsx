@@ -11,6 +11,7 @@ import { Shopping } from './views/Shopping.tsx'
 import { More } from './views/More.tsx'
 import { InvitePage } from './views/InvitePage.tsx'
 import { BringInvitePage } from './components/bring.tsx'
+import { TimerAlert } from './components/timers.tsx'
 import { useT, type Messages } from './lib/i18n.ts'
 import { shareUrlFromRoute } from './lib/recipeImport.ts'
 
@@ -57,6 +58,7 @@ export function App() {
   return (
     <>
       <div className={cooking ? 'app is-cooking' : editing ? 'app is-editing' : 'app'}>{page}</div>
+      {!cooking && <TimerAlert />}
       {!cooking && !editing && (
         <nav className="tabbar" aria-label={t.nav.label}>
           {TABS.map((tab) => {
