@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ring = vi.fn()
-vi.mock('../../src/lib/alarm.ts', () => ({ ring, primeAlarm: vi.fn() }))
+vi.mock('../../src/lib/alarm.ts', () => ({ ring, primeAlarm: vi.fn(), primeWhen: vi.fn() }))
 
 const T = await import('../../src/lib/timers.ts')
 
@@ -100,11 +100,73 @@ describe('Timer', () => {
     }
   })
 
+  it('Anhalten wirkt nicht auf einen abgelaufenen Timer', () => {
+    const t = T.startTimer({ ...base, seconds: 1 })
+    vi.advanceTimersByTime(2_000)
+    T.pauseTimer(t.id)
+    expect(T.isDone(T.getTimers()[0], Date.now())).toBe(true)
+  })
+
   it('sortiert abgelaufene zuerst, dann nach Restzeit', () => {
     const a = T.startTimer({ ...base, seconds: 600 })
     const b = T.startTimer({ ...base, seconds: 60 })
     const c = T.startTimer({ ...base, seconds: 1 })
     vi.advanceTimersByTime(2_000)
     expect(T.sortTimers(all(), Date.now()).map((t) => t.id)).toEqual([c.id, b.id, a.id])
+  })
+})
+
+describe('gespeicherte Timer', () => {
+  const store = new Map<string, string>()
+  beforeEach(() => {
+    store.clear()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const saved = (over: Partial<import('../../src/lib/timers.ts').Timer>) =>
+    ({ id: 'x', recipeId: 'r1', recipeName: 'Linsencurry', totalMs: 60_000, endsAt: null, leftMs: 60_000, ...over })
+
+  it('speichert und liest laufende und angehaltene Timer', () => {
+    const t = T.startTimer({ ...base, seconds: 600 })
+    T.startTimer({ ...base, seconds: 60 })
+    T.pauseTimer(t.id)
+    expect(JSON.parse(store.get(T.TIMERS_KEY)!)).toHaveLength(2)
+    T.reloadTimers()
+    expect(T.getTimers().map((x) => x.endsAt === null)).toEqual([true, false])
+    expect(T.remainingMs(T.getTimers()[0], Date.now())).toBe(600_000)
+  })
+
+  it('verwirft abgelaufene Timer, die seit Stunden niemand ausgeschaltet hat', () => {
+    const now = Date.now()
+    store.set(T.TIMERS_KEY, JSON.stringify([
+      saved({ id: 'alt', endsAt: now - 7 * 3600_000 }),
+      saved({ id: 'frisch', endsAt: now - 60_000 }),
+      saved({ id: 'angehalten', endsAt: null }),
+    ]))
+    T.reloadTimers()
+    expect(T.getTimers().map((x) => x.id)).toEqual(['frisch', 'angehalten'])
+    // während die App zu war abgelaufen: klingelt beim Laden
+    expect(ring).toHaveBeenCalled()
+  })
+
+  it('übersteht kaputte Daten', () => {
+    store.set(T.TIMERS_KEY, '{kaputt')
+    T.reloadTimers()
+    expect(T.getTimers()).toEqual([])
+    store.set(T.TIMERS_KEY, '{"a":1}')
+    T.reloadTimers()
+    expect(T.getTimers()).toEqual([])
+  })
+
+  it('der letzte gelöschte Timer räumt den Speicher auf', () => {
+    const t = T.startTimer({ ...base, seconds: 60 })
+    expect(store.has(T.TIMERS_KEY)).toBe(true)
+    T.removeTimer(t.id)
+    expect(store.has(T.TIMERS_KEY)).toBe(false)
   })
 })

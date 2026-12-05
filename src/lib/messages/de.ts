@@ -295,6 +295,7 @@ export const de = {
     toStep: 'Zum Schritt',
     newTimer: 'Eigener Timer',
     minutes: 'Minuten',
+    presetMinutes: (n: number) => `${n} Min.`,
     start: 'Starten',
     noTimers: 'Noch keine Timer. Tippe im Schritt auf eine Zeitangabe oder starte hier einen eigenen.',
     foregroundHint: 'Der Alarm klingelt nur, solange die App geöffnet ist.',

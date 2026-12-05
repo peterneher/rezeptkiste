@@ -6,7 +6,8 @@ let ctx: AudioContext | undefined
 function audio(): AudioContext | undefined {
   try {
     ctx ??= new AudioContext()
-    if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+    // iOS: nach dem Hintergrund 'suspended' oder 'interrupted' – fortsetzen klappt nur bei einer Berührung
+    if (ctx.state !== 'running') void ctx.resume().catch(() => {})
     return ctx
   } catch {
     return undefined
@@ -16,6 +17,19 @@ function audio(): AudioContext | undefined {
 /** Ton freischalten – nur innerhalb einer Nutzer-Geste (Tippen) wirksam */
 export function primeAlarm() {
   audio()
+}
+
+// Nach Neuladen oder Rückkehr aus dem Hintergrund ist der Ton wieder gesperrt: Jede Berührung, solange
+// ein Timer existiert, schaltet ihn erneut frei (Weiter, Wischen, Panel …).
+let wanted = () => false
+/** timers.ts meldet, ob gerade Timer existieren (vermeidet einen AudioContext ohne Timer) */
+export function primeWhen(fn: () => boolean) {
+  wanted = fn
+}
+if (typeof document !== 'undefined') {
+  const onTouch = () => wanted() && audio()
+  document.addEventListener('pointerdown', onTouch, { capture: true, passive: true })
+  document.addEventListener('touchend', onTouch, { capture: true, passive: true })
 }
 
 /** einmal klingeln: drei kurze Töne, dazu Vibration, wo es sie gibt */

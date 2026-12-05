@@ -582,6 +582,7 @@ button.chip:active { transform: scale(.96); }
 .timer-row-label { color: var(--ink-2); font-size: .85rem; }
 .timer-row-actions { display: flex; align-items: center; gap: 4px; }
 .timer-new { margin: 14px 0 6px; }
+.timer-presets { margin-bottom: 10px; }
 .timer-new h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin-bottom: 8px; }
 .timer-hint {
   display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 12px; border: 0; border-radius: 999px;

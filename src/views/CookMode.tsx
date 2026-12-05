@@ -69,7 +69,9 @@ export function CookMode({ id }: { id: string }) {
   const i = Math.min(shown, total - 1)
   const show = (n: number) => {
     const next = Math.max(0, Math.min(total - 1, n))
-    stepMemory.set(id, { step: next, at: Date.now() })
+    // den Abschluss nicht merken: wer dort aussteigt, beginnt beim nächsten Mal vorn
+    if (next < steps.length) stepMemory.set(id, { step: next, at: Date.now() })
+    else stepMemory.delete(id)
     setShown(next)
   }
   const prev = () => show(i - 1)

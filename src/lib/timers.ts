@@ -3,7 +3,7 @@
 // Gespeichert pro Gerät in localStorage (wie Farbthema und Sprache), nicht in der Sammlung.
 // Grenze einer Web-App: Klingeln kann der Alarm nur, solange die App geöffnet ist.
 import { useSyncExternalStore } from 'react'
-import { ring } from './alarm.ts'
+import { primeWhen, ring } from './alarm.ts'
 
 export interface Timer {
   id: string
@@ -147,15 +147,10 @@ let lastSecond = 0
 /** Abläufe bemerken, klingeln, Anzeige jede Sekunde auffrischen */
 export function tick() {
   const now = Date.now()
-  let changed = false
-  timers = timers.map((t) => {
-    if (isDone(t, now) && t.rangAt === undefined) {
-      changed = true
-      return { ...t, rangAt: now, rangHidden: isHidden() || undefined }
-    }
-    return t
-  })
+  // neues Array nur bei echtem Ablauf – sonst zeichnet die Anzeige bei jedem Takt neu
+  const changed = timers.some((t) => isDone(t, now) && t.rangAt === undefined)
   if (changed) {
+    timers = timers.map((t) => (isDone(t, now) && t.rangAt === undefined ? { ...t, rangAt: now, rangHidden: isHidden() || undefined } : t))
     persist()
     lastRing = 0
   }
@@ -180,14 +175,14 @@ export function tick() {
   }
 }
 
+primeWhen(() => timers.length > 0)
+
 if (typeof document !== 'undefined') {
   // Zurück in der App: sofort nachsehen (im Hintergrund drosselt der Browser den Takt)
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && onVisible())
   // In einem anderen Tab geändert
   window.addEventListener('storage', (e) => {
-    if (e.key !== TIMERS_KEY) return
-    timers = load()
-    tick()
+    if (e.key === TIMERS_KEY) reloadTimers()
   })
   tick()
 }
@@ -200,6 +195,12 @@ const subscribe = (l: () => void) => {
 /** alle Timer samt aktueller Zeit; zeichnet jede Sekunde neu, solange einer läuft */
 export function useTimers(): { timers: Timer[]; now: number } {
   return useSyncExternalStore(subscribe, () => snapshot)
+}
+
+/** gespeicherte Timer neu einlesen (anderer Tab; Tests) */
+export function reloadTimers() {
+  timers = load()
+  tick()
 }
 
 /** nur für Tests: Zustand zurücksetzen */

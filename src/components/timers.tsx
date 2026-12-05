@@ -8,7 +8,7 @@ import {
 } from '../lib/timers.ts'
 import { go } from '../lib/router.ts'
 import { useT, type Messages } from '../lib/i18n.ts'
-import { Icon, Sheet, Stepper } from './ui.tsx'
+import { Chip, Icon, Sheet, Stepper } from './ui.tsx'
 
 function timerLabel(t: Messages, timer: Timer, recipeId?: string): string {
   const own = timer.step !== undefined ? t.cook.timerStep(timer.step + 1) : t.cook.timerOwn
@@ -39,7 +39,7 @@ export function TimeChip({ duration, recipeId, recipeName, step, onOpen }: {
       <button type="button" className={`cook-time is-running${done ? ' is-done' : ''}${running.endsAt === null ? ' is-paused' : ''}`}
         onClick={() => (done ? removeTimer(running.id) : onOpen())}
         aria-label={done ? `${t.cook.timeUp} ${t.cook.timerOff}` : t.cook.timerRunning(left)}>
-        <Icon name="clock" size={18} />{duration.text} <span className="cook-time-left">{left}</span>
+        <Icon name="clock" size={18} />{duration.text} <span className="cook-time-left" aria-hidden="true">{left}</span>
       </button>
     )
   }
@@ -128,6 +128,11 @@ export function TimerSheet({ open, onClose, recipeId, recipeName, onJump }: {
       )}
       <div className="timer-new">
         <h3>{t.cook.newTimer}</h3>
+        <div className="chips timer-presets">
+          {[5, 10, 15, 30, 60].map((m) => (
+            <Chip key={m} active={minutes === m} onClick={() => setMinutes(m)}>{t.cook.presetMinutes(m)}</Chip>
+          ))}
+        </div>
         <div className="row gap-s">
           <Stepper value={minutes} onChange={setMinutes} label={t.cook.minutes} />
           <span className="servings-unit">{t.cook.minutes}</span>

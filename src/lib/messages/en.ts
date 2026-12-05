@@ -285,6 +285,7 @@ export const en: Messages = {
     toStep: 'Go to step',
     newTimer: 'Custom timer',
     minutes: 'minutes',
+    presetMinutes: (n: number) => `${n} min`,
     start: 'Start',
     noTimers: 'No timers yet. Tap a time in a step or start your own here.',
     foregroundHint: 'The alarm only rings while the app is open.',
