@@ -5,7 +5,7 @@ import { back, go } from '../lib/router.ts'
 import { Icon, Sheet } from '../components/ui.tsx'
 import { IngredientList, servingsMemory } from './RecipeView.tsx'
 import { useT } from '../lib/i18n.ts'
-import { splitDurations } from '../lib/durations.ts'
+import { splitDurations, timerName } from '../lib/durations.ts'
 import { TimeChip, TimerBar, TimerSheet } from '../components/timers.tsx'
 
 /** zuletzt gezeigter Schritt pro Rezept – wer den Kochmodus kurz verlässt, landet wieder dort.
@@ -109,7 +109,8 @@ export function CookMode({ id }: { id: string }) {
             {step.title && <div className="cook-section">{step.title}</div>}
             <p className="cook-text">
               {splitDurations(step.text).map((part, k) => typeof part === 'string' ? part : (
-                <TimeChip key={k} duration={part} recipeId={recipe.id} recipeName={recipe.name} step={i} onOpen={() => setTimersOpen(true)} />
+                <TimeChip key={k} duration={part} recipeId={recipe.id} recipeName={recipe.name} step={i}
+                  name={timerName(step.text, part)} onOpen={() => setTimersOpen(true)} />
               ))}
             </p>
           </>

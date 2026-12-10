@@ -10,8 +10,9 @@ import { go } from '../lib/router.ts'
 import { useT, type Messages } from '../lib/i18n.ts'
 import { Chip, Icon, Sheet, Stepper } from './ui.tsx'
 
+/** Name des Timers („Teig gehen lassen“, sonst „Schritt 3“ bzw. „Eigener Timer“), bei fremden Rezepten mit Rezeptname */
 function timerLabel(t: Messages, timer: Timer, recipeId?: string): string {
-  const own = timer.step !== undefined ? t.cook.timerStep(timer.step + 1) : t.cook.timerOwn
+  const own = timer.name || (timer.step !== undefined ? t.cook.timerStep(timer.step + 1) : t.cook.timerOwn)
   return recipeId && timer.recipeId !== recipeId ? `${timer.recipeName} · ${own}` : own
 }
 
@@ -21,11 +22,13 @@ function timeText(t: Messages, timer: Timer, now: number): string {
 }
 
 /** Zeitangabe im Schritttext: startet einen Timer, zeigt danach dessen Restzeit */
-export function TimeChip({ duration, recipeId, recipeName, step, onOpen }: {
+export function TimeChip({ duration, recipeId, recipeName, step, name, onOpen }: {
   duration: Duration
   recipeId: string
   recipeName: string
   step: number
+  /** Name des Timers aus dem Schritttext */
+  name: string
   onOpen: () => void
 }) {
   const t = useT()
@@ -47,7 +50,7 @@ export function TimeChip({ duration, recipeId, recipeName, step, onOpen }: {
     <button type="button" className="cook-time" aria-label={t.cook.startTimer(duration.text)}
       onClick={() => {
         primeAlarm()
-        startTimer({ recipeId, recipeName, seconds: duration.seconds, step, source })
+        startTimer({ recipeId, recipeName, seconds: duration.seconds, step, name, source })
       }}>
       <Icon name="clock" size={18} />{duration.text}
     </button>
@@ -101,7 +104,9 @@ export function TimerSheet({ open, onClose, recipeId, recipeName, onJump }: {
                 <div className="timer-row-main">
                   <span className="timer-row-time">{timeText(t, timer, now)}</span>
                   <span className="timer-row-label">
-                    {timerLabel(t, timer, recipeId)}{paused && ` · ${t.cook.paused}`}
+                    {timerLabel(t, timer, recipeId)}
+                    {timer.name && timer.step !== undefined && ` · ${t.cook.timerStep(timer.step + 1)}`}
+                    {paused && ` · ${t.cook.paused}`}
                   </span>
                 </div>
                 <div className="timer-row-actions">

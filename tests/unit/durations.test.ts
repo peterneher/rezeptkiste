@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { findDurations, formatClock, splitDurations } from '../../src/lib/durations.ts'
+import { findDurations, formatClock, splitDurations, timerName } from '../../src/lib/durations.ts'
 
 const secs = (text: string) => findDurations(text).map((d) => d.seconds)
 const texts = (text: string) => findDurations(text).map((d) => d.text)
+/** Namen aller Timer im Text, in Reihenfolge */
+const names = (text: string) => findDurations(text).map((d) => timerName(text, d))
 
 describe('findDurations', () => {
   it('erkennt Minuten, Stunden und Sekunden', () => {
@@ -105,5 +107,70 @@ describe('formatClock', () => {
     expect(formatClock(9 * 60_000 + 5_000)).toBe('9:05')
     expect(formatClock(3_723_000)).toBe('1:02:03')
     expect(formatClock(-500)).toBe('0:00')
+  })
+})
+
+describe('timerName', () => {
+  it('nimmt den Satz ohne die Zeitangabe', () => {
+    expect(names('Teig 2 Stunden gehen lassen.')).toEqual(['Teig gehen lassen'])
+    expect(names('Brötchen formen und 20 Minuten bei 200 °C backen.')).toEqual(['Brötchen formen und bei 200 °C backen'])
+    expect(names('Kartoffeln, Möhren und Sellerie 20 Minuten kochen.')).toEqual(['Kartoffeln, Möhren und Sellerie kochen'])
+    expect(names('Bake for 25 minutes until golden.')).toEqual(['Bake until golden'])
+  })
+
+  it('nur der Satz mit der Zeitangabe', () => {
+    expect(names('Ofen auf 200 °C vorheizen. Kuchen ca. 40 Min. backen. Auskühlen lassen.')).toEqual(['Kuchen backen'])
+    expect(names('Für die Sauce: Zwiebeln 5 Min. in Butter dünsten')).toEqual(['Zwiebeln in Butter dünsten'])
+    expect(names('Teig 40 Min. ruhen lassen. Danach ausrollen.')).toEqual(['Teig ruhen lassen'])
+    expect(names('Ofen vorheizen.\nTeig 1 Std. backen')).toEqual(['Teig backen'])
+  })
+
+  it('Abkürzungen beenden keinen Satz', () => {
+    expect(names('Gemüse, z. B. Möhren, ca. 10 Min. dünsten')).toEqual(['Gemüse, z. B. Möhren, dünsten'])
+    expect(names('Bei 180 °C ca. 25–30 Min. backen.')).toEqual(['Bei 180 °C backen'])
+  })
+
+  it('lässt Füllwörter um die Zeitangabe weg', () => {
+    expect(names('Nach 10 Minuten umrühren.')).toEqual(['Umrühren'])
+    expect(names('Für weitere ca. 5 Minuten köcheln lassen.')).toEqual(['Köcheln lassen'])
+    expect(names('10 Minuten lang kräftig rühren')).toEqual(['Kräftig rühren'])
+    expect(names('In den letzten 10 Minuten ohne Deckel garen.')).toEqual(['Ohne Deckel garen'])
+    expect(names('Im Ofen (ca. 20 Min.) goldbraun backen.')).toEqual(['Im Ofen goldbraun backen'])
+    expect(names('Dann 1 Stunde und 30 Minuten schmoren.')).toEqual(['Schmoren'])
+  })
+
+  it('mehrere Zeitangaben: jeweils der eigene Teilsatz', () => {
+    expect(names('Nudeln 10 Minuten kochen und die Sauce 5 Minuten köcheln lassen.'))
+      .toEqual(['Nudeln kochen', 'Die Sauce köcheln lassen'])
+    expect(names('Kartoffeln 20 Minuten kochen, abgießen und 5 Minuten ausdampfen lassen.'))
+      .toEqual(['Kartoffeln kochen', 'Abgießen und ausdampfen lassen'])
+  })
+
+  it('lange Sätze: Teilsatz, sonst gekürzt', () => {
+    expect(names('Den Teig abdecken und 1 Stunde an einem warmen Ort gehen lassen, bis er sich verdoppelt hat.'))
+      .toEqual(['An einem warmen Ort gehen lassen'])
+    expect(names('Das Fleisch scharf anbraten, herausnehmen und im Ofen bei 160 °C 2 Stunden schmoren.'))
+      .toEqual(['Herausnehmen und im Ofen bei 160 °C schmoren'])
+    // in der Mitte gekürzt – das Verb am Ende bleibt
+    expect(names('Den Teig zugedeckt an einem warmen Ort 1 Stunde gehen lassen, bis er sich verdoppelt hat.'))
+      .toEqual(['Den Teig … gehen lassen'])
+    expect(names('Die Nudeln in reichlich Salzwasser nach Packungsanweisung ca. 8–10 Minuten bissfest kochen.'))
+      .toEqual(['Die Nudeln … bissfest kochen'])
+    // Klammern fallen zuerst weg, dann vordere Teile bis zum Komma
+    expect(names('Alles 30 Minuten bei mittlerer Hitze ziehen lassen (dabei gelegentlich umrühren).'))
+      .toEqual(['Alles bei mittlerer Hitze ziehen lassen'])
+    expect(names('Mindestens 30 Minuten, besser über Nacht, im Kühlschrank ruhen lassen.'))
+      .toEqual(['Im Kühlschrank ruhen lassen'])
+  })
+
+  it('Aufzählungen trennen keine Teilsätze', () => {
+    expect(names('Zwiebeln, Möhren und Lauch 10 Minuten dünsten.')).toEqual(['Zwiebeln, Möhren und Lauch dünsten'])
+    expect(names('Zwiebeln, Knoblauch, Paprika und Zucchini in Olivenöl 5 Minuten anbraten.'))
+      .toEqual(['Paprika und Zucchini in Olivenöl anbraten'])
+  })
+
+  it('leer, wenn außer der Zeit nichts dasteht', () => {
+    expect(names('20 Minuten.')).toEqual([''])
+    expect(names('ca. 5 Min.')).toEqual([''])
   })
 })

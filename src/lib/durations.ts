@@ -115,6 +115,145 @@ export function splitDurations(text: string): (string | Duration)[] {
   return out
 }
 
+// ---------- Name eines Timers aus dem Schritttext ----------
+
+/** längster Timer-Name; was länger ist, wird in der Mitte auf SHORT_MAX gekürzt */
+const NAME_MAX = 45
+const SHORT_MAX = 32
+// Abkürzungen, nach denen ein Punkt keinen Satz beendet („ca. 20 Min.“, „z. B.“); einzelne Buchstaben ohnehin.
+// „Min.“/„Std.“ fehlen absichtlich: „… 40 Min. Danach …“ beendet den Satz.
+const ABBR = new Set(['ca', 'bzw', 'evtl', 'ggf', 'usw', 'etc', 'inkl', 'zzgl', 'mind', 'max', 'gr', 'pkg', 'el', 'tl', 'msp', 'nr', 'vgl', 'bspw', 'approx', 'tbsp', 'tsp', 'oz', 'lb', 'lbs'])
+// Füllwörter direkt vor der Zeitangabe: „für weitere ca. 10 Minuten“, „nach 5 Min.“, „for 25 minutes“
+const FILLER_END = /(^|[^\p{L}])(?:ca\.|circa|zirka|etwa|ungefähr|rund|knapp|mind\.|mindestens|max\.|maximal|höchstens|noch|nochmal|nochmals|weitere[nrs]?|für|nach|in|während|binnen|innerhalb|bis zu|letzten|ersten|den|die|der|about|approx\.|approximately|around|roughly|for|another|after|within|further|at least|up to|additional|the|last|first)\s*$/iu
+// Verbindungen am Anfang oder Ende, die nach dem Herauslösen übrig bleiben können
+const LINK_START = /^(?:und|and|oder|or|dann|then|anschließend|danach|nun|jetzt|now)\s+/i
+const LINK_END = /\s+(?:und|and|oder|or|dann|then)$/i
+// schwache Wörter, mit denen ein gekürzter Name nicht vor dem „…“ enden soll
+const WEAK = /^(?:an|in|im|am|auf|bei|mit|zu|zum|zur|den|dem|der|die|das|des|ein|eine|einem|einer|einen|und|oder|von|vom|aus|über|unter|bis|the|a|on|at|with|to|of|for|and|or|until)$/i
+
+/** Satzgrenzen (Index nach dem Satzzeichen) */
+function sentenceEnds(text: string): number[] {
+  const ends: number[] = []
+  for (const m of text.matchAll(/[.!?;:…](?=\s|$)|\n/g)) {
+    const i = m.index
+    if (m[0] === '.') {
+      const word = /(?:^|[^\p{L}°])(\p{L}+)$/u.exec(text.slice(0, i))?.[1]
+      if (word && (word.length === 1 || ABBR.has(word.toLowerCase()))) continue
+      // „ca. 20“, „Min. backen“: geht es klein oder mit Ziffer weiter, ist es kein Satzende
+      if (/^\s+[\p{Ll}\d]/u.test(text.slice(i + 1))) continue
+    }
+    ends.push(i + 1)
+  }
+  return ends
+}
+
+/** Bereich um [start, end) zwischen den nächsten Trennstellen (Treffer von `re`). Nach einem großgeschriebenen
+ *  Wort trennt ein Komma oder „und“ nur eine Aufzählung („Zwiebeln, Möhren und Lauch“), keine Teilsätze. */
+function around(text: string, start: number, end: number, re: RegExp): [number, number] {
+  let from = 0
+  let to = text.length
+  for (const m of text.matchAll(re)) {
+    if (/(?:^|\s)\p{Lu}\S*\s*$/u.test(text.slice(0, m.index)) && !/\s[–—-]\s/.test(m[0])) continue
+    if (m.index + m[0].length <= start) from = m.index + m[0].length
+    else if (m.index >= end) {
+      to = m.index
+      break
+    }
+  }
+  return [from, to]
+}
+
+function tidy(s: string): string {
+  s = s.replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').replace(/\s+([,.;:!?)])/g, '$1').replace(/\(\s+/g, '(')
+  let prev
+  do {
+    prev = s
+    s = s.replace(/^[\s,;:.!?–—-]+|[\s,;:.!?–—-]+$/g, '').replace(LINK_START, '').replace(LINK_END, '')
+  } while (s !== prev)
+  if (!/\p{L}{2}/u.test(s)) return ''
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+/** Text in [from, to) ohne die Zeitangaben darin samt Füllwörtern („nach 10 Minuten“, „10 Minuten lang“) */
+function withoutDurations(text: string, from: number, to: number, all: Duration[]): string {
+  let out = ''
+  let pos = from
+  for (const d of all) {
+    if (d.start < from || d.end > to) continue
+    out += text.slice(pos, d.start)
+    let prev
+    do {
+      prev = out
+      out = out.replace(FILLER_END, '$1')
+    } while (out !== prev)
+    out += ' '
+    pos = d.end
+    const lang = /^\s*(?:lang|long)(?!\p{L})/iu.exec(text.slice(pos, to))
+    if (lang) pos += lang[0].length
+  }
+  return tidy(out + text.slice(pos, to))
+}
+
+/** zu lange Namen kürzen – im Deutschen steht das Verb am Ende, also hinten nichts weglassen:
+ *  erst Klammern, dann vordere Teile bis zu einem Komma, sonst in der Mitte („Den Teig … gehen lassen“) */
+function shorten(s: string): string {
+  if (s.length <= NAME_MAX) return s
+  s = s.replace(/\s*\([^()]*\)/g, '')
+  if (s.length <= NAME_MAX) return s
+  const parts = s.split(', ')
+  for (let k = 1; k < parts.length; k++) {
+    const rest = parts.slice(k).join(', ')
+    if (rest.length <= NAME_MAX && rest.includes(' ')) return rest.charAt(0).toUpperCase() + rest.slice(1)
+  }
+  const words = s.split(' ')
+  let tailCount = Math.min(2, words.length - 1)
+  if (words.slice(-tailCount).join(' ').length > SHORT_MAX / 2) tailCount = 1
+  const tail = words.slice(-tailCount).join(' ')
+  if (tailCount < 1 || tail.length > SHORT_MAX - 4) return `${s.slice(0, SHORT_MAX - 1).trimEnd()}…`
+  const head: string[] = []
+  for (const w of words.slice(0, words.length - tailCount)) {
+    if ([...head, w].join(' ').length + tail.length + 3 > SHORT_MAX) break
+    head.push(w)
+  }
+  while (head.length > 1 && WEAK.test(head.at(-1)!)) head.pop()
+  return head.length ? `${head.join(' ').replace(/[,;:]$/, '')} … ${tail}` : tail
+}
+
+/**
+ * Name für einen Timer aus einer Zeitangabe im Schritt: der Satz drumherum ohne die Zeitangabe
+ * („Teig 2 Stunden gehen lassen.“ → „Teig gehen lassen“). Ist der Satz zu lang oder stehen darin
+ * weitere Zeitangaben, nur der Teilsatz (bis zum Komma, sonst bis „und“). Leer, wenn kein Text bleibt.
+ */
+export function timerName(text: string, d: Pick<Duration, 'start' | 'end'>): string {
+  const all = findDurations(text)
+  let from = 0
+  let to = text.length
+  for (const e of sentenceEnds(text)) {
+    if (e <= d.start) from = e
+    else if (e >= d.end) {
+      to = e
+      break
+    }
+  }
+  const clause = around(text, d.start, d.end, /,(?=\s)|\s[–—-]\s/g)
+  const part = around(text, d.start, d.end, /,(?=\s)|\s[–—-]\s|\s(?:und|and|dann|then|anschließend|danach|sowie)\s/gi)
+  const candidates = [
+    [from, to],
+    [Math.max(from, clause[0]), Math.min(to, clause[1])],
+    [Math.max(from, part[0]), Math.min(to, part[1])],
+  ]
+    .map(([a, b]) => ({
+      name: withoutDurations(text, a, b, all),
+      // keine weitere Zeitangabe im Bereich
+      alone: !all.some((o) => o.start !== d.start && o.start >= a && o.end <= b),
+    }))
+    .filter((c) => c.name)
+  const best = candidates.find((c) => c.alone && c.name.length <= NAME_MAX)
+    ?? candidates.findLast((c) => c.alone)
+    ?? candidates.at(-1)
+  return best ? shorten(best.name) : ''
+}
+
 /** Restzeit als Uhr: „9:05“, „1:02:03“ (aufgerundet auf volle Sekunden) */
 export function formatClock(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000))

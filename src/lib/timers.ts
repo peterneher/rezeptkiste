@@ -12,6 +12,8 @@ export interface Timer {
   recipeName: string
   /** Schritt im Kochmodus (ab 0); fehlt bei eigenen Timern */
   step?: number
+  /** Name aus dem Schritttext („Teig gehen lassen“); fehlt bei eigenen Timern und wenn außer der Zeit nichts dasteht */
+  name?: string
   /** Herkunft: welche Zeitangabe im Schritt den Timer gestartet hat („<Schritt>:<Position>“) */
   source?: string
   /** eingestellte Dauer in ms (wächst mit „+1 Min.“) */
@@ -81,13 +83,14 @@ const update = (id: string, fn: (t: Timer) => Timer) => set(timers.map((t) => (t
 
 let seq = 0
 
-export function startTimer(o: { recipeId: string; recipeName: string; seconds: number; step?: number; source?: string }): Timer {
+export function startTimer(o: { recipeId: string; recipeName: string; seconds: number; step?: number; name?: string; source?: string }): Timer {
   const ms = o.seconds * 1000
   const timer: Timer = {
     id: `${Date.now().toString(36)}-${(seq++).toString(36)}`,
     recipeId: o.recipeId,
     recipeName: o.recipeName,
     step: o.step,
+    name: o.name || undefined,
     source: o.source,
     totalMs: ms,
     endsAt: Date.now() + ms,
