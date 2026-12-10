@@ -1,8 +1,8 @@
 // Drei-Wege-Zusammenführung: Basis (letzter gemeinsamer Stand), lokal, entfernt.
 import type { Recipe } from '../model.ts'
 import { pantryKey } from '../pantry.ts'
+import { sameJson } from '../json.ts'
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Felder, die zusammen mit dem Repo abgeglichen werden */
 const RECIPE_FIELDS = [
@@ -42,9 +42,9 @@ export function mergeFields<T extends object>(base: T | undefined, local: T, rem
   const value = { ...local }
   const conflicts: string[] = []
   for (const k of keys) {
-    if (same(local[k], remote[k])) continue
-    if (base && same(local[k], base[k])) value[k] = remote[k]
-    else if (!(base && same(remote[k], base[k]))) conflicts.push(k)
+    if (sameJson(local[k], remote[k])) continue
+    if (base && sameJson(local[k], base[k])) value[k] = remote[k]
+    else if (!(base && sameJson(remote[k], base[k]))) conflicts.push(k)
   }
   return { value, conflicts }
 }
@@ -70,9 +70,9 @@ export function mergeById<T extends { id: string }>(base: T[], local: T[], remot
     const l = L.get(id)
     const r = R.get(id)
     if (l && r) {
-      if (same(l, r)) out.push(l)
-      else if (b && same(l, b)) out.push(r)
-      else if (b && same(r, b)) out.push(l)
+      if (sameJson(l, r)) out.push(l)
+      else if (b && sameJson(l, b)) out.push(r)
+      else if (b && sameJson(r, b)) out.push(l)
       else {
         // beide geändert: feldweise
         const m = mergeFields(b, l, r, new Set([...Object.keys(l), ...Object.keys(r)]) as Set<keyof T & string>)
@@ -81,10 +81,10 @@ export function mergeById<T extends { id: string }>(base: T[], local: T[], remot
       }
     } else if (l && !r) {
       // entfernt gelöscht: behalten nur, wenn lokal geändert oder neu
-      if (!b || !same(l, b)) out.push(l)
+      if (!b || !sameJson(l, b)) out.push(l)
     } else if (r && !l) {
       // lokal gelöscht: behalten nur, wenn entfernt geändert oder neu
-      if (!b || !same(r, b)) out.push(r)
+      if (!b || !sameJson(r, b)) out.push(r)
     }
   }
   return { value: out, conflicts }

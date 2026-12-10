@@ -150,7 +150,7 @@ export function CodeEntry({ code, onChange, valid, label, placeholder, invalidHi
       <button className="btn wide" onClick={() => setScanning(true)}><Icon name="camera" size={18} /> {t.sync.scanQr}</button>
       <label className="field">
         <span>{label}</span>
-        <textarea rows={3} value={code} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} spellCheck={false} />
+        <textarea className="code-input" rows={3} value={code} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} spellCheck={false} />
       </label>
       {code.trim() && !valid && <p className="hint warn-text">{invalidHint}</p>}
       {children}

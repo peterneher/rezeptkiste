@@ -12,7 +12,6 @@ import { Chip, ListRow, Rich, Sheet, toast } from './ui.tsx'
 import { CodeEntry, ConnectButton, ShareLinkPanel } from './shareLink.tsx'
 import { CollectionExportSheet } from './export.tsx'
 
-export { statusText }
 
 const TOKEN_HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/EINRICHTUNG.md'
 

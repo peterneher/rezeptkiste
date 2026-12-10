@@ -5,6 +5,7 @@ import { getLang, t } from './i18n.ts'
 import { stripNachBelieben } from './recipeImport.ts'
 import { parseAmount } from './amount.ts'
 import { httpUrl } from './url.ts'
+import { sameJson } from './json.ts'
 
 export { parseAmount }
 
@@ -261,7 +262,6 @@ export const EDITABLE = [
 
 export type EditableFields = Pick<Recipe, (typeof EDITABLE)[number]>
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * Nur die tatsächlich geänderten Felder auf den aktuellen Stand übertragen.
@@ -271,14 +271,14 @@ export function applyEdit(current: Recipe, before: EditableFields, after: Editab
   const next: Recipe = { ...current }
   const out = next as unknown as Record<string, unknown>
   for (const k of EDITABLE) {
-    if (same(before[k], after[k])) continue
+    if (sameJson(before[k], after[k])) continue
     if (after[k] === undefined) delete out[k]
     else out[k] = after[k]
   }
   return next
 }
 
-export const changedFields = (before: EditableFields, after: EditableFields) => EDITABLE.filter((k) => !same(before[k], after[k]))
+export const changedFields = (before: EditableFields, after: EditableFields) => EDITABLE.filter((k) => !sameJson(before[k], after[k]))
 
 /**
  * Bilder aus dem Formular auf den aktuellen Stand übertragen (wie applyEdit, drei Wege): Entfernte

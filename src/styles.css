@@ -828,7 +828,7 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
   width: 100%; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-s);
   background: var(--surface); color: var(--ink); font-size: 1rem; resize: vertical;
 }
-.field textarea { font-family: ui-monospace, monospace; font-size: .85rem; }
+.field .code-input { font-family: ui-monospace, monospace; font-size: .85rem; }
 .scanner { display: grid; gap: 12px; }
 .scanner video { width: 100%; border-radius: var(--radius); background: #000; aspect-ratio: 1; object-fit: cover; }
 .invite { display: grid; gap: 10px; justify-items: center; margin-top: 12px; }
@@ -883,7 +883,7 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 .editor .field small { font-size: .78rem; }
 .editor input, .editor textarea {
   width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-s);
-  background: var(--bg); color: var(--ink); font-size: 1rem; font-family: inherit;
+  background: var(--bg); color: var(--ink); font-size: 1rem;
 }
 .editor textarea { resize: vertical; field-sizing: content; min-height: 3.2em; line-height: 1.4; }
 .editor [aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
@@ -955,7 +955,7 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 /* Rezept aus Foto oder Text */
 .ai-form { display: grid; gap: 10px; }
 .ai-form .hint, .ai-form .field-error { margin: 0; }
-.ai-form textarea { font-family: inherit; font-size: .95rem; min-height: 9rem; }
+.ai-form textarea { font-size: .95rem; min-height: 9rem; }
 /* nebeneinander, bei schmalen Bildschirmen untereinander */
 .photo-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .photo-btns .btn { flex: 1 1 9rem; justify-content: center; }

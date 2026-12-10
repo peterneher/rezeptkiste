@@ -18,3 +18,6 @@ export const positive = (v: unknown, max: number) => (typeof v === 'number' && N
 /** Obergrenzen für Angaben der KI: Portionen bzw. Zeit in Minuten (zwei Wochen) */
 export const MAX_SERVINGS = 1000
 export const MAX_TIME_MIN = 60 * 24 * 14
+
+/** gleicher Inhalt (über JSON verglichen – Reihenfolge der Schlüssel zählt) */
+export const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)

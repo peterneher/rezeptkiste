@@ -6,7 +6,8 @@ import { go } from '../lib/router.ts'
 import { PALETTES, setTheme, useTheme } from '../lib/theme.ts'
 import { getLang, LANG_NAMES, messages, setLanguage, useLanguageSetting, useT, type LangSetting } from '../lib/i18n.ts'
 import { Icon, Rich, Segmented, Sheet, toast } from '../components/ui.tsx'
-import { CollectionSheet, ConnectSheet, statusText } from '../components/sync.tsx'
+import { CollectionSheet, ConnectSheet } from '../components/sync.tsx'
+import { statusText } from '../lib/syncStatus.ts'
 import { BringPanel } from '../components/bring.tsx'
 
 const ICONS = ['🏠', '❤️', '🎄', '🔥', '🥗', '🍰', '🌶️', '👵', '🧑‍🍳', '🏕️']

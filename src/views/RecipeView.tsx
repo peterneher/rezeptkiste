@@ -261,7 +261,7 @@ export function RecipeView({ id }: { id: string }) {
               onClick={() => { copyRecipeTo(recipe.id, c.id); setMenuOpen(false); toast(t.recipe.copiedTo(c.name)) }} />
           ))}
           {!readOnly && <ListRow icon="edit" label={t.recipe.edit} onClick={() => { setMenuOpen(false); go(`/r/${recipe.id}/bearbeiten`) }} />}
-          <ListRow icon="sparkle" label={<>{t.recipe.editAi} <small>{t.recipe.comingSoon}</small></>} disabled onClick={() => {}} />
+          <ListRow icon="sparkle" label={<>{t.recipe.editAi} <small>{t.recipe.comingSoon}</small></>} disabled />
           {!readOnly && (
             <ConfirmRow icon="trash" label={t.recipe.delete} confirmLabel={t.recipe.confirmDelete} danger
               onConfirm={() => { deleteRecipe(recipe.id); go('/'); toast(t.recipe.deleted) }} />

@@ -181,7 +181,7 @@ export function ListRow({ icon, label, sub, onClick, danger, disabled, busy }: {
   icon: IconName
   label: ReactNode
   sub?: string
-  onClick: () => void
+  onClick?: () => void
   danger?: boolean
   disabled?: boolean
   /** Spinner statt Icon, Zeile gesperrt */
