@@ -5,7 +5,8 @@ import {
   type BringLink, type BringList,
 } from '../lib/bring.ts'
 import { getBring, setBring, useBring } from '../lib/bringSettings.ts'
-import { addToShopping, getState, isReadOnly, markShoppingDone, useStore } from '../lib/store.ts'
+import { activeData, addToShopping, getState, isReadOnly, markShoppingDone, useStore } from '../lib/store.ts'
+import { pantryOf, splitPantry } from '../lib/pantry.ts'
 import {
   bringDirect, getSentVersion, shopIngredients, shopMessage, subscribeSent, wasSentToBring, type NewShoppingItem, type ShopResult,
 } from '../lib/shop.ts'
@@ -69,7 +70,13 @@ export function useShop() {
       setBusy(false)
     }
   }
-  return { shop, busy, direct, canShop: direct || !readOnly }
+  /** mehrere Zutaten einkaufen, ohne das, was man immer im Haus hat (Wasser, Salz …) */
+  const shopNeeded = (items: NewShoppingItem[]) => {
+    const { buy, skipped } = splitPantry(items, pantryOf(activeData(getState())))
+    if (!buy.length) return toast(messages().shop.allInPantry)
+    void shop(buy, messages().shop.items(buy.length), skipped)
+  }
+  return { shop, shopNeeded, busy, direct, canShop: direct || !readOnly }
 }
 
 /** Prüffunktion „Zutat dieses Rezepts schon an Bring gesendet?“, aktualisiert sich nach jedem Senden */

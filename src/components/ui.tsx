@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { imageUrl } from '../lib/store.ts'
-import { recipeEmoji, recipeHueShift } from '../lib/labels.ts'
+import { imageUrl, peekImageUrl } from '../lib/store.ts'
+import { createSignal } from '../lib/signal.ts'
+import { MEALS, mealLabel, recipeEmoji, recipeHueShift } from '../lib/labels.ts'
 import type { Recipe } from '../lib/model.ts'
 import { useT } from '../lib/i18n.ts'
 
@@ -89,6 +90,29 @@ export function Chip({ children, active, onClick, tone, removable }: {
   )
 }
 
+/** Auswahl der Mahlzeit (Frühstück, Mittagessen …) als Chips */
+export function MealPicker({ meal, onChange }: { meal: string; onChange: (meal: string) => void }) {
+  return (
+    <div className="chips">
+      {MEALS.map((m) => <Chip key={m} active={meal === m} onClick={() => onChange(m)}>{mealLabel(m)}</Chip>)}
+    </div>
+  )
+}
+
+// ---------- Escape-Taste ----------
+
+/** Escape ruft onEscape auf, solange active; der Listener bleibt dabei angemeldet, auch wenn onEscape bei jedem Rendern neu entsteht */
+export function useEscape(active: boolean, onEscape: () => void) {
+  const latest = useRef(onEscape)
+  useEffect(() => { latest.current = onEscape })
+  useEffect(() => {
+    if (!active) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') latest.current() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active])
+}
+
 // ---------- Sheet (von unten einfahrendes Panel) ----------
 
 export function Sheet({ open, onClose, title, children, footer }: {
@@ -98,16 +122,12 @@ export function Sheet({ open, onClose, title, children, footer }: {
   children: ReactNode
   footer?: ReactNode
 }) {
+  useEscape(open, onClose)
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    document.addEventListener('keydown', onKey)
     document.body.classList.add('no-scroll')
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.classList.remove('no-scroll')
-    }
-  }, [open, onClose])
+    return () => document.body.classList.remove('no-scroll')
+  }, [open])
   const t = useT()
   if (!open) return null
   return (
@@ -127,30 +147,67 @@ export function Sheet({ open, onClose, title, children, footer }: {
   )
 }
 
+// ---------- Zeilen in Menülisten (<ul className="list">) ----------
+
+export function ListRow({ icon, label, sub, onClick, danger, disabled, busy }: {
+  icon: IconName
+  label: ReactNode
+  sub?: string
+  onClick: () => void
+  danger?: boolean
+  disabled?: boolean
+  /** Spinner statt Icon, Zeile gesperrt */
+  busy?: boolean
+}) {
+  return (
+    <li>
+      <button type="button" className={danger ? 'list-row danger' : 'list-row'} onClick={onClick} disabled={disabled || busy} aria-busy={busy}>
+        {busy ? <span className="spinner" aria-hidden /> : <Icon name={icon} />}
+        {sub ? (
+          <span className="grow col">
+            <span>{label}</span>
+            <small>{sub}</small>
+          </span>
+        ) : <span className="grow">{label}</span>}
+      </button>
+    </li>
+  )
+}
+
+/** Zeile mit Rückfrage: der erste Tipp zeigt confirmLabel (rot), erst der zweite führt aus. Der Zustand lebt in der
+ *  Zeile – ein geschlossenes Sheet rendert nichts, beim nächsten Öffnen fängt sie also wieder von vorn an. */
+export function ConfirmRow({ icon, label, confirmLabel, onConfirm, danger }: {
+  icon: IconName
+  label: string
+  confirmLabel: string
+  onConfirm: () => void
+  /** schon vor der Rückfrage rot */
+  danger?: boolean
+}) {
+  const [armed, setArmed] = useState(false)
+  return armed
+    ? <ListRow icon={icon} label={confirmLabel} danger onClick={onConfirm} />
+    : <ListRow icon={icon} label={label} danger={danger} onClick={() => setArmed(true)} />
+}
+
 // ---------- Toast ----------
 
 let toastMsg: { text: string; key: number } | null = null
-const toastListeners = new Set<() => void>()
+const toastSignal = createSignal()
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
 export function toast(text: string) {
   toastMsg = { text, key: Date.now() }
-  toastListeners.forEach((l) => l())
+  toastSignal.emit()
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => {
     toastMsg = null
-    toastListeners.forEach((l) => l())
+    toastSignal.emit()
   }, 2600)
 }
 
 export function Toaster() {
-  const msg = useSyncExternalStore(
-    (l) => {
-      toastListeners.add(l)
-      return () => toastListeners.delete(l)
-    },
-    () => toastMsg,
-  )
+  const msg = useSyncExternalStore(toastSignal.subscribe, () => toastMsg)
   return (
     <div className="toast-wrap" aria-live="polite">
       {msg && <div key={msg.key} className="toast">{msg.text}</div>}
@@ -160,17 +217,21 @@ export function Toaster() {
 
 // ---------- Rezeptbild mit Platzhalter ----------
 
-export function RecipeImage({ recipe, className }: { recipe: Recipe; className?: string }) {
-  const key = recipe.images[0]
-  const [url, setUrl] = useState<string>()
+/** Adresse eines gespeicherten Bilds; schon geladene sofort (kein Platzhalter-Aufblitzen), sonst sobald gelesen */
+export function useImageUrl(key: string | undefined): string | undefined {
+  const [loaded, setLoaded] = useState<{ key: string; url?: string }>()
   useEffect(() => {
+    if (!key || peekImageUrl(key)) return
     let live = true
-    setUrl(undefined)
-    if (key) imageUrl(key).then((u) => live && setUrl(u))
-    return () => {
-      live = false
-    }
+    void imageUrl(key).then((url) => live && setLoaded({ key, url }))
+    return () => { live = false }
   }, [key])
+  if (!key) return undefined
+  return peekImageUrl(key) ?? (loaded?.key === key ? loaded.url : undefined)
+}
+
+export function RecipeImage({ recipe, className }: { recipe: Recipe; className?: string }) {
+  const url = useImageUrl(recipe.images[0])
   return (
     <div className={`recipe-img ${className ?? ''}`} style={{ '--hue-shift': recipeHueShift(recipe.id) } as React.CSSProperties}>
       {url ? <img src={url} alt="" loading="lazy" /> : <span className="recipe-emoji" aria-hidden="true">{recipeEmoji(recipe)}</span>}
@@ -181,12 +242,7 @@ export function RecipeImage({ recipe, className }: { recipe: Recipe; className?:
 // ---------- Mehrere Bilder: wischbare Galerie ----------
 
 function GallerySlide({ imageKey, label }: { imageKey: string; label: string }) {
-  const [url, setUrl] = useState<string>()
-  useEffect(() => {
-    let live = true
-    void imageUrl(imageKey).then((u) => live && setUrl(u))
-    return () => { live = false }
-  }, [imageKey])
+  const url = useImageUrl(imageKey)
   return <div className="gallery-slide" role="group" aria-roledescription="slide" aria-label={label}>{url && <img src={url} alt="" />}</div>
 }
 
