@@ -91,6 +91,13 @@ export function toBringItems(items: Pick<ShoppingItem, 'name' | 'amount' | 'unit
     })
 }
 
+// ---------- Rezept per Deeplink ----------
+
+/** Link, der ein Web-Rezept (Quelladresse) in der Bring-App öffnet – mit umgerechneten Portionen */
+export function bringRecipeDeeplink(recipeUrl: string, baseServings: number, servings: number): string {
+  return `https://api.getbring.com/rest/bringrecipes/deeplink?url=${encodeURIComponent(recipeUrl)}&source=web&baseQuantity=${baseServings}&requestedQuantity=${servings}`
+}
+
 // ---------- Anfragen an den Worker ----------
 
 /** eigene Meldungen: Fehlertext der Bring-Server durchreichen (ein 404 heißt hier nicht „Worker veraltet“) */

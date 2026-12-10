@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { bringLink, decodeBring, encodeBring, normalizeWorkerUrl, toBringItems, type BringLink } from '../../src/lib/bring.ts'
+import { bringLink, bringRecipeDeeplink, decodeBring, encodeBring, normalizeWorkerUrl, toBringItems, type BringLink } from '../../src/lib/bring.ts'
 import { decodeInvite, encodeInvite } from '../../src/lib/sync/invite.ts'
 // @ts-expect-error – reines JavaScript ohne Typen
 import { buildCatalog, handle, matchArticle, mergeSpec, _resetSession } from '../../bring-proxy/worker.js'
@@ -62,6 +62,14 @@ describe('toBringItems', () => {
       { name: 'Eier', spec: '3' },
       { name: 'Salz', spec: '' },
     ])
+  })
+})
+
+describe('bringRecipeDeeplink', () => {
+  it('Quelladresse kodiert, Portionen umgerechnet', () => {
+    expect(bringRecipeDeeplink('https://www.chefkoch.de/rezepte/123/Kuchen.html?a=1&b=2', 4, 6)).toBe(
+      'https://api.getbring.com/rest/bringrecipes/deeplink?url=https%3A%2F%2Fwww.chefkoch.de%2Frezepte%2F123%2FKuchen.html%3Fa%3D1%26b%3D2&source=web&baseQuantity=4&requestedQuantity=6',
+    )
   })
 })
 
