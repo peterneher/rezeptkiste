@@ -128,6 +128,10 @@ describe('timerName', () => {
   it('Abkürzungen beenden keinen Satz', () => {
     expect(names('Gemüse, z. B. Möhren, ca. 10 Min. dünsten')).toEqual(['Gemüse, z. B. Möhren, dünsten'])
     expect(names('Bei 180 °C ca. 25–30 Min. backen.')).toEqual(['Bei 180 °C backen'])
+    expect(names('Die 2. Hälfte 10 Minuten mitkochen.')).toEqual(['Die 2. Hälfte mitkochen'])
+    expect(names('Mit 1 Pck. Vanillezucker 30 Min. ziehen lassen.')).toEqual(['Mit 1 Pck. Vanillezucker ziehen lassen'])
+    // Spanne mit Gedankenstrich trennt nichts
+    expect(names('Kartoffeln schälen und 20 – 25 Minuten kochen.')).toEqual(['Kartoffeln schälen und kochen'])
   })
 
   it('lässt Füllwörter um die Zeitangabe weg', () => {
@@ -137,9 +141,22 @@ describe('timerName', () => {
     expect(names('In den letzten 10 Minuten ohne Deckel garen.')).toEqual(['Ohne Deckel garen'])
     expect(names('Im Ofen (ca. 20 Min.) goldbraun backen.')).toEqual(['Im Ofen goldbraun backen'])
     expect(names('Dann 1 Stunde und 30 Minuten schmoren.')).toEqual(['Schmoren'])
+    expect(names('Von beiden Seiten je 3 Minuten braten.')).toEqual(['Von beiden Seiten braten'])
+    expect(names('Im Kühlschrank über Nacht oder mindestens 8 Stunden marinieren.')).toEqual(['Im Kühlschrank über Nacht marinieren'])
+    expect(names('Bake in the oven for 30 minutes or until golden brown.')).toEqual(['Bake in the oven until golden brown'])
   })
 
-  it('mehrere Zeitangaben: jeweils der eigene Teilsatz', () => {
+  it('mehrere Zeitangaben: jeweils der eigene Teilsatz, nie zwei gleiche Namen', () => {
+    const cases: [string, string[]][] = [
+      ['Den Reis 20 Minuten im Ofen, das Gemüse 10 Minuten in der Pfanne garen.', ['Den Reis im Ofen', 'Das Gemüse in der Pfanne garen']],
+      ['Zuerst 5 Minuten bei starker Hitze, dann 20 Minuten bei schwacher Hitze köcheln.', ['Zuerst bei starker Hitze', 'Bei schwacher Hitze köcheln']],
+      ['Die Kartoffeln 20 Minuten und die Möhren 10 Minuten kochen.', ['Die Kartoffeln', 'Die Möhren kochen']],
+      ['Fleisch anbraten (ca. 5 Min.), dann 1 Std. schmoren.', ['Fleisch anbraten', 'Schmoren']],
+      ['Bei Umluft 160 °C 20 Min., bei Ober-/Unterhitze 180 °C 25 Min. backen.', ['Bei Umluft 160 °C', 'Bei Ober-/Unterhitze 180 °C backen']],
+      // nicht zu trennen: lieber „Schritt N“ als zweimal derselbe Name
+      ['Teig 10 Min. kneten 5 Min. ruhen lassen.', ['', '']],
+    ]
+    for (const [text, expected] of cases) expect(names(text), text).toEqual(expected)
     expect(names('Nudeln 10 Minuten kochen und die Sauce 5 Minuten köcheln lassen.'))
       .toEqual(['Nudeln kochen', 'Die Sauce köcheln lassen'])
     expect(names('Kartoffeln 20 Minuten kochen, abgießen und 5 Minuten ausdampfen lassen.'))
@@ -150,12 +167,15 @@ describe('timerName', () => {
     expect(names('Den Teig abdecken und 1 Stunde an einem warmen Ort gehen lassen, bis er sich verdoppelt hat.'))
       .toEqual(['An einem warmen Ort gehen lassen'])
     expect(names('Das Fleisch scharf anbraten, herausnehmen und im Ofen bei 160 °C 2 Stunden schmoren.'))
-      .toEqual(['Herausnehmen und im Ofen bei 160 °C schmoren'])
+      .toEqual(['Im Ofen bei 160 °C schmoren'])
     // in der Mitte gekürzt – das Verb am Ende bleibt
     expect(names('Den Teig zugedeckt an einem warmen Ort 1 Stunde gehen lassen, bis er sich verdoppelt hat.'))
       .toEqual(['Den Teig … gehen lassen'])
     expect(names('Die Nudeln in reichlich Salzwasser nach Packungsanweisung ca. 8–10 Minuten bissfest kochen.'))
       .toEqual(['Die Nudeln … bissfest kochen'])
+    // schon das erste Wort zu lang: nur das Ende, großgeschrieben
+    expect(names('Schweinefiletmedaillons in der heißen Pfanne von beiden Seiten je 3 Minuten scharf anbraten.'))
+      .toEqual(['Scharf anbraten'])
     // Klammern fallen zuerst weg, dann vordere Teile bis zum Komma
     expect(names('Alles 30 Minuten bei mittlerer Hitze ziehen lassen (dabei gelegentlich umrühren).'))
       .toEqual(['Alles bei mittlerer Hitze ziehen lassen'])
@@ -165,12 +185,16 @@ describe('timerName', () => {
 
   it('Aufzählungen trennen keine Teilsätze', () => {
     expect(names('Zwiebeln, Möhren und Lauch 10 Minuten dünsten.')).toEqual(['Zwiebeln, Möhren und Lauch dünsten'])
+    expect(names('Die Zwiebeln, den Knoblauch und die Möhren 10 Min. dünsten.')).toEqual(['Den Knoblauch und die Möhren dünsten'])
     expect(names('Zwiebeln, Knoblauch, Paprika und Zucchini in Olivenöl 5 Minuten anbraten.'))
-      .toEqual(['Paprika und Zucchini in Olivenöl anbraten'])
+      .toEqual(['Zwiebeln, Knoblauch … anbraten'])
   })
 
   it('leer, wenn außer der Zeit nichts dasteht', () => {
     expect(names('20 Minuten.')).toEqual([''])
     expect(names('ca. 5 Min.')).toEqual([''])
+    expect(names('Dann noch 2 Minuten.')).toEqual([''])
+    expect(names('Und nochmal 5 Minuten.')).toEqual([''])
+    expect(names('Then another 5 minutes.')).toEqual([''])
   })
 })
