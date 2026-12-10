@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Plan } from '../../src/lib/model.ts'
 import {
-  addPlanEntry, insertPlanEntry, movePlanEntry, removePlanEntry, swapPlanEntries, updatePlanEntry,
+  addPlanEntry, dayAt, insertPlanEntry, movePlanEntry, removePlanEntry, swapPlanEntries, updatePlanEntry,
 } from '../../src/lib/plan.ts'
 
 const plan = (): Plan => ({
@@ -182,5 +182,29 @@ describe('updatePlanEntry', () => {
   it('legt für einen unbekannten Tag keinen leeren Tag an', () => {
     const p = updatePlanEntry(plan(), { date: '2026-12-09', id: 'p1' }, { servings: 6 })
     expect('2026-12-09' in p).toBe(false)
+  })
+})
+
+describe('dayAt', () => {
+  const days = [
+    { date: '2026-11-30', top: 100, bottom: 200 },
+    { date: '2026-12-01', top: 210, bottom: 300 },
+  ]
+
+  it('findet den Tag unter dem Finger', () => {
+    expect(dayAt(days, 100)).toBe('2026-11-30')
+    expect(dayAt(days, 199)).toBe('2026-11-30')
+    expect(dayAt(days, 250)).toBe('2026-12-01')
+  })
+
+  it('über dem ersten und unter dem letzten Tag zählt dieser', () => {
+    expect(dayAt(days, 0)).toBe('2026-11-30')
+    expect(dayAt(days, 300)).toBe('2026-12-01')
+    expect(dayAt(days, 5000)).toBe('2026-12-01')
+  })
+
+  it('in einer Lücke zwischen zwei Tagen kein Ziel', () => {
+    expect(dayAt(days, 205)).toBeUndefined()
+    expect(dayAt([], 5)).toBeUndefined()
   })
 })

@@ -90,3 +90,24 @@ export function swapPlanEntries(plan: Plan, a: PlanRef, b: PlanRef): Plan {
   out[b.date] = plan[b.date].map((e) => (e.id === b.id ? ea : e))
   return out
 }
+
+/** Lage eines Tages beim Ziehen (Seitenkoordinaten, gemessen beim Start) */
+export interface DayBox {
+  date: string
+  top: number
+  bottom: number
+}
+
+/**
+ * Tag unter der Höhe y (Finger beim Ziehen, Seitenkoordinaten). Über dem ersten bzw. unter dem letzten
+ * Tag zählt dieser; in einer Lücke zwischen zwei Tagen undefined – das Ziel bleibt dann, wo es war.
+ */
+export function dayAt(days: readonly DayBox[], y: number): string | undefined {
+  const hit = days.find((d) => y >= d.top && y < d.bottom)
+  if (hit) return hit.date
+  const first = days[0]
+  const last = days[days.length - 1]
+  if (first && y < first.top) return first.date
+  if (last && y >= last.bottom) return last.date
+  return undefined
+}
