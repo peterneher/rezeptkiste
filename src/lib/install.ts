@@ -1,5 +1,6 @@
 // Installationshilfe: erkennt Gerät/Browser und fängt den Installations-Dialog ab
 import { useSyncExternalStore } from 'react'
+import { createSignal } from './signal.ts'
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -7,8 +8,8 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 let deferred: BeforeInstallPromptEvent | null = null
-const listeners = new Set<() => void>()
-const notify = () => listeners.forEach((l) => l())
+const { subscribe, emit: notify } = createSignal()
+const getDeferred = () => deferred
 
 // Chrome, Edge, Samsung Internet (Android/PC) bieten einen eigenen Installationsdialog an
 if (typeof window !== 'undefined') {
@@ -24,13 +25,7 @@ if (typeof window !== 'undefined') {
 }
 
 export function useInstallPrompt() {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    () => deferred,
-  )
+  return useSyncExternalStore(subscribe, getDeferred)
 }
 
 export async function promptInstall() {

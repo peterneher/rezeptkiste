@@ -19,11 +19,23 @@ const labelled = <K extends string>(icons: Record<K, string>, names: () => Recor
 export const DIET_LABELS = labelled(DIET_ICONS, () => t().labels.diets)
 export const ALLERGEN_LABELS = labelled(ALLERGEN_ICONS, () => t().labels.allergens)
 
+/** „🌱 Vegan“ – Symbol und Name */
+export const dietLabel = (d: Diet) => `${DIET_LABELS[d].icon} ${DIET_LABELS[d].name}`
+/** „🥜 Erdnüsse“ – Symbol und Name */
+export const allergenLabel = (a: Allergen) => `${ALLERGEN_LABELS[a].icon} ${ALLERGEN_LABELS[a].name}`
+
 export const difficultyLabel = (d: Difficulty) => t().labels.difficulty[d]
 
 /** Name einer Mahlzeit im Wochenplan; gespeichert wird der deutsche Name (siehe docs/FORMAT.md) */
 export const mealLabel = (meal: string) => t().labels.meals[meal] ?? meal
 export const MEALS = ['Frühstück', 'Mittagessen', 'Abendessen', 'Snack']
+/** vorausgewählte Mahlzeit beim Planen */
+export const DEFAULT_MEAL = 'Abendessen'
+/** Reihenfolge der Mahlzeiten an einem Tag; unbekannte zuletzt */
+export function mealOrder(meal: string) {
+  const i = MEALS.indexOf(meal)
+  return i < 0 ? 99 : i
+}
 
 export function formatTime(min?: number) {
   if (!min) return ''
@@ -33,19 +45,21 @@ export function formatTime(min?: number) {
   return m ? `${h} h ${m} min` : `${h} h`
 }
 
+/** Stichwort → Emoji; das erste passende gewinnt */
+const EMOJI_RULES: [RegExp, string][] = [
+  [/pizza/, '🍕'], [/burger/, '🍔'], [/sushi|japanisch/, '🍣'], [/pasta|nudel|lasagne|spaghetti/, '🍝'],
+  [/curry|indisch/, '🍛'], [/suppe|eintopf/, '🍲'], [/salat/, '🥗'], [/fisch|lachs|meeresfr/, '🐟'],
+  [/hähnchen|huhn|chicken/, '🍗'], [/rind|steak|lamm|wild/, '🥩'], [/hack|schwein/, '🍖'],
+  [/käsekuchen|cheesecake|kuchen|torte/, '🍰'], [/brot|brötchen|bun|zopf|toast/, '🍞'],
+  [/waffel|pfannkuchen|frühstück/, '🥞'], [/dessert|süß|schoko/, '🍮'], [/sauce|dip|pesto/, '🥣'],
+  [/reis|bowl/, '🍚'], [/mexikan|taco|fajita/, '🌮'], [/kartoffel/, '🥔'], [/pilz/, '🍄'],
+  [/ei\b|eier/, '🍳'], [/gemüse|vegan|vegetar/, '🥦'], [/snack/, '🥨'],
+]
+
 /** Emoji als Platzhalter-Bild, abgeleitet aus Tags/Kategorie */
 export function recipeEmoji(r: { tags: string[]; category?: string; name: string }) {
   const hay = [...r.tags, r.category ?? '', r.name].join(' ').toLowerCase()
-  const map: [RegExp, string][] = [
-    [/pizza/, '🍕'], [/burger/, '🍔'], [/sushi|japanisch/, '🍣'], [/pasta|nudel|lasagne|spaghetti/, '🍝'],
-    [/curry|indisch/, '🍛'], [/suppe|eintopf/, '🍲'], [/salat/, '🥗'], [/fisch|lachs|meeresfr/, '🐟'],
-    [/hähnchen|huhn|chicken/, '🍗'], [/rind|steak|lamm|wild/, '🥩'], [/hack|schwein/, '🍖'],
-    [/käsekuchen|cheesecake|kuchen|torte/, '🍰'], [/brot|brötchen|bun|zopf|toast/, '🍞'],
-    [/waffel|pfannkuchen|frühstück/, '🥞'], [/dessert|süß|schoko/, '🍮'], [/sauce|dip|pesto/, '🥣'],
-    [/reis|bowl/, '🍚'], [/mexikan|taco|fajita/, '🌮'], [/kartoffel/, '🥔'], [/pilz/, '🍄'],
-    [/ei\b|eier/, '🍳'], [/gemüse|vegan|vegetar/, '🥦'], [/snack/, '🥨'],
-  ]
-  return map.find(([re]) => re.test(hay))?.[1] ?? '🍽️'
+  return EMOJI_RULES.find(([re]) => re.test(hay))?.[1] ?? '🍽️'
 }
 
 /** stabile Farbton-Verschiebung pro Rezept (−30…30°) um den Grundton des Farbthemas (für Platzhalter) */

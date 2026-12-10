@@ -2,13 +2,14 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { del, get, set } from 'idb-keyval'
 import type { BringLink } from './bring.ts'
+import { createSignal } from './signal.ts'
 
 const KEY = 'bring'
 /** undefined = noch nicht geladen, null = nicht eingerichtet */
 let current: BringLink | null | undefined
 let loading: Promise<void> | undefined
-const listeners = new Set<() => void>()
-const emit = () => listeners.forEach((l) => l())
+const { subscribe, emit } = createSignal()
+const getCurrent = () => current
 
 function load() {
   loading ??= get(KEY)
@@ -34,11 +35,5 @@ export async function setBring(b: BringLink | null) {
 
 export function useBring(): BringLink | null | undefined {
   useEffect(() => void load(), [])
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    () => current,
-  )
+  return useSyncExternalStore(subscribe, getCurrent)
 }

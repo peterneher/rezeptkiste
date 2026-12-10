@@ -1,12 +1,23 @@
 // Zutaten aus Rezepten einkaufen: auf die Einkaufsliste der Rezeptkiste oder –
 // wenn unter Mehr → Bring! eingestellt – direkt an die Bring-Liste.
 import { BringError, sendToBring, toBringItems, type BringLink } from './bring.ts'
-import type { ShoppingItem } from './model.ts'
+import { allIngredients, type Ingredient, type Recipe, type ShoppingItem } from './model.ts'
 import { t } from './i18n.ts'
+import { createSignal } from './signal.ts'
 
 export type NewShoppingItem = Omit<ShoppingItem, 'id' | 'done'>
 
 export const norm = (s?: string) => (s ?? '').trim().toLowerCase()
+
+/** Zutaten eines Rezepts zum Einkaufen, Mengen mit factor umgerechnet; only: nur diese eine Zutat */
+export function recipeShoppingItems(recipe: Pick<Recipe, 'id' | 'ingredients'>, factor: number, only?: Ingredient): NewShoppingItem[] {
+  return (only ? [only] : allIngredients(recipe)).map((i) => ({
+    name: i.name,
+    amount: i.amount != null ? i.amount * factor : undefined,
+    unit: i.unit,
+    recipes: [recipe.id],
+  }))
+}
 
 /** kg -> g und l -> ml, damit sich gleiche Zutaten zusammenfassen lassen */
 function baseUnit<T extends { amount?: number; unit?: string }>(it: T): T {
@@ -79,7 +90,7 @@ export async function shopIngredients(items: NewShoppingItem[], d: ShopDeps): Pr
 
 const sent = new Map<string, Set<string>>()
 let sentVersion = 0
-const sentListeners = new Set<() => void>()
+const sentChanged = createSignal()
 const key = norm
 
 export function markSentToBring(items: NewShoppingItem[]) {
@@ -90,15 +101,12 @@ export function markSentToBring(items: NewShoppingItem[]) {
     }
   }
   sentVersion++
-  sentListeners.forEach((l) => l())
+  sentChanged.emit()
 }
 
 export const wasSentToBring = (recipeId: string, name: string) => !!sent.get(recipeId)?.has(key(name))
 
-export function subscribeSent(l: () => void) {
-  sentListeners.add(l)
-  return () => { sentListeners.delete(l) }
-}
+export const subscribeSent = sentChanged.subscribe
 export const getSentVersion = () => sentVersion
 
 /** Meldung für den Toast; what z.B. "5 Zutaten" oder "Mehl" */

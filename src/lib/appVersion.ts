@@ -2,6 +2,7 @@
 // mit version.json auf dem Server (wird nie vom Service Worker zwischengespeichert).
 import { useSyncExternalStore } from 'react'
 import { locale } from './i18n.ts'
+import { createSignal } from './signal.ts'
 
 export interface BuildInfo {
   /** Version aus package.json */
@@ -59,22 +60,16 @@ export const commitUrl =(commit: string) => `${REPO_URL}/commit/${commit}`
 
 let state: UpdateState = { status: 'idle' }
 let registration: ServiceWorkerRegistration | undefined
-const listeners = new Set<() => void>()
+const changed = createSignal()
 const setState = (s: UpdateState) => {
   state = s
-  listeners.forEach((l) => l())
+  changed.emit()
 }
 
 export const getUpdateState = () => state
 
 export function useUpdateState() {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    getUpdateState,
-  )
+  return useSyncExternalStore(changed.subscribe, getUpdateState)
 }
 
 /** Vom Service Worker (main.tsx) gesetzt; ohne SW wird nur neu geladen */

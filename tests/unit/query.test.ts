@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fixture from '../fixtures/legacy-export.json'
 import { convertLegacy } from '../../src/lib/legacyImport.ts'
-import { matches, sortRecipes, tagCounts } from '../../src/lib/query.ts'
+import { matches, SORT_KEYS, sortRecipes, tagCounts, toggleFilterValue, toggleIn } from '../../src/lib/query.ts'
 import type { Filters } from '../../src/lib/store.ts'
 
 const recipes = fixture.recipes.map(convertLegacy)
@@ -58,5 +58,64 @@ describe('Sortierung', () => {
 describe('tagCounts', () => {
   it('zählt Tags absteigend', () => {
     expect(tagCounts(recipes)[0]).toEqual(['Schnell', 2])
+  })
+})
+
+describe('Suche mit gemerktem Suchtext', () => {
+  it('liefert bei wechselnder Suche jeweils das Richtige', () => {
+    expect(names({}, 'pesto')).toEqual(['Schnelles Pesto'])
+    expect(names({}, 'kokosmilch')).toEqual(['Linsencurry'])
+    expect(names({}, 'pesto')).toEqual(['Schnelles Pesto'])
+    expect(names({}, '  ')).toHaveLength(recipes.length)
+  })
+
+  it('ein geändertes Rezept (neues Objekt) wird mit seinem neuen Inhalt durchsucht', () => {
+    const r = recipes[0]
+    expect(matches(r, none(), 'zzzneu')).toBe(false)
+    const changed = { ...r, tags: [...r.tags, 'zzzNeu'] }
+    expect(matches(changed, none(), 'zzzneu')).toBe(true)
+    expect(matches(r, none(), 'zzzneu')).toBe(false)
+  })
+})
+
+describe('Sortier-Schlüssel', () => {
+  it('jeder Schlüssel sortiert', () => {
+    for (const k of SORT_KEYS) expect(sortRecipes(recipes, k, 0.5)).toHaveLength(recipes.length)
+  })
+})
+
+describe('toggleFilterValue', () => {
+  it('Listen: Wert ergänzen bzw. entfernen', () => {
+    const f = toggleFilterValue(none(), 'tags', 'Schnell')
+    expect(f.tags).toEqual(['Schnell'])
+    expect(toggleFilterValue(f, 'tags', 'Curry').tags).toEqual(['Schnell', 'Curry'])
+    expect(toggleFilterValue(f, 'tags', 'Schnell').tags).toEqual([])
+    expect(toggleFilterValue(none(), 'diet', 'vegan').diet).toEqual(['vegan'])
+    expect(toggleFilterValue({ ...none(), without: ['nuts', 'milk'] }, 'without', 'nuts').without).toEqual(['milk'])
+  })
+
+  it('einzelne Werte: setzen, ersetzen oder – bei gleichem Wert – entfernen', () => {
+    const f = toggleFilterValue(none(), 'maxTime', 30)
+    expect(f.maxTime).toBe(30)
+    expect(toggleFilterValue(f, 'maxTime', 45).maxTime).toBe(45)
+    expect(toggleFilterValue(f, 'maxTime', 30).maxTime).toBeUndefined()
+    expect(toggleFilterValue(none(), 'category', 'Backen').category).toBe('Backen')
+    expect(toggleFilterValue({ ...none(), difficulty: 2 }, 'difficulty', 2).difficulty).toBeUndefined()
+  })
+
+  it('lässt die übrigen Filter und den Ausgangswert unverändert', () => {
+    const f0: Filters = { ...none(), tags: ['Schnell'], maxTime: 30 }
+    const f = toggleFilterValue(f0, 'category', 'Backen')
+    expect(f).toEqual({ ...f0, category: 'Backen' })
+    expect(f0.category).toBeUndefined()
+  })
+})
+
+describe('toggleIn', () => {
+  it('schaltet einen Wert in der Liste um, ohne sie zu verändern', () => {
+    const l = ['a', 'b']
+    expect(toggleIn(l, 'a')).toEqual(['b'])
+    expect(toggleIn(l, 'c')).toEqual(['a', 'b', 'c'])
+    expect(l).toEqual(['a', 'b'])
   })
 })

@@ -1,4 +1,4 @@
-// Wochenplan: Einträge zwischen Tagen verschieben und tauschen.
+// Wochenplan: Einträge anlegen, ändern, entfernen, zwischen Tagen verschieben und tauschen.
 // Die id bleibt erhalten – innerhalb einer Woche erkennt der Abgleich das als Änderung statt als
 // Löschen + Neu. Über Wochengrenzen (eigene Dateien) ist es Löschen + Neu; ändert ein anderes Gerät
 // den Eintrag gleichzeitig, kann er danach doppelt im Plan stehen (selten, von Hand löschbar).
@@ -16,6 +16,25 @@ const findEntry = (plan: Plan, ref: PlanRef) => plan[ref.date]?.find((e) => e.id
 function setDay(plan: Plan, date: string, list: PlanEntry[]) {
   if (list.length) plan[date] = list
   else delete plan[date]
+}
+
+/** Eintrag hinten an einen Tag anhängen */
+export function addPlanEntry(plan: Plan, date: string, entry: PlanEntry): Plan {
+  return { ...plan, [date]: [...(plan[date] ?? []), entry] }
+}
+
+/** Eintrag entfernen; ein danach leerer Tag verschwindet */
+export function removePlanEntry(plan: Plan, ref: PlanRef): Plan {
+  const out = { ...plan }
+  setDay(out, ref.date, (plan[ref.date] ?? []).filter((e) => e.id !== ref.id))
+  return out
+}
+
+/** Eintrag ändern (z. B. Portionen) */
+export function updatePlanEntry(plan: Plan, ref: PlanRef, patch: Partial<PlanEntry>): Plan {
+  const out = { ...plan }
+  setDay(out, ref.date, (plan[ref.date] ?? []).map((e) => (e.id === ref.id ? { ...e, ...patch } : e)))
+  return out
 }
 
 /** Eintrag an einen anderen Tag hängen (Mahlzeit und Portionen bleiben) */

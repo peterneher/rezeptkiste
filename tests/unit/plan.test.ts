@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Plan } from '../../src/lib/model.ts'
-import { insertPlanEntry, movePlanEntry, swapPlanEntries } from '../../src/lib/plan.ts'
+import {
+  addPlanEntry, insertPlanEntry, movePlanEntry, removePlanEntry, swapPlanEntries, updatePlanEntry,
+} from '../../src/lib/plan.ts'
 
 const plan = (): Plan => ({
   '2026-11-30': [
@@ -131,5 +133,54 @@ describe('insertPlanEntry', () => {
     const p0 = week('A', 'B')
     expect(insertPlanEntry(p0, { date: D[0], id: 'A' }, D[0])).toBe(p0)
     expect(insertPlanEntry(p0, { date: D[0], id: 'x' }, D[1])).toBe(p0)
+  })
+})
+
+describe('addPlanEntry', () => {
+  it('hängt hinten an, auch an einen neuen Tag, ohne den Ausgangsplan zu ändern', () => {
+    const p0 = plan()
+    const before = structuredClone(p0)
+    const p = addPlanEntry(p0, '2026-12-01', { id: 'p4', meal: 'Frühstück', text: 'Müsli' })
+    expect(p['2026-12-01'].map((e) => e.id)).toEqual(['p3', 'p4'])
+    expect(addPlanEntry(p0, '2026-12-05', { id: 'p5', meal: 'Snack', text: 'Obst' })['2026-12-05']).toEqual([
+      { id: 'p5', meal: 'Snack', text: 'Obst' },
+    ])
+    expect(p0).toEqual(before)
+  })
+})
+
+describe('removePlanEntry', () => {
+  it('entfernt den Eintrag; ein leerer Tag verschwindet', () => {
+    const p0 = plan()
+    const before = structuredClone(p0)
+    const p = removePlanEntry(p0, { date: '2026-11-30', id: 'p1' })
+    expect(p['2026-11-30']).toEqual([{ id: 'p2', meal: 'Mittagessen', text: 'Reste' }])
+    const q = removePlanEntry(p0, { date: '2026-12-01', id: 'p3' })
+    expect('2026-12-01' in q).toBe(false)
+    expect(p0).toEqual(before)
+  })
+
+  it('unbekannte Einträge und Tage ändern nichts am Inhalt', () => {
+    expect(removePlanEntry(plan(), { date: '2026-11-30', id: 'xx' })).toEqual(plan())
+    expect(removePlanEntry(plan(), { date: '2026-12-09', id: 'p1' })).toEqual(plan())
+  })
+})
+
+describe('updatePlanEntry', () => {
+  it('ändert nur den gewählten Eintrag', () => {
+    const p0 = plan()
+    const before = structuredClone(p0)
+    const p = updatePlanEntry(p0, { date: '2026-11-30', id: 'p1' }, { servings: 6 })
+    expect(p['2026-11-30']).toEqual([
+      { id: 'p1', meal: 'Abendessen', recipe: 'curry', servings: 6 },
+      { id: 'p2', meal: 'Mittagessen', text: 'Reste' },
+    ])
+    expect(p['2026-12-01']).toBe(p0['2026-12-01'])
+    expect(p0).toEqual(before)
+  })
+
+  it('legt für einen unbekannten Tag keinen leeren Tag an', () => {
+    const p = updatePlanEntry(plan(), { date: '2026-12-09', id: 'p1' }, { servings: 6 })
+    expect('2026-12-09' in p).toBe(false)
   })
 })

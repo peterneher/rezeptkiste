@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { BringError, type BringLink } from '../../src/lib/bring.ts'
-import { bringDirect, mergeShopping, shopIngredients, shopMessage, wasSentToBring, type NewShoppingItem } from '../../src/lib/shop.ts'
+import {
+  bringDirect, mergeShopping, recipeShoppingItems, shopIngredients, shopMessage, wasSentToBring, type NewShoppingItem,
+} from '../../src/lib/shop.ts'
 
 const LINK: BringLink = { url: 'https://rezeptkiste-bring.beispiel.workers.dev', token: 't', list: 'list-1', listName: 'Zuhause' }
 const ITEMS: NewShoppingItem[] = [
@@ -97,5 +99,34 @@ describe('shopMessage', () => {
     expect(shopMessage({ to: 'list' }, 'Mehl')).toBe('Mehl auf der Einkaufsliste')
     expect(shopMessage({ to: 'list', bringError: 'x' }, 'Mehl')).toBe('Bring! nicht erreichbar – Mehl auf der Einkaufsliste')
     expect(shopMessage({ to: 'none', error: 'nö' }, 'Mehl')).toBe('nö')
+  })
+})
+
+describe('recipeShoppingItems', () => {
+  const recipe = {
+    id: 'broetchen',
+    ingredients: [
+      { title: '', items: [{ name: 'Mehl', amount: 500, unit: 'g' }, { name: 'Salz', note: 'eine Prise' }] },
+      { title: 'Belag', items: [{ name: 'Sesam', amount: 2, unit: 'EL' }] },
+    ],
+  }
+
+  it('alle Zutaten aller Abschnitte, Mengen umgerechnet, mit Rezept-Bezug', () => {
+    expect(recipeShoppingItems(recipe, 1.5)).toEqual([
+      { name: 'Mehl', amount: 750, unit: 'g', recipes: ['broetchen'] },
+      { name: 'Salz', amount: undefined, unit: undefined, recipes: ['broetchen'] },
+      { name: 'Sesam', amount: 3, unit: 'EL', recipes: ['broetchen'] },
+    ])
+  })
+
+  it('nur eine Zutat', () => {
+    expect(recipeShoppingItems(recipe, 2, recipe.ingredients[1].items[0])).toEqual([
+      { name: 'Sesam', amount: 4, unit: 'EL', recipes: ['broetchen'] },
+    ])
+  })
+
+  it('Menge 0 bleibt 0 (nicht „ohne Menge“)', () => {
+    const r = { id: 'x', ingredients: [{ title: '', items: [{ name: 'Wasser', amount: 0, unit: 'ml' }] }] }
+    expect(recipeShoppingItems(r, 2)[0].amount).toBe(0)
   })
 })

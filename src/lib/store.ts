@@ -1,30 +1,24 @@
 // Zentraler App-Zustand, lokal in IndexedDB gespeichert, mit Abgleich verbundener Sammlungen.
 import { useSyncExternalStore } from 'react'
-import { get, set, del, clear } from 'idb-keyval'
-import type { Allergen, Collection, Diet, Difficulty, PlanEntry, Recipe, ShoppingItem } from './model.ts'
+import { get, set, del, delMany, clear } from 'idb-keyval'
+import type { Collection, PlanEntry, Recipe, ShoppingItem } from './model.ts'
 import { newId, today } from './model.ts'
-import { emptyMeta, rebase, syncCollection, type CollectionData, type ImageStore, type SyncMeta } from './sync/engine.ts'
+import { emptyMeta, rebase, syncCollection, type CollectionData, type ImageStore, type SyncMeta, type SyncResult } from './sync/engine.ts'
 import { GitHubBackend } from './sync/github.ts'
 import { SyncError } from './sync/backend.ts'
 import { THEME_KEY } from './theme.ts'
-import { SORT_KEYS } from './query.ts'
+import { SORT_KEYS, toggleFilterValue, type FilterValue, type Filters, type SortKey } from './query.ts'
 import { t } from './i18n.ts'
 import { mergeShopping, norm, type NewShoppingItem } from './shop.ts'
 import { cleanPantry } from './pantry.ts'
-import { insertPlanEntry as insertPlan, movePlanEntry as movePlan, swapPlanEntries as swapPlan, type PlanRef } from './plan.ts'
+import {
+  addPlanEntry as addPlan, insertPlanEntry as insertPlan, movePlanEntry as movePlan, removePlanEntry as removePlan,
+  swapPlanEntries as swapPlan, updatePlanEntry as updatePlan, type PlanRef,
+} from './plan.ts'
+import { createSignal } from './signal.ts'
 
-export type { CollectionData }
-
-export type SortKey = 'name' | 'group' | 'newest' | 'time' | 'difficulty' | 'cooked' | 'random'
-
-export interface Filters {
-  category?: string
-  tags: string[]
-  diet: Diet[]
-  without: Allergen[]
-  difficulty?: Difficulty
-  maxTime?: number
-}
+export type { CollectionData, Filters, SortKey }
+export { toggleIn } from './query.ts'
 
 export type ViewMode = 'list' | 's' | 'm' | 'l'
 
@@ -87,12 +81,12 @@ let state: State = {
   sync: {},
 }
 
-const listeners = new Set<() => void>()
+const changed = createSignal()
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 
 /** 'debounced': kurz sammeln (z.B. Abhaken), 'now': sofort (Import, neue Rezepte) */
 function emit(persist: false | 'debounced' | 'now' = 'debounced') {
-  listeners.forEach((l) => l())
+  changed.emit()
   if (!persist || !state.ready) return
   clearTimeout(saveTimer)
   if (persist === 'now') void save()
@@ -166,19 +160,15 @@ const updateActive = (fn: (d: CollectionData) => CollectionData, opts?: { local?
   updateData(state.active, fn, opts)
 
 export function useStore<T>(selector: (s: State) => T): T {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    () => selector(state),
-  )
+  return useSyncExternalStore(changed.subscribe, () => selector(state))
 }
 
 export const getState = () => state
 export const activeData = (s: State) => s.data[s.active] ?? EMPTY
 const EMPTY = emptyData()
 export const activeCollection = (s: State) => s.collections.find((c) => c.id === s.active) ?? s.collections[0]
+/** Rezept der geöffneten Sammlung */
+export const recipeById = (s: State, id: string) => activeData(s).recipes.find((r) => r.id === id)
 
 // ---------- Rezepte ----------
 
@@ -189,7 +179,7 @@ export function addRecipes(recipes: Recipe[], collectionId = state.active) {
 export function saveRecipe(recipe: Recipe) {
   const r = { ...recipe, updated: today() }
   // Bildänderungen sofort sichern: sonst verweist der Zustand nach schnellem Neuladen nicht auf das schon gespeicherte Bild
-  const before = activeData(state).recipes.find((x) => x.id === r.id)
+  const before = recipeById(state, r.id)
   const imagesChanged = before?.images.join() !== r.images.join()
   updateActive((d) => {
     const exists = d.recipes.some((x) => x.id === r.id)
@@ -199,8 +189,7 @@ export function saveRecipe(recipe: Recipe) {
 
 export function deleteRecipe(id: string) {
   if (isReadOnly(state)) return
-  const r = activeData(state).recipes.find((x) => x.id === id)
-  r?.images.forEach((k) => deleteImage(k))
+  recipeById(state, id)?.images.forEach((k) => deleteImage(k))
   updateActive((d) => ({ ...d, recipes: d.recipes.filter((x) => x.id !== id) }))
 }
 
@@ -209,20 +198,25 @@ export function markCooked(id: string) {
 }
 
 export function copyRecipeTo(id: string, collectionId: string) {
-  const r = activeData(state).recipes.find((x) => x.id === id)
+  const r = recipeById(state, id)
   if (!r) return
   addRecipes([{ ...structuredClone(r), id: newId('r'), images: [], lastCooked: undefined }], collectionId)
 }
 
 // ---------- Bilder ----------
 
-const imageUrls = new Map<string, string>()
+const imgKey = (key: string) => 'img:' + key
+const readBlob = (key: string) => get<Blob>(imgKey(key))
+
+/** Bild unter einem neuen Schlüssel ablegen */
+async function putImage(blob: Blob): Promise<string> {
+  const key = newId('img')
+  await set(imgKey(key), blob)
+  return key
+}
 
 export async function storeImage(file: Blob): Promise<string> {
-  const blob = await downscale(file, IMAGE_MAX_PX)
-  const key = newId('img')
-  await set('img:' + key, blob)
-  return key
+  return putImage(await downscale(file, IMAGE_MAX_PX))
 }
 
 /**
@@ -231,24 +225,48 @@ export async function storeImage(file: Blob): Promise<string> {
  * Bytes hat: Andere Geräte ordnen Bilder nach dem Inhalt zu (z. B. nach einer Ordner-Umbenennung).
  */
 export async function duplicateImage(key: string): Promise<string | undefined> {
-  const blob = (await get('img:' + key)) as Blob | undefined
+  const blob = await readBlob(key)
   return blob ? storeImage(blob) : undefined
 }
 
-export async function imageUrl(key: string): Promise<string | undefined> {
-  if (imageUrls.has(key)) return imageUrls.get(key)
-  const blob = (await get('img:' + key)) as Blob | undefined
+/** fertige Objekt-URLs der Bilder */
+const imageUrls = new Map<string, string>()
+/** laufende und fertige Abfragen – gleichzeitige Aufrufe lesen ein Bild nur einmal */
+const imageLoads = new Map<string, Promise<string | undefined>>()
+
+async function loadImageUrl(key: string): Promise<string | undefined> {
+  const blob = await readBlob(key)
   if (!blob) return undefined
   const url = URL.createObjectURL(blob)
   imageUrls.set(key, url)
   return url
 }
 
-export async function deleteImage(key: string) {
-  await del('img:' + key)
+export function imageUrl(key: string): Promise<string | undefined> {
+  const loading = imageLoads.get(key)
+  if (loading) return loading
+  const p = loadImageUrl(key)
+  imageLoads.set(key, p)
+  // fehlt das Bild (noch, z. B. bis zum Abgleich) oder klappt das Lesen nicht: beim nächsten Mal neu nachsehen
+  const forget = () => imageLoads.get(key) === p && imageLoads.delete(key)
+  p.then((url) => url ?? forget(), forget)
+  return p
+}
+
+/** schon geladene Adresse eines Bilds, sonst undefined (z. B. als Startwert, damit kein Platzhalter aufblitzt) */
+export const peekImageUrl = (key: string): string | undefined => imageUrls.get(key)
+
+/** Objekt-URL eines gelöschten Bilds freigeben */
+function forgetImageUrl(key: string) {
   const url = imageUrls.get(key)
   if (url) URL.revokeObjectURL(url)
   imageUrls.delete(key)
+  imageLoads.delete(key)
+}
+
+export async function deleteImage(key: string) {
+  await del(imgKey(key))
+  forgetImageUrl(key)
 }
 
 const IMAGE_MAX_PX = 1600
@@ -287,14 +305,10 @@ function toJpeg(bmp: ImageBitmap, max: number): Promise<Blob> {
 
 const imageStore: ImageStore = {
   read: async (key) => {
-    const b = (await get('img:' + key)) as Blob | undefined
+    const b = await readBlob(key)
     return b ? new Uint8Array(await b.arrayBuffer()) : undefined
   },
-  store: async (bytes) => {
-    const key = newId('img')
-    await set('img:' + key, new Blob([bytes as BlobPart], { type: 'image/jpeg' }))
-    return key
-  },
+  store: (bytes) => putImage(new Blob([bytes as BlobPart], { type: 'image/jpeg' })),
   remove: deleteImage,
   normalize: normalizeImage,
 }
@@ -313,11 +327,19 @@ export function setSort(sort: SortKey) {
 export function setFilters(fn: (f: Filters) => Filters) {
   update((s) => ({ ...s, filters: fn(s.filters) }), false)
 }
+/**
+ * Filterwert an- bzw. abwählen: toggleFilter('tags', 'Schnell') ergänzt bzw. entfernt den Tag,
+ * toggleFilter('maxTime', 30) setzt die Zeit – oder entfernt sie, wenn schon 30 gewählt ist.
+ */
+export function toggleFilter<K extends keyof Filters>(key: K, value: FilterValue<K>) {
+  setFilters((f) => toggleFilterValue(f, key, value))
+}
+/** einzelnen Filter (Kategorie, Zeit, Schwierigkeit) entfernen */
+export function removeFilter(key: 'category' | 'maxTime' | 'difficulty') {
+  setFilters((f) => ({ ...f, [key]: undefined }))
+}
 export function clearFilters() {
   update((s) => ({ ...s, filters: emptyFilters(), search: '' }), false)
-}
-export function toggleIn<T>(list: T[], v: T) {
-  return list.includes(v) ? list.filter((x) => x !== v) : [...list, v]
 }
 export const filterCount = (f: Filters) =>
   f.tags.length + f.diet.length + f.without.length + (f.category ? 1 : 0) + (f.difficulty ? 1 : 0) + (f.maxTime ? 1 : 0)
@@ -349,9 +371,9 @@ function patchCollection(id: string, patch: Partial<Collection>) {
 /** Sammlung löschen (nur auf diesem Gerät; ein verbundenes Repo bleibt unberührt) */
 export async function removeCollection(id: string) {
   if (state.collections.length <= 1) return
-  for (const r of state.data[id]?.recipes ?? []) for (const k of r.images) await deleteImage(k)
-  await del(secretKey(id))
-  await del(metaKey(id))
+  const images = (state.data[id]?.recipes ?? []).flatMap((r) => r.images)
+  await delMany([...images.map(imgKey), secretKey(id), metaKey(id)])
+  images.forEach(forgetImageUrl)
   update((s) => {
     const collections = s.collections.filter((c) => c.id !== id)
     const data = { ...s.data }
@@ -443,6 +465,12 @@ export function syncNow(id: string): Promise<void> {
   return p
 }
 
+/** Name, Symbol und Kategorien wie im Abgleich-Ergebnis? */
+function sameCollectionInfo(c: Collection, info: SyncResult['collection']) {
+  return c.name === info.name && c.icon === info.icon
+    && c.categories.length === info.categories.length && c.categories.every((x, i) => x === info.categories[i])
+}
+
 async function runSync(id: string) {
   const c = collectionById(state, id)
   if (!c?.repo || resetting) return
@@ -456,15 +484,23 @@ async function runSync(id: string) {
     const res = await syncCollection({
       backend: new GitHubBackend(c.repo, token, c.branch), collection: c, data: snapshot, meta, readOnly: c.mode === 'read', images: imageStore,
     })
-    if (!collectionById(state, id)?.repo || resetting) return // inzwischen getrennt bzw. alles gelöscht
-    // erst die Daten sichern, dann den Abgleich-Stand – so geht bei einem Absturz nichts verloren
-    update((s) => ({
-      ...s,
-      collections: s.collections.map((x) => (x.id === id ? { ...x, ...res.collection } : x)),
-      data: { ...s.data, [id]: rebase(snapshot, res.data, s.data[id] ?? emptyData()) },
-    }), false)
-    await save()
-    if (resetting) return
+    const coll = collectionById(state, id)
+    if (!coll?.repo || resetting) return // inzwischen getrennt bzw. alles gelöscht
+    // Hat der Abgleich nichts geändert, bleiben Sammlung und Daten dieselben Objekte –
+    // sonst zeichnen alle Ansichten nach jedem Abgleich neu, und gespeichert werden müsste auch nichts
+    const current = state.data[id]
+    const data = rebase(snapshot, res.data, current ?? emptyData())
+    const collChanged = !sameCollectionInfo(coll, res.collection)
+    if (data !== current || collChanged) {
+      update((s) => ({
+        ...s,
+        collections: collChanged ? s.collections.map((x) => (x.id === id ? { ...x, ...res.collection } : x)) : s.collections,
+        data: data === current ? s.data : { ...s.data, [id]: data },
+      }), false)
+      // erst die Daten sichern, dann den Abgleich-Stand – so geht bei einem Absturz nichts verloren
+      await save()
+      if (resetting) return
+    }
     await set(metaKey(id), res.meta)
     setSyncStatus(id, {
       state: 'ok', lastSync: res.meta.lastSync, conflicts: res.conflicts, errors: res.errors, pulled: res.pulled, pushed: res.pushed,
@@ -479,19 +515,13 @@ async function runSync(id: string) {
 // ---------- Wochenplan ----------
 
 export function addPlanEntry(date: string, entry: Omit<PlanEntry, 'id'>) {
-  updateActive((d) => ({ ...d, plan: { ...d.plan, [date]: [...(d.plan[date] ?? []), { ...entry, id: newId('p') }] } }))
+  updateActive((d) => ({ ...d, plan: addPlan(d.plan, date, { ...entry, id: newId('p') }) }))
 }
 export function removePlanEntry(date: string, id: string) {
-  updateActive((d) => {
-    const list = (d.plan[date] ?? []).filter((e) => e.id !== id)
-    const plan = { ...d.plan }
-    if (list.length) plan[date] = list
-    else delete plan[date]
-    return { ...d, plan }
-  })
+  updateActive((d) => ({ ...d, plan: removePlan(d.plan, { date, id }) }))
 }
 export function updatePlanEntry(date: string, id: string, patch: Partial<PlanEntry>) {
-  updateActive((d) => ({ ...d, plan: { ...d.plan, [date]: (d.plan[date] ?? []).map((e) => (e.id === id ? { ...e, ...patch } : e)) } }))
+  updateActive((d) => ({ ...d, plan: updatePlan(d.plan, { date, id }, patch) }))
 }
 export function movePlanEntry(from: PlanRef, to: string) {
   updateActive((d) => ({ ...d, plan: movePlan(d.plan, from, to) }))

@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import { de, type Messages } from './messages/de.ts'
 import { en } from './messages/en.ts'
+import { createSignal } from './signal.ts'
 
 export type { Messages }
 export type Lang = 'de' | 'en'
@@ -40,7 +41,7 @@ function readSetting(): LangSetting {
 
 let setting = readSetting()
 let lang: Lang = setting === 'auto' ? systemLang() : setting
-const listeners = new Set<() => void>()
+const changed = createSignal()
 
 function apply() {
   if (typeof document !== 'undefined') document.documentElement.lang = lang
@@ -50,7 +51,7 @@ function update() {
   const next = setting === 'auto' ? systemLang() : setting
   if (next !== lang) lang = next
   apply()
-  listeners.forEach((l) => l())
+  changed.emit()
 }
 
 export function setLanguage(s: LangSetting) {
@@ -73,18 +74,13 @@ export const messages = t
 /** BCP-47-Tag für Datums- und Zahlenformate */
 export const locale = () => LOCALES[lang]
 
-const subscribe = (l: () => void) => {
-  listeners.add(l)
-  return () => listeners.delete(l)
-}
-
 /** Texte der aktuellen Sprache; die Komponente zeichnet bei einem Wechsel neu */
 export function useT(): Messages {
-  return useSyncExternalStore(subscribe, t)
+  return useSyncExternalStore(changed.subscribe, t)
 }
 
 export function useLanguageSetting(): LangSetting {
-  return useSyncExternalStore(subscribe, getLanguageSetting)
+  return useSyncExternalStore(changed.subscribe, getLanguageSetting)
 }
 
 if (typeof window !== 'undefined') window.addEventListener('languagechange', () => setting === 'auto' && update())
