@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react'
+import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import { Picto } from '../components/Picto.tsx'
 import { activeData, addToShopping, clearDoneShopping, isReadOnly, removeShopping, setPantry, toggleShopping, useStore } from '../lib/store.ts'
 import { formatAmount } from '../lib/scale.ts'
@@ -12,23 +12,13 @@ export function Shopping() {
   const t = useT()
   const items = useStore((s) => activeData(s).shopping)
   const recipes = useStore((s) => activeData(s).recipes)
-  const [text, setText] = useState('')
   const [pantryOpen, setPantryOpen] = useState(false)
   const pantry = useStore((s) => activeData(s).pantry)
   const readOnly = useStore((s) => isReadOnly(s))
   const open = items.filter((i) => !i.done)
   const done = items.filter((i) => i.done)
-  const nameOf = (id: string) => recipes.find((r) => r.id === id)?.name
-
-  const add = () => {
-    const s = text.trim()
-    if (!s) return
-    // "500 g Mehl" -> Menge, Einheit, Name
-    const m = s.match(/^(\d+(?:[.,]\d+)?)\s*([a-zA-ZäöüÄÖÜ.]{1,6})?\s+(.+)$/)
-    if (m) addToShopping([{ amount: Number(m[1].replace(',', '.')), unit: m[2], name: m[3] }])
-    else addToShopping([{ name: s }])
-    setText('')
-  }
+  // Rezeptnamen für den Hinweis unter offenen Einträgen (für welche Rezepte)
+  const recipeNames = useMemo(() => new Map(recipes.map((r) => [r.id, r.name])), [recipes])
 
   return (
     <div className="page">
@@ -38,10 +28,7 @@ export function Shopping() {
       </header>
 
       {readOnly && <p className="hint center">{t.common.readOnlyHint}</p>}
-      {!readOnly && <form className="add-row" onSubmit={(e) => { e.preventDefault(); add() }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t.shopping.placeholder} enterKeyHint="done" />
-        <button className="btn primary square" type="submit" aria-label={t.shopping.add} disabled={!text.trim()}><Icon name="plus" /></button>
-      </form>}
+      {!readOnly && <AddItem />}
 
       {items.length === 0 ? (
         <Empty icon="🧺" title={t.shopping.empty}>
@@ -50,7 +37,7 @@ export function Shopping() {
       ) : (
         <>
           <ul className="shop-list">
-            {open.map((i) => <ShopRow key={i.id} item={i} hint={i.recipes?.map(nameOf).filter(Boolean).join(', ')} />)}
+            {open.map((i) => <ShopRow key={i.id} item={i} hint={i.recipes?.map((id) => recipeNames.get(id)).filter(Boolean).join(', ')} />)}
           </ul>
           {open.length > 0 && <p className="hint center">{t.shopping.swipeHint}</p>}
           <BringSendButton items={open} />
@@ -73,6 +60,27 @@ export function Shopping() {
       </div>
       <PantrySheet open={pantryOpen} onClose={() => setPantryOpen(false)} />
     </div>
+  )
+}
+
+/** Eingabezeile für eigene Einträge – mit eigenem Zustand, damit nicht jeder Tastendruck die ganze Liste neu zeichnet */
+function AddItem() {
+  const t = useT()
+  const [text, setText] = useState('')
+  const add = () => {
+    const s = text.trim()
+    if (!s) return
+    // "500 g Mehl" -> Menge, Einheit, Name
+    const m = s.match(/^(\d+(?:[.,]\d+)?)\s*([a-zA-ZäöüÄÖÜ.]{1,6})?\s+(.+)$/)
+    if (m) addToShopping([{ amount: Number(m[1].replace(',', '.')), unit: m[2], name: m[3] }])
+    else addToShopping([{ name: s }])
+    setText('')
+  }
+  return (
+    <form className="add-row" onSubmit={(e) => { e.preventDefault(); add() }}>
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t.shopping.placeholder} enterKeyHint="done" />
+      <button className="btn primary square" type="submit" aria-label={t.shopping.add} disabled={!text.trim()}><Icon name="plus" /></button>
+    </form>
   )
 }
 
@@ -114,13 +122,9 @@ function PantrySheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       {readOnly && <p className="hint">{t.common.readOnlyHint}</p>}
       {list.length ? (
         <div className="chips pantry-chips" ref={chipsRef}>
-          {list.map((p, i) => readOnly
-            ? <Chip key={p}>{p}</Chip>
-            : (
-              <button key={p} type="button" className="chip" aria-label={t.pantry.remove(p)} onClick={() => remove(i)}>
-                {p} <Icon name="close" size={14} />
-              </button>
-            ))}
+          {list.map((p, i) => (
+            <Chip key={p} removable label={t.pantry.remove(p)} onClick={readOnly ? undefined : () => remove(i)}>{p}</Chip>
+          ))}
         </div>
       ) : <p className="hint">{t.pantry.empty}</p>}
       {!readOnly && (

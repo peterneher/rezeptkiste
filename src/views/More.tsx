@@ -5,7 +5,7 @@ import { detectPlatform, isStandalone, promptInstall, useInstallPrompt } from '.
 import { go } from '../lib/router.ts'
 import { PALETTES, setTheme, useTheme } from '../lib/theme.ts'
 import { getLang, LANG_NAMES, messages, setLanguage, useLanguageSetting, useT, type LangSetting } from '../lib/i18n.ts'
-import { Icon, Rich, Sheet, toast } from '../components/ui.tsx'
+import { Icon, Rich, Segmented, Sheet, toast } from '../components/ui.tsx'
 import { CollectionSheet, ConnectSheet, statusText } from '../components/sync.tsx'
 import { BringPanel } from '../components/bring.tsx'
 
@@ -92,7 +92,7 @@ export function More() {
         <button className="btn ghost" onClick={() => setResetting(true)}>{t.more.reset}</button>
       </section>
 
-      <ResetSheet open={resetting} onClose={() => setResetting(false)} />
+      {resetting && <ResetSheet onClose={() => setResetting(false)} />}
 
       <CollectionSheet collectionId={options} onClose={() => setOptions(null)} />
 
@@ -118,11 +118,8 @@ export function More() {
           }}
         >
           <h3 className="section-title">{t.more.newLocal}</h3>
-          <div className="icon-pick" role="radiogroup" aria-label={t.more.iconAria}>
-            {ICONS.map((i) => (
-              <button type="button" key={i} role="radio" aria-checked={newIcon === i} className={newIcon === i ? 'is-active' : ''} onClick={() => setNewIcon(i)}>{i}</button>
-            ))}
-          </div>
+          <Segmented className="icon-pick" label={t.more.iconAria} value={newIcon} onChange={setNewIcon}
+            options={ICONS.map((i) => ({ id: i, label: i }))} />
           <div className="add-row">
             <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t.more.namePlaceholder} />
             <button className="btn" type="submit" disabled={!newName.trim()}>{t.more.create}</button>
@@ -138,8 +135,9 @@ export function More() {
 /** Wartezeit, bevor „Alles löschen“ antippbar wird – schützt vor versehentlichem Doppeltipp */
 const RESET_ARM_MS = 800
 
-/** Rückfrage vor dem Löschen aller Daten: zeigt, was dabei verloren geht */
-function ResetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Rückfrage vor dem Löschen aller Daten: zeigt, was dabei verloren geht. Nur geöffnet eingehängt –
+ *  jedes Öffnen beginnt also wieder gesperrt. */
+function ResetSheet({ onClose }: { onClose: () => void }) {
   const t = useT()
   const collections = useStore((s) => s.collections)
   const data = useStore((s) => s.data)
@@ -148,11 +146,9 @@ function ResetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    setArmed(false)
-    if (!open) return
     const timer = setTimeout(() => setArmed(true), RESET_ARM_MS)
     return () => clearTimeout(timer)
-  }, [open])
+  }, [])
 
   const local = collections.filter((c) => !c.repo)
   const localRecipes = local.reduce((n, c) => n + (data[c.id]?.recipes.length ?? 0), 0)
@@ -162,7 +158,7 @@ function ResetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 
   return (
     <Sheet
-      open={open}
+      open
       onClose={onClose}
       title={t.more.resetTitle}
       footer={
@@ -216,13 +212,8 @@ function Appearance() {
   return (
     <section className="panel">
       <h2>{t.more.appearance}</h2>
-      <div className="segmented" role="radiogroup" aria-label={t.more.schemeAria}>
-        {SCHEMES.map((s) => (
-          <button key={s.id} role="radio" aria-checked={theme.scheme === s.id} className={theme.scheme === s.id ? 'is-active' : ''} onClick={() => setTheme({ scheme: s.id })}>
-            <Icon name={s.icon} size={18} /> {t.more.schemes[s.id]}
-          </button>
-        ))}
-      </div>
+      <Segmented className="segmented" label={t.more.schemeAria} value={theme.scheme} onChange={(scheme) => setTheme({ scheme })}
+        options={SCHEMES.map((s) => ({ ...s, label: t.more.schemes[s.id] }))} />
       {theme.scheme === 'auto' && <p className="hint">{t.more.followsDevice}</p>}
       <div className="theme-grid" role="radiogroup" aria-label={t.more.paletteAria}>
         {PALETTES.map((p) => (
@@ -253,13 +244,7 @@ function Language() {
   return (
     <section className="panel">
       <h2>{t.more.language}</h2>
-      <div className="segmented" role="radiogroup" aria-label={t.more.language}>
-        {options.map((o) => (
-          <button key={o.id} role="radio" aria-checked={setting === o.id} className={setting === o.id ? 'is-active' : ''} onClick={() => setLanguage(o.id)}>
-            {o.label}
-          </button>
-        ))}
-      </div>
+      <Segmented className="segmented" label={t.more.language} value={setting} onChange={setLanguage} options={options} />
       {setting === 'auto' && <p className="hint">{t.more.languageFollows(LANG_NAMES[getLang()])}</p>}
     </section>
   )

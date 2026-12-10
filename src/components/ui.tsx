@@ -62,9 +62,9 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS
 
-export function Icon({ name, size = 22, className }: { name: IconName; size?: number; className?: string }) {
+export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
   return (
-    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={PATHS[name]} />
     </svg>
@@ -73,20 +73,48 @@ export function Icon({ name, size = 22, className }: { name: IconName; size?: nu
 
 // ---------- Chip / Badge ----------
 
-export function Chip({ children, active, onClick, tone, removable }: {
+export function Chip({ children, active, onClick, tone, removable, label }: {
   children: ReactNode
   active?: boolean
   onClick?: () => void
   tone?: 'green' | 'warn'
   removable?: boolean
+  /** Name für Screenreader, wenn der sichtbare Text nicht reicht („Salz entfernen“) */
+  label?: string
 }) {
   const cls = ['chip', active && 'is-active', tone && `tone-${tone}`].filter(Boolean).join(' ')
   if (!onClick) return <span className={cls}>{children}</span>
   return (
-    <button type="button" className={cls} onClick={onClick} aria-pressed={active}>
+    <button type="button" className={cls} onClick={onClick} aria-pressed={active} aria-label={label}>
       {children}
       {removable && <Icon name="close" size={14} />}
     </button>
+  )
+}
+
+// ---------- Umschalter: genau eine von mehreren Optionen ----------
+
+/** Knopfgruppe mit role="radiogroup" (Ansicht, Farbschema, Sprache …); die gewählte Option trägt is-active.
+ *  iconOnly: nur das Symbol, der Name dann als aria-label und Tooltip. */
+export function Segmented<T extends string>({ className, label, value, options, onChange, iconOnly }: {
+  /** Klasse der Gruppe, sie bestimmt das Aussehen (segmented, view-switch …) */
+  className: string
+  label: string
+  value: T
+  options: readonly { id: T; label: string; icon?: IconName }[]
+  onChange: (id: T) => void
+  iconOnly?: boolean
+}) {
+  return (
+    <div className={className} role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.id} type="button" role="radio" aria-checked={value === o.id} className={value === o.id ? 'is-active' : ''}
+          aria-label={iconOnly ? o.label : undefined} title={iconOnly ? o.label : undefined} onClick={() => onChange(o.id)}>
+          {o.icon && <Icon name={o.icon} size={18} />}
+          {!iconOnly && (o.icon ? <> {o.label}</> : o.label)}
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -290,11 +318,12 @@ export function RecipeGallery({ recipe, className, onIndex }: { recipe: Recipe; 
 
 // ---------- Plus/Minus-Stepper ----------
 
-export function Stepper({ value, onChange, min = 1, label }: { value: number; onChange: (v: number) => void; min?: number; label: string }) {
+/** Zahl ab 1 (Portionen, Minuten) */
+export function Stepper({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
   const t = useT()
   return (
     <div className="stepper" role="group" aria-label={label}>
-      <button type="button" onClick={() => onChange(Math.max(min, value - 1))} aria-label={t.common.less} disabled={value <= min}>
+      <button type="button" onClick={() => onChange(Math.max(1, value - 1))} aria-label={t.common.less} disabled={value <= 1}>
         <Icon name="minus" size={18} />
       </button>
       <span className="stepper-value">{value}</span>
