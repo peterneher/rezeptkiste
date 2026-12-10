@@ -5,55 +5,12 @@
 import type { BringLink } from './bring.ts'
 import type { Diet, Ingredient, IngredientSection, Nutrition, Recipe, StepSection } from './model.ts'
 import { newId, slugify, today } from './model.ts'
+import { AMOUNT_PATTERN, FRACTION_CLASS, parseAmount } from './amount.ts'
 import { t } from './i18n.ts'
+import { isObj, list, type Json } from './json.ts'
+import { cleanText, oneLine } from './text.ts'
 import { httpUrl } from './url.ts'
-
-export class ImportError extends Error {}
-
-type Json = Record<string, unknown>
-const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v)
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v == null ? [] : [v])
-
-/** benannte HTML-Entities, die auf Rezeptseiten vorkommen (Groß-/Kleinschreibung zählt) */
-const ENTITIES: Record<string, string> = {
-  amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', shy: '', ensp: ' ', emsp: ' ', thinsp: ' ',
-  auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß',
-  eacute: 'é', egrave: 'è', ecirc: 'ê', aacute: 'á', agrave: 'à', acirc: 'â', ccedil: 'ç', ntilde: 'ñ',
-  iacute: 'í', oacute: 'ó', uacute: 'ú',
-  deg: '°', ndash: '–', mdash: '—', minus: '−', times: '×', middot: '·', bull: '•', hellip: '…', euro: '€',
-  frac12: '½', frac14: '¼', frac34: '¾', frac13: '⅓', frac23: '⅔',
-  rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', sbquo: '‚', laquo: '«', raquo: '»',
-  copy: '©', reg: '®', trade: '™',
-}
-
-function decodeEntities(s: string): string {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (m, e: string) => {
-    if (e[0] !== '#') return ENTITIES[e] ?? ENTITIES[e.toLowerCase()] ?? m
-    const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
-    return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m
-  })
-}
-
-/** nur echte Tags ("<b>", "</p>", "<br/>") entfernen – "< 5 °C" oder "> 100" bleiben stehen */
-function stripTags(s: string): string {
-  return s
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|li|div)>/gi, '\n')
-    .replace(/<\/?[a-z][^<>]*>/gi, '')
-}
-
-/** HTML-Reste und Entities aus Texten der Seite entfernen, Leerraum zusammenfassen */
-export function cleanText(v: unknown): string {
-  if (typeof v !== 'string' && typeof v !== 'number') return ''
-  // Tags vor und nach dem Dekodieren entfernen: manche Seiten kodieren HTML doppelt ("&lt;b&gt;")
-  return stripTags(decodeEntities(stripTags(String(v))))
-    .replace(/[ \t ]+/g, ' ')
-    .replace(/ *\n */g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-
-const oneLine = (v: unknown) => cleanText(v).replace(/\s*\n\s*/g, ' ')
+import { ImportError, workerFetch, workerJson } from './worker.ts'
 
 // ---------- Zeiten, Portionen, Nährwerte ----------
 
@@ -139,8 +96,6 @@ const DIET_MAP: Record<string, Diet> = {
 
 // ---------- Zutaten ----------
 
-const VULGAR: Record<string, number> = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 }
-
 /** Einheiten, wie sie auf deutschen und englischen Rezeptseiten vorkommen (Kleinschreibung, ohne Pluralmarker) */
 const UNITS = [
   'g', 'gr', 'gr.', 'kg', 'mg', 'ml', 'cl', 'dl', 'l', 'liter',
@@ -173,7 +128,7 @@ export function stripNachBelieben(text: string): string | undefined {
 }
 
 /** eine Mengenangabe am Anfang: "1,5", "½", "1 ½", "1/2", "1-2" */
-const AMOUNT = /^(\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?(?:\s*[¼½¾⅓⅔⅛])?|[¼½¾⅓⅔⅛])(?:\s*(?:-|–|bis)\s*(\d+(?:[.,]\d+)?|[¼½¾⅓⅔⅛]))?(?=\s|[a-zäöü]|$)/i
+const AMOUNT = new RegExp(String.raw`^(${AMOUNT_PATTERN})(?:\s*(?:-|–|bis)\s*(\d+(?:[.,]\d+)?|${FRACTION_CLASS}))?(?=\s|[a-zäöü]|$)`, 'i')
 
 /**
  * Pluralmarker wie bei Chefkoch: "Zwiebel(n)", "Ei(er)", "Zehe/n".
@@ -181,16 +136,6 @@ const AMOUNT = /^(\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?(?:\s*[¼½
  */
 const PLURAL_MARKER = /(\p{L})(?:\((n|e|en|er|s|nen)\)|\/(n|e|en|er|s|nen))(?=[\s,.;:)]|$)/gu
 
-function amountValue(s: string): number | undefined {
-  const t = s.trim()
-  let m = /^(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(t)
-  if (m) return Number(m[3]) ? Number(m[1]) + Number(m[2]) / Number(m[3]) : undefined
-  m = /^(\d+)\s*\/\s*(\d+)$/.exec(t)
-  if (m) return Number(m[2]) ? Number(m[1]) / Number(m[2]) : undefined
-  m = /^(\d+(?:[.,]\d+)?)?\s*([¼½¾⅓⅔⅛])?$/.exec(t)
-  if (m && (m[1] || m[2])) return (m[1] ? Number(m[1].replace(',', '.')) : 0) + (m[2] ? VULGAR[m[2]] : 0)
-  return undefined
-}
 
 /** bekannte Einheit am Anfang ("EL", "Pck.", "g." mit überzähligem Punkt) -> [Einheit, Länge] */
 function leadingUnit(s: string): [string, number] | undefined {
@@ -219,7 +164,7 @@ export function parseIngredient(line: string): Ingredient | null {
   } else {
     const m = AMOUNT.exec(s)
     if (m) {
-      amount = amountValue(m[1])
+      amount = parseAmount(m[1]) ?? undefined
       if (m[2]) notes.push(`${m[1].trim()}–${m[2]}`)
       s = s.slice(m[0].length).trim()
     }
@@ -303,8 +248,8 @@ export function parseInstructions(v: unknown): StepSection[] {
     if (isObj(x)) {
       // ListItem mit dem eigentlichen Schritt in "item"
       if (depth < 3 && (isObj(x.item) || typeof x.item === 'string') && x.text == null) return stepTexts(x.item, depth + 1)
-      const text = cleanText(x.text ?? x.name ?? x.description)
-      return text ? [text.replace(/\s*\n\s*/g, ' ')] : []
+      const text = oneLine(x.text ?? x.name ?? x.description)
+      return text ? [text] : []
     }
     return []
   }
@@ -320,9 +265,21 @@ export function parseInstructions(v: unknown): StepSection[] {
     } else loose.push(...stepTexts(item))
   }
   flush()
-  // eine einzige Überschrift wie "Zubereitung" bringt nichts
-  if (sections.length === 1 && /^(zubereitung|anleitung|instructions?|method|directions?)$/i.test(sections[0].title)) sections[0].title = ''
+  dropGenericTitle(sections)
   return sections
+}
+
+const GENERIC_STEP_TITLE = /^(zubereitung|anleitung|instructions?|method|directions?)$/i
+const GENERIC_INGREDIENT_TITLE = /^(zutaten|ingredients)$/i
+
+/**
+ * Eine einzige Überschrift wie „Zubereitung“ bringt nichts: wird geleert.
+ * withIngredients: auch „Zutaten“ zählt dazu (bei der KI laufen Zutaten und Schritte durch dieselbe Prüfung).
+ */
+export function dropGenericTitle(sections: { title: string }[], withIngredients = false): void {
+  if (sections.length !== 1) return
+  const title = sections[0].title
+  if (GENERIC_STEP_TITLE.test(title) || (withIngredients && GENERIC_INGREDIENT_TITLE.test(title))) sections[0].title = ''
 }
 
 // ---------- Rezept ----------
@@ -366,14 +323,6 @@ export interface ImportedRecipe {
   imageUrl?: string
 }
 
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return undefined
-  }
-}
-
 /** schema.org/Recipe -> Rezept der Rezeptkiste (ohne Bild; das kommt über imageUrl) */
 export function fromSchemaRecipe(node: Json, url: string, meta: ImportMeta = {}): ImportedRecipe {
   const d = today()
@@ -391,7 +340,7 @@ export function fromSchemaRecipe(node: Json, url: string, meta: ImportMeta = {})
   }))]
   const nutrition = parseNutrition(node.nutrition)
   const description = cleanText(node.description)
-  const site = meta.siteName || hostOf(url)
+  const site = meta.siteName || httpUrl(url)?.hostname.replace(/^www\./, '')
   const imageUrl = imageUrlOf(node.image, url) ?? absoluteUrl(meta.image, url)
   const author = authorName(node.author)
 
@@ -461,56 +410,11 @@ export function shareUrlFromRoute(segment: string | undefined): string | undefin
 
 // ---------- Anfragen an den Worker ----------
 
-/** Fehler des Workers ({ error, code, status }) -> verständliche, übersetzte Meldung */
-export function workerErrorMessage(httpStatus: number, data: { error?: string; code?: string; status?: number }): string {
-  const m = t().importRecipe
-  if (httpStatus === 401) return t().bring.wrongToken
-  // ein Worker ohne Import-Endpunkte antwortet mit 404 „Unbekannter Pfad“
-  if (httpStatus === 404 && !data.code) return m.workerOutdated
-  switch (data.code) {
-    case 'invalid_url': return m.invalidUrl
-    case 'no_recipe': return m.noRecipe
-    case 'unreachable': return m.siteUnreachable
-    case 'site_status': return m.siteStatus(data.status ?? 0)
-    case 'too_large': return m.tooLarge
-    case 'not_image': return t().imageSearch.notImage
-    case 'redirects': return m.tooManyRedirects
-    case 'ai_missing': return t().aiImport.aiMissing
-    case 'ai_quota': return t().aiImport.quota
-    case 'ai_bad_output': return t().aiImport.badOutput
-    case 'ai_error': return t().aiImport.aiError
-  }
-  if (httpStatus === 422) return m.noRecipe
-  if (httpStatus === 400) return m.invalidUrl
-  return data.error ? m.siteError(data.error) : t().bring.workerError(httpStatus)
-}
-
-/** Anfrage an den Worker; mit body als POST mit JSON. Fehler kommen als ImportError mit verständlicher Meldung. */
-export async function workerFetch(link: BringLink, path: string, signal?: AbortSignal, body?: unknown): Promise<Response> {
-  let res: Response
-  try {
-    res = await fetch(link.url + path, {
-      cache: 'no-store',
-      signal,
-      ...(body === undefined
-        ? { headers: { Authorization: `Bearer ${link.token}` } }
-        : { method: 'POST', headers: { Authorization: `Bearer ${link.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-    })
-  } catch (e) {
-    if (signal?.aborted) throw e
-    throw new ImportError(t().importRecipe.unreachable)
-  }
-  if (res.ok) return res
-  const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string; status?: number }
-  throw new ImportError(workerErrorMessage(res.status, data))
-}
-
 /** Rezeptseite über den Worker laden und umwandeln */
 export async function importRecipe(link: BringLink, pageUrl: string, signal?: AbortSignal): Promise<ImportedRecipe> {
   const url = findUrl(pageUrl)
   if (!url) throw new ImportError(t().importRecipe.invalidUrl)
-  const res = await workerFetch(link, `/recipe?url=${encodeURIComponent(url)}`, signal)
-  const data = (await res.json().catch(() => ({}))) as { url?: string; recipes?: unknown[]; meta?: ImportMeta }
+  const data = await workerJson<{ url?: string; recipes?: unknown[]; meta?: ImportMeta }>(link, `/recipe?url=${encodeURIComponent(url)}`, signal)
   // Seiten mit mehreren Rezepten: das mit den meisten Zutaten
   const nodes = (data.recipes ?? []).filter(isObj)
   const node = nodes.sort((a, b) => list(b.recipeIngredient).length - list(a.recipeIngredient).length)[0]

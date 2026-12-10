@@ -1,5 +1,5 @@
 // GitHub-REST-API direkt aus dem Browser (CORS wird von api.github.com unterstützt)
-import { ConflictError, fromBase64, fromUtf8, SyncError, toBase64, type Change, type RepoBackend, type RepoInfo, type TreeEntry } from './backend.ts'
+import { ConflictError, fromBase64, fromUtf8, SyncError, toBase64, utf8, type Change, type RepoBackend, type RepoInfo, type TreeEntry } from './backend.ts'
 import { t } from '../i18n.ts'
 
 const API = 'https://api.github.com'
@@ -90,7 +90,7 @@ export class GitHubBackend implements RepoBackend {
       const first = changes.find((c): c is { path: string; text: string } => 'text' in c)
       if (!first) throw new SyncError(t().errors.emptyRepo, 'other')
       await this.req('PUT', `/contents/${first.path.split('/').map(encodeURIComponent).join('/')}`, {
-        message: 'Rezeptkiste: Sammlung angelegt', content: toBase64(new TextEncoder().encode(first.text)), branch,
+        message: 'Rezeptkiste: Sammlung angelegt', content: toBase64(utf8(first.text)), branch,
       })
       const head = await this.headCommit()
       const rest = changes.filter((c) => c !== first)

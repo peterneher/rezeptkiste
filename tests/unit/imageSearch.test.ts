@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  creditLabel, downloadImage, openverseLicense, parseOpenverse, parseWikimedia, searchImages, stripHtml, type WebImage,
+  creditLabel, downloadImage, openverseLicense, parseOpenverse, parseWikimedia, searchImages, type WebImage,
 } from '../../src/lib/imageSearch.ts'
+import { oneLine } from '../../src/lib/text.ts'
 
 const openverse = {
   result_count: 240, page_count: 12, page_size: 20, page: 1,
@@ -78,7 +79,8 @@ describe('Antworten auswerten', () => {
     expect(openverseLicense('cc0', '1.0')).toBe('CC0 1.0')
     expect(openverseLicense('pdm', '1.0')).toBe('Public Domain')
     expect(openverseLicense(undefined)).toBeUndefined()
-    expect(stripHtml('<span>A&nbsp;&quot;B&quot;</span>\n  C')).toBe('A "B" C')
+    // HTML aus den Wikimedia-Metadaten wird schlichter Text in einer Zeile
+    expect(oneLine('<span>A&nbsp;&quot;B&quot;</span>\n  C')).toBe('A "B" C')
     expect(creditLabel({ author: 'Anna', license: 'CC BY 2.0' })).toBe('Foto: Anna · CC BY 2.0')
     expect(creditLabel({})).toBe('Foto: unbekannt')
   })

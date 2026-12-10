@@ -68,7 +68,7 @@ describe('adaptDraft', () => {
     steps: [{ title: '', steps: ['Zwiebel würfeln.', 'Linsen garen.'] }],
     changes: 'Hackfleisch durch Linsen ersetzt, auf 2 Portionen umgerechnet.',
   }
-  const result = (raw: Record<string, unknown>) => ({ recipe: fromAiRecipe(raw), raw, changes: String(raw.changes ?? '') })
+  const result = (raw: Record<string, unknown>) => ({ ...fromAiRecipe(raw), changes: String(raw.changes ?? '') })
 
   it('übernimmt Titel, Menge, Zutaten und Schritte; Bilder, Kategorie, Tags und Tipps bleiben', () => {
     const r = bolognese()

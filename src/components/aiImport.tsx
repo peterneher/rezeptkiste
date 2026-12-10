@@ -1,14 +1,16 @@
 // Rezept aus Foto oder Text: Fotos abschreiben lassen und gleich ein Rezept daraus erkennen (Worker /ai/*).
 // Geprüft und korrigiert wird danach im Formular; die Fotos kommen dort als Bilder des Rezepts an.
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useState } from 'react'
 import { appendText, MAX_TEXT, readPhoto, recognizeRecipe } from '../lib/aiImport.ts'
-import { ImportError } from '../lib/recipeImport.ts'
+import { workerErrorText } from '../lib/worker.ts'
+import { useLatestRun } from '../lib/latestRun.ts'
 import { useBring } from '../lib/bringSettings.ts'
 import { deleteImage, downscale, storeImage } from '../lib/store.ts'
 import type { Recipe } from '../lib/model.ts'
-import { go } from '../lib/router.ts'
 import { messages, useT } from '../lib/i18n.ts'
 import { Icon, Sheet, toast } from './ui.tsx'
+import { NeedsWorker } from './worker.tsx'
+import { PhotoButtons, usePhotoInputs } from './photoInputs.tsx'
 
 const HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/BRING.md#rezept-aus-foto-oder-text'
 /** Kantenlänge für die Texterkennung: reicht für Handschrift, hält Anfrage und KI-Kontingent klein */
@@ -36,32 +38,15 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
   const [photos, setPhotos] = useState<File[]>([])
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const fileRef = useRef<HTMLInputElement>(null)
-  const cameraRef = useRef<HTMLInputElement>(null)
   // Ergebnisse nur übernehmen, solange die Anfrage die aktuelle ist und der Editor noch offen
-  const alive = useRef(true)
-  const runs = useRef(0)
-  const ctrl = useRef<AbortController>(undefined)
-
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-      runs.current++
-      ctrl.current?.abort()
-    }
-  }, [])
+  const runs = useLatestRun()
 
   /** neue Anfrage: vorige abbrechen; liefert Prüfung „noch aktuell?“ und das Abbruchsignal */
   const start = () => {
-    const id = ++runs.current
-    ctrl.current?.abort()
-    const c = new AbortController()
-    ctrl.current = c
     setError('')
-    return { current: () => alive.current && runs.current === id, signal: c.signal }
+    return runs.start()
   }
-  const fail = (e: unknown) => setError(e instanceof ImportError ? e.message : messages().importRecipe.siteError(String(e)))
+  const fail = (e: unknown) => setError(workerErrorText(e, messages().importRecipe.siteError))
 
   /** Text -> Rezept; die Fotos werden dabei zu Bildern des Rezepts */
   const recognize = async (input: string, withPhotos: File[], run = start()) => {
@@ -144,35 +129,20 @@ export function AiImportSheet({ open, onClose, replaces, onImported }: {
     else setBusy('')
   }
 
-  const onPick = (e: ChangeEvent<HTMLInputElement>) => {
-    void addPhotos([...(e.target.files ?? [])])
-    e.target.value = ''
-  }
+  const picker = usePhotoInputs({
+    onFiles: (files) => void addPhotos(files),
+    multiple: true,
+    testIds: { camera: 'ai-camera-input', gallery: 'ai-photo-input' },
+  })
 
   return (
     <Sheet open={open} onClose={() => !busy && onClose()} title={t.aiImport.title}>
       {bring === null ? (
-        <>
-          <p className="muted">{t.aiImport.needsWorker}</p>
-          <div className="row gap">
-            <button className="btn primary grow" onClick={() => { onClose(); go('/mehr') }}>{t.importRecipe.setup}</button>
-            <a className="btn" href={HELP} target="_blank" rel="noreferrer">{t.importRecipe.help}</a>
-          </div>
-        </>
+        <NeedsWorker text={t.aiImport.needsWorker} help={HELP} onClose={onClose} />
       ) : (
         <form className="import-form ai-form" noValidate onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) void recognize(text, photos) }}>
           <p className="hint">{t.aiImport.hint}{replaces ? ` ${t.aiImport.replaces}` : ''}</p>
-          {/* zwei Felder: Mit „multiple“ bietet Android nur die Galerie an, „capture“ öffnet direkt die Kamera */}
-          <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-testid="ai-camera-input" onChange={onPick} />
-          <input ref={fileRef} type="file" accept="image/*" multiple hidden data-testid="ai-photo-input" onChange={onPick} />
-          <div className="photo-btns">
-            <button type="button" className="btn" disabled={!!busy || !bring} onClick={() => cameraRef.current?.click()}>
-              <Icon name="camera" size={18} /> {t.aiImport.takePhoto}
-            </button>
-            <button type="button" className="btn" disabled={!!busy || !bring} onClick={() => fileRef.current?.click()}>
-              <Icon name="upload" size={18} /> {t.aiImport.choosePhotos}
-            </button>
-          </div>
+          <PhotoButtons photos={picker} cameraLabel={t.aiImport.takePhoto} galleryLabel={t.aiImport.choosePhotos} disabled={!!busy || !bring} />
           {busy && <p className="hint ai-busy" role="status"><span className="spinner" aria-hidden /> {busy}</p>}
           {error && <p className="field-error" id="ai-error" role="alert">{error}</p>}
           {photos.length > 0 && !busy && <p className="hint">{t.aiImport.pendingPhotos(photos.length)}</p>}

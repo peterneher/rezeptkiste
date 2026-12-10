@@ -3,23 +3,20 @@
 // Anpassen: das Rezept im Formular als Text an die KI, die Antwort ersetzt Titel, Zutaten und Schritte.
 // Die Antwort hat dasselbe Format wie bei „Aus Foto oder Text“ und läuft durch fromAiRecipe.
 import type { BringLink } from './bring.ts'
-import { fromAiRecipe, MAX_TEXT, positive } from './aiImport.ts'
+import { fromAiRecipe, MAX_TEXT, type AiRecipe } from './aiImport.ts'
 import type { EditableFields, RecipeDraft } from './edit.ts'
 import { numText, toDraft } from './edit.ts'
 import { ingredientLine } from './export.ts'
-import type { Ingredient, IngredientSection, Recipe } from './model.ts'
+import type { Json } from './json.ts'
+import { allIngredients, type Ingredient } from './model.ts'
 import { t } from './i18n.ts'
-import { cleanText, ImportError, workerFetch } from './recipeImport.ts'
+import { cleanText } from './text.ts'
+import { ImportError, workerJson } from './worker.ts'
 
 /** so lang darf der Wunsch sein (der Worker begrenzt ebenso) */
 export const MAX_WISH = 1000
 
-type Json = Record<string, unknown>
-
-export interface AiResult {
-  recipe: Recipe
-  /** Antwort des Workers, wie sie kam – fürs Anpassen: welche Angaben die KI überhaupt geliefert hat */
-  raw: Json
+export interface AiResult extends AiRecipe {
   /** kurze Zusammenfassung der KI, was sie gemacht bzw. geändert hat */
   changes: string
 }
@@ -48,12 +45,12 @@ export const addIdea = (wish: string, idea: string) => {
 }
 
 async function ask(link: BringLink, body: { wish: string; recipe?: string }, signal?: AbortSignal): Promise<AiResult> {
-  const res = await workerFetch(link, '/ai/create', signal, body)
-  const data = (await res.json().catch(() => ({}))) as { recipe?: unknown }
-  const recipe = fromAiRecipe(data.recipe)
-  const raw = data.recipe as Json
-  const changes = typeof raw.changes === 'string' ? cleanText(raw.changes).replace(/\s+/g, ' ').slice(0, 400) : ''
-  return { recipe, raw, changes }
+  const data = await workerJson<{ recipe?: unknown }>(link, '/ai/create', signal, body)
+  const { recipe, given } = fromAiRecipe(data.recipe)
+  // fromAiRecipe hat geprüft, dass recipe ein Objekt ist
+  const c = (data.recipe as Json).changes
+  const changes = typeof c === 'string' ? cleanText(c).replace(/\s+/g, ' ').slice(0, 400) : ''
+  return { recipe, given, changes }
 }
 
 const checkWish = (wish: string) => {
@@ -78,7 +75,6 @@ export async function adaptRecipe(link: BringLink, fields: EditableFields, wish:
 }
 
 const norm = (s?: string) => (s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
-const flat = (secs: IngredientSection[]) => secs.flatMap((s) => s.items)
 
 /** dieselben Zutaten (Name und Hinweis, ohne Mengen)? */
 const sameFoods = (a: Ingredient[], b: Ingredient[]) =>
@@ -106,16 +102,12 @@ export interface Cleared { nutrition: boolean; labels: boolean }
  * Portion -> Nährwerte pro Portion. Nur umgerechnet („für 2 Personen“) bleibt alles.
  */
 export function adaptDraft(draft: RecipeDraft, fields: EditableFields, res: AiResult): { draft: RecipeDraft; cleared: Cleared } {
-  const { recipe: r, raw } = res
+  const { recipe: r, given } = res
   const next = toDraft(r)
-  const amount = positive(raw.servings, 1000)
-  const unit = typeof raw.servingsUnit === 'string' && raw.servingsUnit.trim() ? next.servingsUnit : draft.servingsUnit
-  const time = positive(raw.time_min, 60 * 24 * 14)
-  const ingredients = r.ingredients.length ? r.ingredients : fields.ingredients
-  const before = flat(fields.ingredients)
-  const after = flat(ingredients)
+  const before = allIngredients(fields)
+  const after = r.ingredients.length ? allIngredients(r) : before
   const foods = sameFoods(before, after)
-  const amounts = foods && sameAmounts(before, fields.servings.amount, after, amount ?? fields.servings.amount)
+  const amounts = foods && sameAmounts(before, fields.servings.amount, after, given.servings ? r.servings.amount : fields.servings.amount)
   const cleared: Cleared = {
     nutrition: !amounts && !!(draft.kcal || draft.protein || draft.carbs || draft.fat),
     labels: !foods && !!(draft.diet.length || draft.allergens.length),
@@ -124,10 +116,10 @@ export function adaptDraft(draft: RecipeDraft, fields: EditableFields, res: AiRe
     cleared,
     draft: {
       ...draft,
-      name: typeof raw.name === 'string' && raw.name.trim() ? r.name : draft.name,
+      name: given.name ? r.name : draft.name,
       description: r.description ?? draft.description,
-      ...(amount ? { servingsAmount: next.servingsAmount, servingsUnit: unit } : {}),
-      ...(time ? { time: next.time } : {}),
+      ...(given.servings ? { servingsAmount: next.servingsAmount, servingsUnit: given.servingsUnit ? next.servingsUnit : draft.servingsUnit } : {}),
+      ...(given.time ? { time: next.time } : {}),
       ...(r.ingredients.length ? { ingredients: next.ingredients } : {}),
       ...(r.steps.length ? { steps: next.steps } : {}),
       ...(cleared.nutrition ? { kcal: '', protein: '', carbs: '', fat: '' } : {}),

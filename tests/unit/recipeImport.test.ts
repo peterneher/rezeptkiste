@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cleanText, findUrl, fromSchemaRecipe, parseCalories, parseDuration, parseIngredient, parseInstructions, parseYield,
-  shareTargetRoute, shareUrlFromRoute, workerErrorMessage,
+  dropGenericTitle, findUrl, fromSchemaRecipe, parseCalories, parseDuration, parseIngredient, parseInstructions, parseYield,
+  shareTargetRoute, shareUrlFromRoute,
 } from '../../src/lib/recipeImport.ts'
+import { cleanText } from '../../src/lib/text.ts'
+import { workerErrorMessage } from '../../src/lib/worker.ts'
 // @ts-expect-error – reines JavaScript ohne Typen
 import { extractRecipes, handle, publicUrl } from '../../bring-proxy/worker.js'
 
@@ -165,6 +167,26 @@ describe('Arbeitsschritte', () => {
 
   it('einzelne Überschrift „Zubereitung“ entfällt', () => {
     expect(parseInstructions([{ '@type': 'HowToSection', name: 'Zubereitung', itemListElement: [{ text: 'X' }] }])).toEqual([{ title: '', steps: ['X'] }])
+    // „Zutaten“ als Überschrift der Schritte bleibt (nur bei der KI zählt sie als allgemein)
+    expect(parseInstructions([{ '@type': 'HowToSection', name: 'Zutaten', itemListElement: [{ text: 'X' }] }])).toEqual([{ title: 'Zutaten', steps: ['X'] }])
+  })
+
+  it('dropGenericTitle: nur eine einzige, allgemeine Überschrift', () => {
+    const one = (title: string, withIngredients?: boolean) => {
+      const secs = [{ title }]
+      dropGenericTitle(secs, withIngredients)
+      return secs[0].title
+    }
+    expect(one('Zubereitung')).toBe('')
+    expect(one('DIRECTIONS')).toBe('')
+    expect(one('Teig')).toBe('Teig')
+    expect(one('Zutaten')).toBe('Zutaten')
+    expect(one('Zutaten', true)).toBe('')
+    expect(one('Ingredients', true)).toBe('')
+    expect(one('Method', true)).toBe('')
+    const two = [{ title: 'Zubereitung' }, { title: 'Guss' }]
+    dropGenericTitle(two, true)
+    expect(two.map((s) => s.title)).toEqual(['Zubereitung', 'Guss'])
   })
 })
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { encode } from 'uqr'
 import jsQR from 'jsqr'
 import { decodeInvite, encodeInvite, inviteLink, normalizeRepo, type Invite } from '../../src/lib/sync/invite.ts'
+import { decodeCode, encodeCode, toBase64, utf8 } from '../../src/lib/sync/backend.ts'
 
 const INV: Invite = { repo: 'beispiel/meine-rezepte', token: 'github_pat_ABC_123', mode: 'write', name: 'Familie', icon: '🏠' }
 
@@ -41,6 +42,34 @@ describe('Einladungscode', () => {
       }
     }
     expect(jsQR(px, n, n)?.data).toBe(link)
+  })
+})
+
+describe('encodeCode / decodeCode', () => {
+  it('Hin und zurück, URL-sicher und ohne „=“ – bei jeder Länge', () => {
+    for (const s of ['', 'a', 'ab', 'abc', 'Größe 👵', '?>?>?>']) {
+      const code = encodeCode('xy1.', { s })
+      expect(code).toMatch(/^xy1\.[A-Za-z0-9_-]+$/)
+      expect(decodeCode('xy1.', code)).toEqual({ s })
+    }
+    // "?>?>" ergibt in normalem Base64 "/" und "+"
+    expect(toBase64(utf8(JSON.stringify({ s: '?>?>?>' })))).toMatch(/[+/]/)
+  })
+
+  it('findet den Code auch in einem Link, nur mit dem eigenen Präfix', () => {
+    const code = encodeCode('rk1.', { a: 1 })
+    expect(decodeCode('rk1.', `  https://x.example/#/einladen/${code}\n`)).toEqual({ a: 1 })
+    expect(decodeCode('rkb1.', code)).toBeNull()
+    // der Punkt im Präfix ist kein Platzhalter
+    expect(decodeCode('rk1.', code.replace('rk1.', 'rk1x'))).toBeNull()
+  })
+
+  it('Unsinn: null', () => {
+    expect(decodeCode('rk1.', '')).toBeNull()
+    expect(decodeCode('rk1.', 'rk1.kaputt')).toBeNull()
+    // gültiges JSON, aber keine Einladung
+    expect(decodeInvite(encodeCode('rk1.', null))).toBeNull()
+    expect(decodeInvite(encodeCode('rk1.', [1, 2]))).toBeNull()
   })
 })
 

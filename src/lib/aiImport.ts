@@ -7,12 +7,13 @@ import { blankRecipe } from './edit.ts'
 import type { Ingredient, IngredientSection, Recipe, StepSection } from './model.ts'
 import { slugify } from './model.ts'
 import { t } from './i18n.ts'
-import { cleanText, ImportError, parseIngredient, workerFetch } from './recipeImport.ts'
+import { arr, isObj, MAX_SERVINGS, MAX_TIME_MIN, positive } from './json.ts'
+import { dropGenericTitle, parseIngredient } from './recipeImport.ts'
+import { cleanText, oneLine } from './text.ts'
+import { ImportError, workerJson } from './worker.ts'
 
-type Json = Record<string, unknown>
-const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v)
-const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
-const line = (v: unknown, max: number) => (typeof v === 'string' ? cleanText(v).replace(/\s*\n\s*/g, ' ').slice(0, max) : '')
+const line = (v: unknown, max: number) => (typeof v === 'string' ? oneLine(v).slice(0, max) : '')
+const hasText = (v: unknown) => typeof v === 'string' && !!v.trim()
 
 /** so viel Text schickt die App höchstens an den Worker (der Worker begrenzt ebenso) */
 export const MAX_TEXT = 20_000
@@ -37,16 +38,18 @@ function sections<T>(v: unknown, key: 'items' | 'steps', map: (s: string) => T |
     else out.push({ title, list })
   }
   // eine einzige Überschrift wie „Zutaten“ oder „Zubereitung“ bringt nichts (wie beim Webseiten-Import)
-  if (out.length === 1 && GENERIC_TITLE.test(out[0].title)) out[0].title = ''
+  dropGenericTitle(out, true)
   return out
 }
 
-const GENERIC_TITLE = /^(zutaten|zubereitung|anleitung|ingredients|instructions?|method|directions?)$/i
-
-export const positive = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? v : undefined)
+export interface AiRecipe {
+  recipe: Recipe
+  /** welche Angaben in der Antwort standen – der Rest im Rezept sind Standardwerte (fürs Anpassen, siehe aiCreate.ts) */
+  given: { name: boolean; servings: boolean; servingsUnit: boolean; time: boolean }
+}
 
 /** Antwort von /ai/recipe -> Rezept der Rezeptkiste. Ohne Zutaten und Schritte: ImportError (kein Rezept erkannt). */
-export function fromAiRecipe(data: unknown): Recipe {
+export function fromAiRecipe(data: unknown): AiRecipe {
   if (!isObj(data)) throw new ImportError(t().aiImport.noRecipe)
   const ingredients: IngredientSection[] = sections<Ingredient>(data.ingredients, 'items', (s) => (s ? parseIngredient(s) : null))
     .map((s) => ({ title: s.title, items: s.list }))
@@ -57,25 +60,27 @@ export function fromAiRecipe(data: unknown): Recipe {
   const base = blankRecipe()
   const name = line(data.name, 120) || t().importRecipe.untitled
   const description = typeof data.description === 'string' ? cleanText(data.description).slice(0, 1000) : ''
-  const amount = positive(data.servings, 1000)
+  const amount = positive(data.servings, MAX_SERVINGS)
   const unit = line(data.servingsUnit, 30)
-  const time = positive(data.time_min, 60 * 24 * 14)
+  const time = positive(data.time_min, MAX_TIME_MIN)
   return {
-    ...base,
-    name,
-    slug: slugify(name),
-    ...(description ? { description } : {}),
-    servings: { amount: amount ?? base.servings.amount, unit: (amount && unit) || base.servings.unit },
-    ...(time ? { time_min: Math.round(time) } : {}),
-    ingredients,
-    steps,
+    recipe: {
+      ...base,
+      name,
+      slug: slugify(name),
+      ...(description ? { description } : {}),
+      servings: { amount: amount ?? base.servings.amount, unit: (amount && unit) || base.servings.unit },
+      ...(time ? { time_min: Math.round(time) } : {}),
+      ingredients,
+      steps,
+    },
+    given: { name: hasText(data.name), servings: amount != null, servingsUnit: hasText(data.servingsUnit), time: time != null },
   }
 }
 
 /** Foto (als Data-URL, schon verkleinert) über den Worker abschreiben lassen */
 export async function readPhoto(link: BringLink, dataUrl: string, signal?: AbortSignal): Promise<string> {
-  const res = await workerFetch(link, '/ai/ocr', signal, { image: dataUrl })
-  const data = (await res.json().catch(() => ({}))) as { text?: unknown }
+  const data = await workerJson<{ text?: unknown }>(link, '/ai/ocr', signal, { image: dataUrl })
   return typeof data.text === 'string' ? data.text.trim() : ''
 }
 
@@ -84,9 +89,8 @@ export async function recognizeRecipe(link: BringLink, text: string, signal?: Ab
   const input = text.trim()
   if (!input) throw new ImportError(t().aiImport.noText)
   if (input.length > MAX_TEXT) throw new ImportError(t().aiImport.textTooLong)
-  const res = await workerFetch(link, '/ai/recipe', signal, { text: input })
-  const data = (await res.json().catch(() => ({}))) as { recipe?: unknown }
-  return fromAiRecipe(data.recipe)
+  const data = await workerJson<{ recipe?: unknown }>(link, '/ai/recipe', signal, { text: input })
+  return fromAiRecipe(data.recipe).recipe
 }
 
 /** Text eines weiteren Fotos anhängen (mit Leerzeile dazwischen) */
