@@ -123,5 +123,5 @@ export function slugify(name: string) {
   )
 }
 
-export const allIngredients = (r: Recipe) => r.ingredients.flatMap((s) => s.items)
-export const allSteps = (r: Recipe) => r.steps.flatMap((s) => s.steps)
+export const allIngredients = (r: Pick<Recipe, 'ingredients'>) => r.ingredients.flatMap((s) => s.items)
+export const allSteps = (r: Pick<Recipe, 'steps'>) => r.steps.flatMap((s) => s.steps)
