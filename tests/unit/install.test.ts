@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectPlatform } from '../../src/lib/install.ts'
+import { detectPlatform, isMobileBrowser } from '../../src/lib/install.ts'
 import { de } from '../../src/lib/messages/de.ts'
 import { en } from '../../src/lib/messages/en.ts'
 
@@ -34,5 +34,19 @@ describe('detectPlatform', () => {
 
   it('hat für jede Plattform eine Anleitung', () => {
     for (const m of [de, en]) for (const text of Object.values(m.install)) expect(text.length).toBeGreaterThan(20)
+  })
+})
+
+describe('isMobileBrowser', () => {
+  it('Handy im Browser: Android und iPhone, gleich welcher Browser', () => {
+    for (const ua of [UA.iphoneSafari, UA.iphoneChrome, UA.androidChrome, UA.androidSamsung, UA.androidFirefox]) {
+      expect(isMobileBrowser(ua, false)).toBe(true)
+    }
+  })
+
+  it('nicht als installierte App und nicht am Desktop', () => {
+    expect(isMobileBrowser(UA.androidChrome, true)).toBe(false)
+    expect(isMobileBrowser(UA.iphoneSafari, true)).toBe(false)
+    for (const ua of [UA.winEdge, UA.winFirefox, UA.macSafari]) expect(isMobileBrowser(ua, false)).toBe(false)
   })
 })

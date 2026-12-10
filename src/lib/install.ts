@@ -40,6 +40,10 @@ export async function promptInstall() {
 export const isStandalone = () =>
   window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
+/** Browser auf dem Handy statt installierter App – dort landen geöffnete Links, auch wenn die App installiert ist */
+export const isMobileBrowser = (ua = navigator.userAgent, standalone = isStandalone()) =>
+  !standalone && /android|iphone|ipad|ipod/i.test(ua)
+
 export type Platform =
   | 'ios-safari' | 'ios-other'
   | 'android-chrome' | 'android-samsung' | 'android-firefox' | 'android-other'
