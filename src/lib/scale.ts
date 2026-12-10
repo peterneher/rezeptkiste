@@ -1,9 +1,9 @@
 import type { Ingredient } from './model.ts'
 import { locale } from './i18n.ts'
+import { FRACTIONS } from './amount.ts'
 
-const FRACTIONS: [number, string][] = [
-  [1 / 4, '¼'], [1 / 3, '⅓'], [1 / 2, '½'], [2 / 3, '⅔'], [3 / 4, '¾'],
-]
+/** Bruchzeichen mit Wert, aufsteigend – formatAmount rundet vorher auf Viertel, gezeigt werden also ¼, ½ und ¾ */
+const GLYPHS = Object.entries(FRACTIONS)
 
 /** Einheiten, bei denen Brüche (½, ¼) natürlicher sind als Dezimalzahlen */
 const FRACTION_UNITS = new Set([
@@ -12,15 +12,23 @@ const FRACTION_UNITS = new Set([
   'scheibe', 'scheiben', 'stange(n)', 'stiel(e)', 'zweige', 'blätter', 'handvoll', 'kugel(n)', 'tafel', 'beutel', 'flasche',
 ])
 
-const num = (n: number, digits: number) =>
-  n.toLocaleString(locale(),{ maximumFractionDigits: digits, minimumFractionDigits: 0 })
+/** ein Zahlformat je Sprache und Nachkommastellen (toLocaleString legt bei jedem Aufruf ein neues an) */
+const formats = new Map<string, Intl.NumberFormat>()
+
+function num(n: number, digits: number): string {
+  const loc = locale()
+  const key = `${loc} ${digits}`
+  let f = formats.get(key)
+  if (!f) formats.set(key, (f = new Intl.NumberFormat(loc, { maximumFractionDigits: digits, minimumFractionDigits: 0 })))
+  return f.format(n)
+}
 
 function asFraction(n: number): string | null {
   const whole = Math.floor(n)
   const rest = n - whole
   if (rest < 0.06) return whole > 0 ? String(whole) : null
   if (rest > 0.94) return String(whole + 1)
-  for (const [v, s] of FRACTIONS) {
+  for (const [s, v] of GLYPHS) {
     if (Math.abs(rest - v) < 0.06) return whole > 0 ? `${whole} ${s}` : s
   }
   return null

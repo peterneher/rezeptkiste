@@ -31,6 +31,7 @@ describe('findDurations', () => {
     expect(secs('1 ½ Stunden')).toEqual([5400])
     expect(secs('1 1/2 Stunden')).toEqual([5400])
     expect(secs('3/4 Stunde')).toEqual([2700])
+    expect(secs('⅛ Stunde')).toEqual([450])
   })
 
   it('Zahlwörter', () => {
