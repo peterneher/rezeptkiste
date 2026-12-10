@@ -1,6 +1,7 @@
 // Automatische Gruppen für die Sortierung „Gruppen“: leitet aus Name, Tags und Zutaten
 // ab, wozu ein Rezept gehört (Pasta, Suppe, Kuchen …). Reine Heuristik über Stichwörter.
 import type { Recipe } from './model.ts'
+import { allIngredients } from './model.ts'
 
 export type GroupKey =
   | 'pasta' | 'rice' | 'potatoes' | 'soup' | 'salad' | 'curry' | 'meat' | 'fish' | 'veg'
@@ -105,6 +106,7 @@ const PATTERNS = compile(KEYWORDS)
 const INGREDIENT_PATTERNS = compile(INGREDIENT_KEYWORDS)
 const INGREDIENT_GROUPS = Object.keys(INGREDIENT_KEYWORDS) as GroupKey[]
 
+/** Text zum Vergleichen: klein, ß -> ss, Umlaute und Akzente vereinfacht (ä -> a) */
 export const foldGroupText = (s: string) =>
   s.toLowerCase().replace(/ß/g, 'ss').normalize('NFKD').replace(/\p{M}/gu, '')
 
@@ -147,7 +149,7 @@ function detectGroup(r: GroupInput): GroupKey {
     const g = bestGroup(tag)
     if (g) return g
   }
-  const found = new Set(r.ingredients.flatMap((s) => s.items).map((i) => bestGroup(i.name, INGREDIENT_PATTERNS)))
+  const found = new Set(allIngredients(r).map((i) => bestGroup(i.name, INGREDIENT_PATTERNS)))
   return INGREDIENT_GROUPS.find((g) => found.has(g)) ?? 'other'
 }
 

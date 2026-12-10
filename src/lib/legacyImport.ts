@@ -96,7 +96,7 @@ export function convertLegacy(lr: LegacyRecipe): Recipe {
     source: lr.source_url || undefined,
     created,
     updated: created,
-    ingredients: ingredients.map((g) => ({ title: g.title, items: g.items })),
+    ingredients,
     steps,
     images: [],
   }

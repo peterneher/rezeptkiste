@@ -1,6 +1,6 @@
 // Lesen und Schreiben des Repo-Formats (docs/FORMAT.md):
 // recipes/<slug>/recipe.md = YAML-Kopfdaten + Markdown-Schritte
-import YAML, { isSeq, visit } from 'yaml'
+import YAML, { isPair, isScalar, visit } from 'yaml'
 import type { Allergen, Collection, Diet, Difficulty, Ingredient, IngredientSection, Recipe, StepSection } from './model.ts'
 import { ALLERGENS, DIETS, slugify, today } from './model.ts'
 import { t } from './i18n.ts'
@@ -9,6 +9,10 @@ export const FORMAT_VERSION = 1
 const TIPS_HEADING = 'Tipps'
 
 // ---------- Schreiben ----------
+
+/** Felder ohne Wert (undefined) weglassen – andere leere Werte bleiben */
+export const dropUndefined = <T extends Record<string, unknown>>(o: T): T =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
 
 function cleanIngredient(i: Ingredient): Record<string, unknown> {
   const o: Record<string, unknown> = {}
@@ -22,7 +26,7 @@ function cleanIngredient(i: Ingredient): Record<string, unknown> {
 export function recipeToMarkdown(r: Recipe): string {
   const sections = r.ingredients.filter((s) => s.items.length)
   const flat = sections.length <= 1 && !sections[0]?.title
-  const fm: Record<string, unknown> = {
+  const fm = dropUndefined({
     id: r.id,
     name: r.name,
     description: r.description,
@@ -41,21 +45,13 @@ export function recipeToMarkdown(r: Recipe): string {
     ingredients: flat
       ? (sections[0]?.items ?? []).map(cleanIngredient)
       : sections.map((s) => ({ section: s.title, items: s.items.map(cleanIngredient) })),
-  }
-  for (const k of Object.keys(fm)) if (fm[k] === undefined) delete fm[k]
+  })
 
   const doc = new YAML.Document(fm)
-  // kurze Strukturen einzeilig: { amount: 70, unit: g, name: Mandeln }, [vegan, ...]
+  // kurze Strukturen – nur aus Einzelwerten – einzeilig: { amount: 70, unit: g, name: Mandeln }, [ vegan, ... ]
   visit(doc, {
-    Map(_, node, path) {
-      const parentKey = path.length >= 2 ? (path[path.length - 1] as { key?: { value?: string } }).key?.value : undefined
-      const inItems = path.some((p) => isSeq(p))
-      if (inItems && !node.items.some((pair) => isSeq(pair.value))) node.flow = true
-      if (parentKey === 'servings' || parentKey === 'nutrition_per_serving' || parentKey === 'image_credit') node.flow = true
-    },
-    Seq(_, node, path) {
-      const parentKey = (path[path.length - 1] as { key?: { value?: string } }).key?.value
-      if (parentKey && ['tags', 'diet', 'allergens'].includes(parentKey)) node.flow = true
+    Collection(_, node) {
+      if (node.items.every((item) => isScalar(isPair(item) ? item.value : item))) node.flow = true
     },
   })
   const yaml = doc.toString({ lineWidth: 0, flowCollectionPadding: true })
@@ -89,6 +85,14 @@ function num(v: unknown): number | undefined {
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : undefined)
 const strList = (v: unknown) => (Array.isArray(v) ? v.map(str).filter((x): x is string => !!x) : [])
 const date = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : str(v))
+
+/** Unterobjekt mit festen Feldern (nutrition_per_serving, image_credit): Unlesbares fällt weg, ganz leer -> undefined */
+function record<K extends string, V>(v: unknown, keys: readonly K[], read: (x: unknown) => V | undefined): Partial<Record<K, V>> | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const o = v as Record<string, unknown>
+  const out = Object.fromEntries(keys.map((k) => [k, read(o[k])]).filter(([, x]) => x != null))
+  return Object.keys(out).length ? (out as Partial<Record<K, V>>) : undefined
+}
 
 function parseIngredient(v: unknown): Ingredient | undefined {
   if (!v || typeof v !== 'object') return undefined
@@ -175,7 +179,6 @@ export function markdownToRecipe(text: string, slug: string): Recipe {
   // üblich { amount, unit }; eine bloße Zahl ("servings: 6") ist auch erlaubt und gilt als Portionen
   const servings = (fm.servings && typeof fm.servings === 'object' ? fm.servings : { amount: fm.servings }) as Record<string, unknown>
   const servingsAmount = num(servings.amount)
-  const nutrition = fm.nutrition_per_serving as Record<string, unknown> | undefined
   const difficulty = num(fm.difficulty)
   const { steps, tips } = parseBody(m[2])
 
@@ -200,17 +203,12 @@ export function markdownToRecipe(text: string, slug: string): Recipe {
   const time = num(fm.time_min)
   if (time) r.time_min = time
   if (difficulty && difficulty >= 1 && difficulty <= 4) r.difficulty = Math.round(difficulty) as Difficulty
-  if (nutrition && typeof nutrition === 'object') {
-    const n = { kcal: num(nutrition.kcal), fat: num(nutrition.fat), carbs: num(nutrition.carbs), protein: num(nutrition.protein) }
-    if (Object.values(n).some((v) => v != null)) r.nutrition_per_serving = Object.fromEntries(Object.entries(n).filter(([, v]) => v != null))
-  }
+  const nutrition = record(fm.nutrition_per_serving, ['kcal', 'fat', 'carbs', 'protein'], num)
+  if (nutrition) r.nutrition_per_serving = nutrition
   const source = str(fm.source)
   if (source) r.source = source
-  const credit = fm.image_credit as Record<string, unknown> | undefined
-  if (credit && typeof credit === 'object') {
-    const c = { author: str(credit.author), license: str(credit.license), url: str(credit.url) }
-    if (Object.values(c).some((v) => v != null)) r.image_credit = Object.fromEntries(Object.entries(c).filter(([, v]) => v != null))
-  }
+  const credit = record(fm.image_credit, ['author', 'license', 'url'], str)
+  if (credit) r.image_credit = credit
   if (tips) r.tips = tips
   return r
 }
@@ -220,15 +218,23 @@ export function yamlToCollection(text: string, id: string): Collection {
   return { id, name: str(o.name) ?? id, icon: str(o.icon) ?? '📚', categories: strList(o.categories) }
 }
 
+/**
+ * Erster freier Name: `first`, sonst nth(start), nth(start + 1) … –
+ * üblich „name“, „name-2“, „name-3“ …
+ */
+export function uniqueName(first: string, isTaken: (name: string) => boolean, nth = (n: number) => `${first}-${n}`, start = 2): string {
+  let name = first
+  for (let n = start; isTaken(name); n++) name = nth(n)
+  return name
+}
+
 /** Eindeutige Ordnernamen vergeben (name, name-2, ...) */
 export function uniqueSlugs(recipes: Recipe[]): Recipe[] {
   const used = new Set<string>()
   return recipes.map((r) => {
-    const base = r.slug || slugify(r.name)
-    let s = base
-    for (let n = 2; used.has(s); n++) s = `${base}-${n}`
-    used.add(s)
-    return { ...r, slug: s }
+    const slug = uniqueName(r.slug || slugify(r.name), (s) => used.has(s))
+    used.add(slug)
+    return { ...r, slug }
   })
 }
 

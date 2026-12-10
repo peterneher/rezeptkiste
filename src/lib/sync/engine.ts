@@ -1,13 +1,13 @@
 // Abgleich einer Sammlung mit ihrem Repo (Drei-Wege: letzter gemeinsamer Stand / Gerät / Repo)
 import type { Collection, Plan, Recipe, ShoppingItem } from '../model.ts'
 import { slugify } from '../model.ts'
-import { collectionToYaml, FormatError, markdownToRecipe, recipeToMarkdown, yamlToCollection } from '../format.ts'
+import { collectionToYaml, FormatError, markdownToRecipe, recipeToMarkdown, uniqueName, yamlToCollection } from '../format.ts'
 import { ConflictError, gitBlobSha, type Change, type RepoBackend } from './backend.ts'
 import {
-  COLLECTION_PATH, IMAGE_RE, PANTRY_PATH, pantryToText, parsePantry, parsePlanFile, parseShopping, PLAN_RE, planToFiles, RECIPE_RE,
-  recipePath, SHOPPING_PATH, shoppingToText,
+  COLLECTION_PATH, IMAGE_RE, imagePath, isEmptyShopping, isMainImage, PANTRY_PATH, pantryToText, parsePantry, parsePlanFile,
+  parseShopping, PLAN_RE, planToFiles, RECIPE_RE, recipeFolder, recipePath, SHOPPING_PATH, shoppingToText,
 } from './files.ts'
-import { mergeById, mergeRecipe, mergeSet } from './merge.ts'
+import { deviceFields, mergeById, mergeRecipe, mergeSet, type DeviceField } from './merge.ts'
 import { t } from '../i18n.ts'
 
 export interface CollectionData {
@@ -59,7 +59,29 @@ export interface SyncResult {
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/'))
 const slugOf = (path: string) => path.split('/')[1]
-const withoutLocal = (r: Recipe) => recipeToMarkdown(r)
+const isPlan = (path: string) => PLAN_RE.test(path)
+
+/** Ergebnis je Objekt merken – die Daten der App sind unveränderlich (Änderungen erzeugen neue Objekte) */
+function cached<K extends object, V>(fn: (k: K) => V) {
+  const cache = new WeakMap<K, V>()
+  const get = (k: K): V => {
+    if (!cache.has(k)) cache.set(k, fn(k))
+    return cache.get(k)!
+  }
+  return Object.assign(get, { set: (k: K, v: V) => void cache.set(k, v) })
+}
+
+// Der Abgleich prüft jede Minute, ob sich auf dem Gerät etwas geändert hat: Text nur für neue Objekte erzeugen
+const recipeText = cached(recipeToMarkdown)
+const planFiles = cached(planToFiles)
+const shoppingText = cached(shoppingToText)
+
+/** Kopie mit anderem Ordner bzw. anderen Geräte-Feldern – beides steht nicht in recipe.md, der Text wird übernommen */
+function copy(r: Recipe, patch: Partial<Pick<Recipe, 'slug' | DeviceField>> = {}): Recipe {
+  const out = { ...r, ...patch }
+  recipeText.set(out, recipeText(r))
+  return out
+}
 
 /** Abgleich mit Wiederholung, falls während des Abgleichs jemand anderes ins Repo geschrieben hat */
 export async function syncCollection(input: SyncInput, attempts = 3): Promise<SyncResult> {
@@ -95,10 +117,10 @@ async function syncOnce(input: SyncInput): Promise<SyncResult> {
   try {
     result = await syncAttempt({ ...input, images })
   } catch (e) {
-    for (const key of stored) await input.images.remove(key).catch(() => {})
+    await Promise.all(stored.map((key) => input.images.remove(key).catch(() => {})))
     throw e
   }
-  for (const key of new Set(removals)) await input.images.remove(key)
+  await Promise.all([...new Set(removals)].map((key) => input.images.remove(key)))
   return result
 }
 
@@ -111,10 +133,8 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
   const errors: string[] = []
   let pulled = 0
 
-  const localText = new Map(data.recipes.map((r) => [r.id, withoutLocal(r)]))
-
   // Nichts Neues im Repo und lokal nichts geändert? Dann sind wir fertig (1 Anfrage).
-  if (head !== null && head === meta.head && (readOnly || !hasLocalChanges(data, localText, meta))) {
+  if (head !== null && head === meta.head && (readOnly || !hasLocalChanges(data, meta))) {
     return {
       data, meta: { ...meta, lastSync: new Date().toISOString() }, collection: pick(collection),
       pulled: 0, pushed: 0, conflicts, errors, committed: false,
@@ -122,7 +142,13 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
   }
 
   // ---------- Stand im Repo einlesen (nur Geändertes herunterladen) ----------
-  type RemoteRecipe = { path: string; sha: string; text: string; recipe: Recipe }
+  /** Rezept im Repo; `recipe` wird erst bei Bedarf aus dem Text gelesen */
+  type RemoteRecipe = { path: string; sha: string; text: string; readonly recipe: Recipe }
+  /** im Repo unverändert seit dem letzten Abgleich */
+  const fromBase = (b: SyncMeta['recipes'][string]): RemoteRecipe => {
+    let recipe: Recipe | undefined
+    return { ...b, get recipe() { return (recipe ??= markdownToRecipe(b.text, slugOf(b.path))) } }
+  }
   const remoteRecipes = new Map<string, RemoteRecipe>()
   const remoteImages = new Map<string, string>()
   const remoteFiles = new Map<string, { sha: string; text: string }>()
@@ -131,7 +157,7 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
   const remoteAllPaths = new Set<string>()
 
   if (head === meta.head) {
-    for (const [id, b] of Object.entries(meta.recipes)) remoteRecipes.set(id, { ...b, recipe: markdownToRecipe(b.text, slugOf(b.path)) })
+    for (const [id, b] of Object.entries(meta.recipes)) remoteRecipes.set(id, fromBase(b))
     for (const [p, m] of Object.entries(meta.images)) remoteImages.set(p, m.sha)
     for (const [p, f] of Object.entries(meta.files)) remoteFiles.set(p, f)
     for (const p of [...Object.values(meta.recipes).map((r) => r.path), ...Object.keys(meta.images), ...Object.keys(meta.files)]) remoteAllPaths.add(p)
@@ -145,8 +171,7 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
       if (rm) {
         const knownId = baseBySha.get(`${sha}:${path}`)
         if (knownId) {
-          const b = meta.recipes[knownId]
-          remoteRecipes.set(knownId, { ...b, recipe: markdownToRecipe(b.text, rm[1]) })
+          remoteRecipes.set(knownId, fromBase(meta.recipes[knownId]))
           continue
         }
         try {
@@ -155,7 +180,7 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
             errors.push(t().errors.duplicateId(path, recipe.id))
             continue
           }
-          remoteRecipes.set(recipe.id, { path, sha, text: recipeToMarkdown(recipe), recipe })
+          remoteRecipes.set(recipe.id, { path, sha, text: recipeText(recipe), recipe })
         } catch (e) {
           if (!(e instanceof FormatError)) throw e
           errors.push(e.message)
@@ -163,8 +188,7 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
           const id = baseByPath.get(path)
           if (id) {
             brokenIds.add(id)
-            const b = meta.recipes[id]
-            remoteRecipes.set(id, { ...b, recipe: markdownToRecipe(b.text, rm[1]) })
+            remoteRecipes.set(id, fromBase(meta.recipes[id]))
           }
         }
         continue
@@ -173,7 +197,7 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
         remoteImages.set(path, sha)
         continue
       }
-      if (PLAN_RE.test(path) || path === SHOPPING_PATH || path === PANTRY_PATH || path === COLLECTION_PATH) {
+      if (isPlan(path) || path === SHOPPING_PATH || path === PANTRY_PATH || path === COLLECTION_PATH) {
         const known = meta.files[path]
         if (known?.sha === sha) remoteFiles.set(path, known)
         else {
@@ -190,11 +214,25 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
     }
   }
 
+  // Bilder im Repo je Rezeptordner
+  const remoteImagesByFolder = new Map<string, string[]>()
+  for (const p of remoteImages.keys()) {
+    const list = remoteImagesByFolder.get(folderOf(p))
+    if (list) list.push(p)
+    else remoteImagesByFolder.set(folderOf(p), [p])
+  }
+  const remoteImagesIn = (folder: string) => remoteImagesByFolder.get(folder) ?? []
+
   const changes: Change[] = []
   const newMeta: SyncMeta = { head, recipes: {}, files: {}, images: { ...meta.images }, lastSync: meta.lastSync }
   const textChanges = new Map<string, string>() // path -> geschriebener Text (für SHA-Berechnung)
   const deletePath = (p: string) => {
     if (remoteAllPaths.has(p) && !changes.some((c) => c.path === p)) changes.push({ path: p, delete: true })
+  }
+  /** Rezept samt Bildern im Repo löschen */
+  const deleteFolder = (path: string) => {
+    deletePath(path)
+    for (const p of remoteImagesIn(folderOf(path))) deletePath(p)
   }
   const writeText = (p: string, text: string) => {
     changes.push({ path: p, text })
@@ -204,6 +242,7 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
   // ---------- Rezepte ----------
   const localById = new Map(data.recipes.map((r) => [r.id, r]))
   const ids = [...new Set([...data.recipes.map((r) => r.id), ...remoteRecipes.keys(), ...Object.keys(meta.recipes)])]
+  // Kopien: slug und images werden unten angepasst, der App-Zustand darf sich dabei nicht ändern
   const finalRecipes: Recipe[] = []
   const finalPath = new Map<string, string>()
   const usedFolders = new Set([...remoteRecipes.values()].map((r) => folderOf(r.path)))
@@ -213,11 +252,8 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
     const b = meta.recipes[id]
     const l = localById.get(id)
     const r = remoteRecipes.get(id)
-    const lt = readOnly ? b?.text : localText.get(id)
-    const localChanged = !!l && lt !== b?.text && !readOnly
+    const localChanged = !readOnly && !!l && recipeText(l) !== b?.text
     const remoteChanged = !!r && r.text !== b?.text
-
-    const keepLocalOnly = (rec: Recipe) => ({ ...rec, images: l?.images ?? [], lastCooked: l?.lastCooked })
 
     if (!l && !r) continue
     if (l && !r) {
@@ -226,23 +262,18 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
         removedLocally.push(l)
         continue
       }
-      // Kopien: slug und images werden unten angepasst, der App-Zustand darf sich dabei nicht ändern
-      if (readOnly) {
-        finalRecipes.push({ ...l }) // nur lokal, wird nie hochgeladen
-        continue
-      }
-      finalRecipes.push({ ...l }) // neu oder lokal geändert -> hochladen
+      // neu oder lokal geändert -> hochladen (in einer Nur-Ansehen-Sammlung bleibt es nur auf dem Gerät)
+      finalRecipes.push(copy(l))
       continue
     }
     if (!l && r) {
       if (b && !remoteChanged && !readOnly) {
         // lokal gelöscht -> im Repo löschen
-        deletePath(r.path)
-        for (const p of remoteImages.keys()) if (folderOf(p) === folderOf(r.path)) deletePath(p)
+        deleteFolder(r.path)
         continue
       }
       if (b && remoteChanged && !readOnly) conflicts.push(t().errors.restored(r.recipe.name))
-      finalRecipes.push({ ...r.recipe, slug: slugOf(r.path), images: [] })
+      finalRecipes.push(copy(r.recipe, { slug: slugOf(r.path), images: [] }))
       finalPath.set(id, r.path)
       pulled++
       continue
@@ -251,20 +282,20 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
     const lr = l!
     const rr = r!
     if (!localChanged && !remoteChanged) {
-      finalRecipes.push({ ...lr, slug: slugOf(rr.path) }) // Ordner evtl. im Repo umbenannt
+      finalRecipes.push(copy(lr, { slug: slugOf(rr.path) })) // Ordner evtl. im Repo umbenannt
       finalPath.set(id, rr.path)
     } else if (!localChanged) {
-      finalRecipes.push(keepLocalOnly({ ...rr.recipe, slug: slugOf(rr.path) }))
+      finalRecipes.push(copy(rr.recipe, { slug: slugOf(rr.path), ...deviceFields(lr) }))
       finalPath.set(id, rr.path)
       pulled++
     } else if (!remoteChanged || brokenIds.has(id)) {
-      finalRecipes.push({ ...lr })
+      finalRecipes.push(copy(lr))
       if (slugOf(rr.path) === lr.slug || (b && slugOf(b.path) === lr.slug)) finalPath.set(id, rr.path)
     } else {
       const base = b ? markdownToRecipe(b.text, slugOf(b.path)) : undefined
       const m = mergeRecipe(base, lr, rr.recipe)
       if (m.conflicts.length) conflicts.push(t().errors.bothChanged(lr.name, m.conflicts.join(', ')))
-      finalRecipes.push({ ...m.value, slug: slugOf(rr.path) })
+      finalRecipes.push(copy(m.value, { slug: slugOf(rr.path) }))
       finalPath.set(id, rr.path)
       pulled++
     }
@@ -273,23 +304,17 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
   // Pfade für neue/umbenannte Rezepte vergeben
   for (const rec of finalRecipes) {
     if (finalPath.has(rec.id)) continue
-    let slug = rec.slug || slugify(rec.name)
-    for (let n = 2; usedFolders.has(`recipes/${slug}`); n++) slug = `${rec.slug || slugify(rec.name)}-${n}`
-    usedFolders.add(`recipes/${slug}`)
-    rec.slug = slug
-    finalPath.set(rec.id, recipePath(slug))
+    rec.slug = uniqueName(rec.slug || slugify(rec.name), (s) => usedFolders.has(recipeFolder(s)))
+    usedFolders.add(recipeFolder(rec.slug))
+    finalPath.set(rec.id, recipePath(rec.slug))
   }
 
   // Schreiben + Metadaten
   for (const rec of finalRecipes) {
     const path = finalPath.get(rec.id)!
-    const text = recipeToMarkdown(rec)
+    const text = recipeText(rec)
     const r = remoteRecipes.get(rec.id)
-    if (r && r.path !== path && !readOnly) {
-      // umbenannt: alten Ordner entfernen
-      deletePath(r.path)
-      for (const p of remoteImages.keys()) if (folderOf(p) === folderOf(r.path)) deletePath(p)
-    }
+    if (r && r.path !== path && !readOnly) deleteFolder(r.path) // umbenannt: alten Ordner entfernen
     if (brokenIds.has(rec.id)) {
       newMeta.recipes[rec.id] = meta.recipes[rec.id]
       continue
@@ -319,10 +344,11 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
   let pushedImages = 0
   for (const rec of finalRecipes) {
     const folder = folderOf(finalPath.get(rec.id)!)
-    const remoteInFolder = [...remoteImages].filter(([p]) => folderOf(p) === folder && !changes.some((c) => c.path === p && 'delete' in c))
+    const remoteInFolder = remoteImagesIn(folder).filter((p) => !changes.some((c) => c.path === p && 'delete' in c))
     let keys = [...rec.images]
     // im Repo vorhandene Bilder
-    for (const [p, sha] of remoteInFolder) {
+    for (const p of remoteInFolder) {
+      const sha = remoteImages.get(p)!
       const m = newMeta.images[p]
       if (m && m.sha === sha) {
         if (!keys.includes(m.key) && !readOnly) {
@@ -342,14 +368,14 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
         keys = keys.filter((k) => k !== m.key)
         await images.remove(m.key)
       }
-      if (/\/image\.[a-z]+$/i.test(p)) keys.unshift(key)
+      if (isMainImage(p)) keys.unshift(key)
       else keys.push(key)
       if (fixed && !readOnly) {
         let target = p.replace(/\.[a-z]+$/i, '.jpg')
         if (target !== p) {
-          let n = Number(p.match(IMAGE_RE)?.[3] ?? 1)
+          // andere Endung: nächster freier Platz ab der bisherigen Nummer
           const used = (q: string) => remoteImages.has(q) || q in newMeta.images
-          while (used(target)) target = `${folder}/image-${++n}.jpg`
+          target = uniqueName(target, used, (n) => imagePath(folder, n), Number(p.match(IMAGE_RE)?.[3] ?? 1) + 1)
           deletePath(p)
         }
         changes.push({ path: target, binary: fixed })
@@ -361,28 +387,27 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
       pulled++
     }
     // im Repo gelöschte Bilder
-    for (const [p, m] of Object.entries(newMeta.images)) {
-      if (folderOf(p) !== folder || remoteImages.has(p)) continue
-      if (changes.some((c) => c.path === p)) continue
+    const inFolder = Object.keys(newMeta.images).filter((p) => folderOf(p) === folder)
+    for (const p of inFolder) {
+      if (remoteImages.has(p) || changes.some((c) => c.path === p)) continue
+      const m = newMeta.images[p]
       keys = keys.filter((k) => k !== m.key)
       await images.remove(m.key)
       delete newMeta.images[p]
     }
     // neue Bilder vom Gerät hochladen
     if (!readOnly) {
-      const mapped = new Set(Object.entries(newMeta.images).filter(([p]) => folderOf(p) === folder).map(([, m]) => m.key))
-      const taken = new Set(Object.keys(newMeta.images).filter((p) => folderOf(p) === folder))
+      const taken = new Set(inFolder.filter((p) => p in newMeta.images))
+      const mapped = new Set([...taken].map((p) => newMeta.images[p].key))
       const freePath = () => {
-        let n = 1
-        let p = `${folder}/image.jpg`
-        while (taken.has(p) || remoteImages.has(p)) p = `${folder}/image-${++n}.jpg`
+        const p = uniqueName(imagePath(folder), (q) => taken.has(q) || remoteImages.has(q), (n) => imagePath(folder, n))
         taken.add(p)
         return p
       }
       // Neues Hauptbild vom Gerät muss image.jpg werden, sonst zeigen andere Geräte weiter das alte.
       // Das bisherige image.jpg rückt auf einen freien Platz (image-N.jpg) – oder wird einfach
       // überschrieben, wenn es auf dem Gerät entfernt wurde.
-      const main = `${folder}/image.jpg`
+      const main = imagePath(folder)
       const first = keys[0]
       const holder = newMeta.images[main]
       const pending = changes.findIndex((c) => c.path === main)
@@ -424,53 +449,56 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
     rec.images = keys
   }
 
-  // ---------- Wochenplan ----------
-  const localPlanFiles = readOnly ? {} : planToFiles(data.plan)
-  const planPaths = new Set([
-    ...Object.keys(meta.files).filter((p) => PLAN_RE.test(p)),
-    ...Object.keys(localPlanFiles),
-    ...[...remoteFiles.keys()].filter((p) => PLAN_RE.test(p)),
-  ])
-  let finalPlan: Plan = {}
+  // ---------- Wochenplan, Einkaufsliste, Vorrat ----------
+  /**
+   * Datei drei-wege abgleichen und das Ergebnis zum Schreiben vormerken; undefined = Datei soll nicht existieren.
+   * Nur ansehen: lokal gilt der letzte gemeinsame Stand – damit gewinnt immer das Repo.
+   */
+  const syncFile = (p: string, local: string | undefined, merge: MergeText) => {
+    const base = meta.files[p]
+    const remote = remoteFiles.get(p)
+    const final = threeWayFile(base?.text, readOnly ? base?.text : local, remote?.text, merge)
+    if (brokenFiles.has(p)) {
+      // bis die Datei im Repo repariert ist: nichts schreiben, lokale Änderungen bleiben bis dahin auf dem Gerät
+      if (base) newMeta.files[p] = base
+      return final
+    }
+    if (!readOnly && final !== remote?.text) {
+      if (final === undefined) deletePath(p)
+      else writeText(p, final)
+    }
+    if (final !== undefined) newMeta.files[p] = { sha: remote?.text === final ? remote.sha : '', text: final }
+    return final
+  }
+
+  const localPlan: Record<string, string> = readOnly ? {} : planFiles(data.plan)
+  const planPaths = new Set([...Object.keys(meta.files).filter(isPlan), ...Object.keys(localPlan), ...[...remoteFiles.keys()].filter(isPlan)])
+  const finalPlan: Plan = {}
   for (const p of planPaths) {
-    const final = threeWayFile(p, meta.files[p]?.text, readOnly ? meta.files[p]?.text : localPlanFiles[p], remoteFiles.get(p)?.text, (b, l, r) => {
-      const flat = (t?: string) => Object.entries(parsePlanFile(t ?? '')).flatMap(([date, es]) => es.map((e) => ({ ...e, date })))
-      const m = mergeById(flat(b), flat(l), flat(r))
-      m.conflicts.forEach((c) => conflicts.push(`Wochenplan ${c}`))
+    const final = syncFile(p, localPlan[p], (b, l, r) => {
+      const m = mergeById(planEntries(b), planEntries(l), planEntries(r))
+      for (const c of m.conflicts) conflicts.push(`Wochenplan ${c}`)
       const plan: Plan = {}
       for (const { date, ...e } of m.value) (plan[date] ??= []).push(e)
       return planToFiles(plan)[p]
     })
-    applyFile(p, final)
-    if (final) finalPlan = { ...finalPlan, ...parsePlanFile(final) }
+    if (final) Object.assign(finalPlan, parsePlanFile(final))
   }
 
-  // ---------- Einkaufsliste ----------
-  const shopFinal = threeWayFile(
-    SHOPPING_PATH,
-    meta.files[SHOPPING_PATH]?.text,
-    readOnly ? meta.files[SHOPPING_PATH]?.text : shoppingToText(data.shopping),
-    remoteFiles.get(SHOPPING_PATH)?.text,
-    (b, l, r) => {
-      const m = mergeById(parseShopping(b ?? ''), parseShopping(l ?? ''), parseShopping(r ?? ''))
-      m.conflicts.forEach((c) => conflicts.push(`Einkaufsliste ${c}`))
-      return shoppingToText(m.value)
-    },
-  )
-  applyFile(SHOPPING_PATH, shopFinal)
+  const shopFinal = syncFile(SHOPPING_PATH, shoppingText(data.shopping), (b, l, r) => {
+    const m = mergeById(parseShopping(b ?? ''), parseShopping(l ?? ''), parseShopping(r ?? ''))
+    for (const c of m.conflicts) conflicts.push(`Einkaufsliste ${c}`)
+    return shoppingToText(m.value)
+  })
   const finalShopping = shopFinal ? parseShopping(shopFinal) : []
 
-  // ---------- Immer im Haus ----------
-  const pantryFinal = threeWayFile(
+  const pantryFinal = syncFile(
     PANTRY_PATH,
-    meta.files[PANTRY_PATH]?.text,
-    readOnly ? meta.files[PANTRY_PATH]?.text : data.pantry && pantryToText(data.pantry),
-    remoteFiles.get(PANTRY_PATH)?.text,
+    data.pantry && pantryToText(data.pantry),
     // fehlt die Datei auf einer Seite (gelöscht = zurück zur Standardliste), gewinnt die andere –
     // sonst würde „gelöscht“ als „alles entfernt“ gewertet
     (b, l, r) => (l === undefined || r === undefined ? (l ?? r) : pantryToText(mergeSet(parsePantry(b ?? ''), parsePantry(l), parsePantry(r)))),
   )
-  applyFile(PANTRY_PATH, pantryFinal)
   const finalPantry = pantryFinal !== undefined ? parsePantry(pantryFinal) : undefined
 
   // ---------- collection.yaml ----------
@@ -491,20 +519,6 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
     newMeta.files[COLLECTION_PATH] = { sha: '', text }
   }
 
-  function applyFile(p: string, final: string | undefined) {
-    if (brokenFiles.has(p)) {
-      // bis die Datei im Repo repariert ist: nichts schreiben, lokale Änderungen bleiben bis dahin auf dem Gerät
-      if (meta.files[p]) newMeta.files[p] = meta.files[p]
-      return
-    }
-    const remote = remoteFiles.get(p)
-    if (!readOnly && final !== remote?.text) {
-      if (final === undefined) deletePath(p)
-      else writeText(p, final)
-    }
-    if (final !== undefined) newMeta.files[p] = { sha: remote?.text === final ? remote.sha : '', text: final }
-  }
-
   // ---------- Commit ----------
   let committed = false
   if (changes.length && !readOnly) {
@@ -512,8 +526,8 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
     committed = true
   }
   // SHAs der geschriebenen Dateien berechnen (spart eine Anfrage)
-  for (const b of Object.values(newMeta.recipes)) if (!b.sha) b.sha = await gitBlobSha(b.text)
-  for (const f of Object.values(newMeta.files)) if (!f.sha) f.sha = await gitBlobSha(f.text)
+  const unhashed = [...Object.values(newMeta.recipes), ...Object.values(newMeta.files)].filter((f) => !f.sha)
+  await Promise.all(unhashed.map(async (f) => { f.sha = await gitBlobSha(f.text) }))
   newMeta.lastSync = new Date().toISOString()
 
   return {
@@ -528,22 +542,23 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
   }
 }
 
-/** Datei drei-wege abgleichen; undefined = Datei soll nicht existieren */
-function threeWayFile(
-  _path: string,
-  base: string | undefined,
-  local: string | undefined,
-  remote: string | undefined,
-  merge: (b?: string, l?: string, r?: string) => string | undefined,
-): string | undefined {
-  const empty = (t?: string) => (t === undefined || /^items: \[\]\s*$/.test(t) ? undefined : t)
-  const [b, l, r] = [empty(base), empty(local), empty(remote)]
+type MergeText = (b?: string, l?: string, r?: string) => string | undefined
+
+/** Datei drei-wege abgleichen; undefined = Datei soll nicht existieren (eine leere Einkaufsliste auch nicht) */
+function threeWayFile(base: string | undefined, local: string | undefined, remote: string | undefined, merge: MergeText): string | undefined {
+  const file = (text?: string) => (text === undefined || isEmptyShopping(text) ? undefined : text)
+  const [b, l, r] = [file(base), file(local), file(remote)]
   if (l === r) return l
   if (l === b) return r
   if (r === b) return l
-  return empty(merge(b, l, r))
+  return file(merge(b, l, r))
 }
 
+/** Einträge einer Wochendatei als eine Liste (mit Datum) – zum Zusammenführen */
+const planEntries = (text?: string) =>
+  Object.entries(parsePlanFile(text ?? '')).flatMap(([date, es]) => es.map((e) => ({ ...e, date })))
+
+/** Datei aus dem Repo so schreiben, wie die App es täte – gleicher Inhalt ergibt gleichen Text */
 function normalizeFile(path: string, text: string) {
   if (path === SHOPPING_PATH) return shoppingToText(parseShopping(text))
   if (path === COLLECTION_PATH) return text
@@ -552,19 +567,18 @@ function normalizeFile(path: string, text: string) {
   return planToFiles(plan)[path] ?? ''
 }
 
-function hasLocalChanges(data: CollectionData, localText: Map<string, string>, meta: SyncMeta) {
-  const baseIds = Object.keys(meta.recipes)
-  if (baseIds.length !== localText.size) return true
-  for (const [id, t] of localText) if (meta.recipes[id]?.text !== t) return true
+function hasLocalChanges(data: CollectionData, meta: SyncMeta) {
+  const localText = new Map(data.recipes.map((r) => [r.id, recipeText(r)]))
+  if (Object.keys(meta.recipes).length !== localText.size) return true
+  for (const [id, text] of localText) if (meta.recipes[id]?.text !== text) return true
   const mappedKeys = new Set(Object.values(meta.images).map((m) => m.key))
   const localKeys = data.recipes.flatMap((r) => r.images)
   if (localKeys.length !== mappedKeys.size || localKeys.some((k) => !mappedKeys.has(k))) return true
-  const planFiles = planToFiles(data.plan)
-  const basePlans = Object.keys(meta.files).filter((p) => PLAN_RE.test(p))
-  if (basePlans.length !== Object.keys(planFiles).length) return true
-  for (const [p, t] of Object.entries(planFiles)) if (meta.files[p]?.text !== t) return true
-  const shop = shoppingToText(data.shopping)
-  if ((meta.files[SHOPPING_PATH]?.text ?? 'items: []\n') !== shop) return true
+  const plan = planFiles(data.plan)
+  if (Object.keys(meta.files).filter(isPlan).length !== Object.keys(plan).length) return true
+  for (const [p, text] of Object.entries(plan)) if (meta.files[p]?.text !== text) return true
+  // keine Datei = leere Liste
+  if ((meta.files[SHOPPING_PATH]?.text ?? shoppingToText([])) !== shoppingText(data.shopping)) return true
   if (data.pantry && meta.files[PANTRY_PATH]?.text !== pantryToText(data.pantry)) return true
   return !meta.files[COLLECTION_PATH]
 }
@@ -577,7 +591,7 @@ function commitMessage(changes: Change[]) {
   if (upd) parts.push(`${upd} Rezept${upd > 1 ? 'e' : ''} gespeichert`)
   if (del) parts.push(`${del} Rezept${del > 1 ? 'e' : ''} gelöscht`)
   if (changes.some((c) => IMAGE_RE.test(c.path) && !('delete' in c))) parts.push('Fotos')
-  if (changes.some((c) => PLAN_RE.test(c.path))) parts.push('Wochenplan')
+  if (changes.some((c) => isPlan(c.path))) parts.push('Wochenplan')
   if (changes.some((c) => c.path === SHOPPING_PATH)) parts.push('Einkaufsliste')
   if (changes.some((c) => c.path === PANTRY_PATH)) parts.push('Vorrat')
   return `Rezeptkiste: ${parts.join(', ') || 'Abgleich'}`
@@ -596,8 +610,7 @@ export function rebase(snapshot: CollectionData, synced: CollectionData, current
   const snap = new Map(snapshot.recipes.map((r) => [r.id, r]))
   const cur = new Map(current.recipes.map((r) => [r.id, r]))
   const recipes: Recipe[] = []
-  const sameContent = (a: Recipe, b: Recipe) =>
-    recipeToMarkdown(a) === recipeToMarkdown(b) && a.images.join() === b.images.join()
+  const sameContent = (a: Recipe, b: Recipe) => recipeText(a) === recipeText(b) && a.images.join() === b.images.join()
   for (const r of synced.recipes) {
     const c = cur.get(r.id)
     const s = snap.get(r.id)

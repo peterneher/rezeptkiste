@@ -17,8 +17,11 @@ export const defaultPantry = (): string[] => [...DEFAULT_PANTRY]
 /** Vorratsliste einer Sammlung (nie bearbeitet -> Standardliste) */
 export const pantryOf = (d: { pantry?: string[] }) => d.pantry ?? defaultPantry()
 
-/** wie norm() in shop.ts, zusätzlich Unicode vereinheitlicht (Ö als ein Zeichen oder als O + ¨) */
-const key = (s: string) => s.normalize('NFC').trim().toLowerCase()
+/**
+ * Vergleichsschlüssel für Vorrats-Einträge (Liste, pantry.yaml, Zusammenführen beim Abgleich): wie norm() in shop.ts,
+ * zusätzlich Unicode vereinheitlicht (Ö als ein Zeichen oder als O + ¨)
+ */
+export const pantryKey = (s: string) => s.normalize('NFC').trim().toLowerCase()
 
 /** Eigenschaftswörter in allen Endungen: „heiß“, „heißes“, „heißem“ … */
 const ADJECTIVES = [
@@ -48,7 +51,7 @@ function parts(name: string): string[] {
     note = false
   }
   // „Salz, Pfeffer“ wie „Salz und Pfeffer“; Klammern und Satzzeichen nur als Worttrenner: „Pfeffer (schwarz)“, „Salz.“
-  for (const raw of key(name).replace(/[,;/&+]/g, ' und ').split(/[\s().!?:"„“”]+/)) {
+  for (const raw of pantryKey(name).replace(/[,;/&+]/g, ' und ').split(/[\s().!?:"„“”]+/)) {
     if (!raw) continue
     if (JOINERS.has(raw)) flush()
     else if (note) continue
@@ -64,9 +67,9 @@ function parts(name: string): string[] {
  * Zusammengesetzte Wörter zählen nicht: „Mineralwasser“ ist kein „Wasser“.
  */
 export function isPantry(name: string, pantry: string[]): boolean {
-  const n = key(name)
+  const n = pantryKey(name)
   if (!n) return false
-  const list = new Set(pantry.flatMap((p) => [key(p), parts(p).join(' ')]).filter(Boolean))
+  const list = new Set(pantry.flatMap((p) => [pantryKey(p), parts(p).join(' ')]).filter(Boolean))
   if (list.has(n)) return true
   const ps = parts(name)
   return ps.length > 0 && ps.every((p) => list.has(p))
@@ -78,7 +81,7 @@ export function splitPantry<T extends NewShoppingItem>(items: T[], pantry: strin
   const skipped = new Map<string, string>()
   for (const it of items) {
     if (isPantry(it.name, pantry)) {
-      if (!skipped.has(key(it.name))) skipped.set(key(it.name), it.name.trim())
+      if (!skipped.has(pantryKey(it.name))) skipped.set(pantryKey(it.name), it.name.trim())
     } else buy.push(it)
   }
   return { buy, skipped: [...skipped.values()] }
@@ -90,8 +93,8 @@ export function cleanPantry(list: string[]): string[] {
   const out: string[] = []
   for (const raw of list) {
     const s = raw.trim()
-    if (!s || seen.has(key(s))) continue
-    seen.add(key(s))
+    if (!s || seen.has(pantryKey(s))) continue
+    seen.add(pantryKey(s))
     out.push(s)
   }
   return out

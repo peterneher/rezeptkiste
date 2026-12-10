@@ -1,8 +1,9 @@
-// Wochenplan und Einkaufsliste <-> Dateien im Repo (docs/FORMAT.md)
+// Wochenplan, Einkaufsliste und Vorrat <-> Dateien im Repo (docs/FORMAT.md)
 import YAML from 'yaml'
 import type { Plan, PlanEntry, ShoppingItem } from '../model.ts'
 import { newId } from '../model.ts'
 import { isoDate, isoWeek, parseDate } from '../dates.ts'
+import { cleanPantry } from '../pantry.ts'
 
 export const RECIPE_RE = /^recipes\/([^/]+)\/recipe\.md$/
 export const IMAGE_RE = /^recipes\/([^/]+)\/(image(?:-(\d+))?\.(?:jpe?g|png|webp))$/i
@@ -10,7 +11,12 @@ export const PLAN_RE = /^plans\/(\d{4}-W\d{2})\.yaml$/
 export const SHOPPING_PATH = 'shopping-list.yaml'
 export const COLLECTION_PATH = 'collection.yaml'
 
-export const recipePath = (slug: string) => `recipes/${slug}/recipe.md`
+export const recipeFolder = (slug: string) => `recipes/${slug}`
+export const recipePath = (slug: string) => `${recipeFolder(slug)}/recipe.md`
+/** Bild Nummer n in einem Rezeptordner: image.jpg (Hauptbild), image-2.jpg … */
+export const imagePath = (folder: string, n = 1, ext = 'jpg') => `${folder}/${n > 1 ? `image-${n}` : 'image'}.${ext}`
+/** Hauptbild (image.*) eines Rezepts? */
+export const isMainImage = (path: string) => /\/image\.[a-z]+$/i.test(path)
 
 /** jede Zeile einrücken (ohne Leerzeichen hinter dem letzten Zeilenumbruch) */
 const indent = (text: string, pad: string) =>
@@ -113,9 +119,11 @@ export function parseShopping(text: string): ShoppingItem[] {
       recipes: Array.isArray(i.recipes) ? i.recipes.filter((x): x is string => typeof x === 'string') : undefined,
     }) as ShoppingItem)
   }
-  return out.map((i) => ({ ...i, done: i.done ?? false }))
+  return out
 }
 
+/** leere Einkaufsliste (items: []) – gilt beim Abgleich wie „keine Datei“ */
+export const isEmptyShopping = (text: string) => /^items: \[\]\s*$/.test(text)
 
 // ---------- Immer im Haus (Vorrat) ----------
 
@@ -125,15 +133,9 @@ export function pantryToText(list: string[]): string {
   return YAML.stringify({ pantry: list }, { lineWidth: 0 })
 }
 
+/** Liste aus pantry.yaml – aufgeräumt wie Eingaben in der App (cleanPantry) */
 export function parsePantry(text: string): string[] {
   const o = asObject(YAML.parse(text))
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const v of Array.isArray(o.pantry) ? o.pantry : []) {
-    const s = typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : ''
-    if (!s || seen.has(s.toLowerCase())) continue
-    seen.add(s.toLowerCase())
-    out.push(s)
-  }
-  return out
+  const list: unknown[] = Array.isArray(o.pantry) ? o.pantry : []
+  return cleanPantry(list.map((v) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')))
 }
