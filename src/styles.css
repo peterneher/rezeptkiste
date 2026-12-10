@@ -573,7 +573,7 @@ button.chip:active { transform: scale(.96); }
 }
 .timer-pill.is-paused { opacity: .6; }
 .timer-pill-time { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.timer-pill-label { font-size: .75rem; color: inherit; opacity: .8; white-space: nowrap; }
+.timer-pill-label { font-size: .75rem; color: inherit; opacity: .8; white-space: nowrap; max-width: 17rem; overflow: hidden; text-overflow: ellipsis; }
 .timer-list { list-style: none; margin: 0 0 8px; padding: 0; }
 .timer-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .timer-row-main { flex: 1; min-width: 120px; display: grid; }
