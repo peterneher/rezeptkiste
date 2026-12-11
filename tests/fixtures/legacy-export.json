@@ -110,7 +110,7 @@
       "images": [],
       "steps": [
         { "step_id": 41, "order_no": 1, "description": "Fleisch scharf anbraten.", "section": null, "images": [] },
-        { "step_id": 42, "order_no": 2, "description": "Mit Brühe ablöschen und 3 Stunden schmoren.", "section": null, "images": [] }
+        { "step_id": 42, "order_no": 2, "description": "Mit Brühe ablöschen und 3 Stunden schmoren, dann ohne Deckel 15 Minuten einkochen.", "section": null, "images": [] }
       ],
       "ingredients": [
         { "amount": "1.5", "order_no": 1, "section": null, "unit_name": "kg", "unit_description": "", "shortname": "Rinderbraten" },

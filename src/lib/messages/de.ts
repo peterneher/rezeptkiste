@@ -282,7 +282,7 @@ export const de = {
     timers: 'Timer',
     startTimer: (time: string) => `Timer starten: ${time}`,
     timerRunning: (left: string) => `Timer läuft, noch ${left}`,
-    timerStep: (n: number) => `Schritt ${n}`,
+    timerStep: (n: string) => `Schritt ${n}`,
     timerOwn: 'Eigener Timer',
     timeUp: 'Zeit ist um!',
     timerOff: 'Alarm aus',

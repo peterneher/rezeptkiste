@@ -149,14 +149,22 @@ describe('gespeicherte Timer', () => {
     ({ id: 'x', recipeId: 'r1', recipeName: 'Linsencurry', totalMs: 60_000, endsAt: null, leftMs: 60_000, ...over })
 
   it('speichert und liest laufende und angehaltene Timer', () => {
-    const t = T.startTimer({ ...base, seconds: 600, step: 2, name: 'Teig gehen lassen' })
+    const t = T.startTimer({ ...base, seconds: 600 })
     T.startTimer({ ...base, seconds: 60 })
     T.pauseTimer(t.id)
     expect(JSON.parse(store.get(T.TIMERS_KEY)!)).toHaveLength(2)
     T.reloadTimers()
     expect(T.getTimers().map((x) => x.endsAt === null)).toEqual([true, false])
     expect(T.remainingMs(T.getTimers()[0], Date.now())).toBe(600_000)
-    expect(T.getTimers().map((x) => x.name)).toEqual(['Teig gehen lassen', undefined])
+  })
+
+  it('Schrittnummer: mehrere Zeitangaben im Schritt mit Buchstaben, auch nach dem Neuladen', () => {
+    T.startTimer({ ...base, seconds: 600, step: 1, part: 0, source: '1:20' })
+    T.startTimer({ ...base, seconds: 300, step: 1, part: 1, source: '1:45' })
+    T.startTimer({ ...base, seconds: 60, step: 2, source: '2:5' })
+    T.startTimer({ ...base, seconds: 60 })
+    T.reloadTimers()
+    expect(T.getTimers().map(T.stepNo)).toEqual(['2a', '2b', '3', undefined])
   })
 
   it('verwirft abgelaufene Timer, die seit Stunden niemand ausgeschaltet hat', () => {

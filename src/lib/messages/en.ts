@@ -272,7 +272,7 @@ export const en: Messages = {
     timers: 'Timers',
     startTimer: (time: string) => `Start timer: ${time}`,
     timerRunning: (left: string) => `Timer running, ${left} left`,
-    timerStep: (n: number) => `Step ${n}`,
+    timerStep: (n: string) => `Step ${n}`,
     timerOwn: 'Custom timer',
     timeUp: 'Time’s up!',
     timerOff: 'Stop alarm',
