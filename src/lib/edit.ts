@@ -7,7 +7,6 @@ import { parseAmount } from './amount.ts'
 import { httpUrl } from './url.ts'
 import { sameJson } from './json.ts'
 
-export { parseAmount }
 
 export interface IngredientDraft {
   key: string

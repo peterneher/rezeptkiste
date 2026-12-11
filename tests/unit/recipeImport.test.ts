@@ -84,6 +84,7 @@ describe('Zutaten-Zeilen', () => {
     ['1,5 kg Kartoffeln, mehligkochend', { amount: 1.5, unit: 'kg', name: 'Kartoffeln', note: 'mehligkochend' }],
     ['½ TL Salz', { amount: 0.5, unit: 'TL', name: 'Salz' }],
     ['1 ½ el Zucker', { amount: 1.5, unit: 'EL', name: 'Zucker' }],
+    ['1,5 ½ EL Zucker', { amount: 2, unit: 'EL', name: 'Zucker' }],
     ['2 1/2 cups flour', { amount: 2.5, unit: 'cups', name: 'flour' }],
     ['3/4 l Milch', { amount: 0.75, unit: 'l', name: 'Milch' }],
     ['250g Butter', { amount: 250, unit: 'g', name: 'Butter' }],

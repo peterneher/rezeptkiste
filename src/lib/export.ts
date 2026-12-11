@@ -13,6 +13,8 @@ import {
 import { difficultyLabel, formatTime } from './labels.ts'
 import { formatAmount, scaleFactor } from './scale.ts'
 import { t } from './i18n.ts'
+// statisch, nicht nachgeladen: Der Export soll auch offline ohne Service Worker klappen (wenige KB)
+import formatDoc from '../../docs/FORMAT.md?raw'
 import type { ZipEntry } from './zip.ts'
 
 /** liest ein Bild aus dem Bildspeicher der App; undefined = fehlt */
@@ -36,8 +38,6 @@ const byName = (a: Recipe, b: Recipe) => a.name.localeCompare(b.name, 'de')
 
 /** alle Dateien eines Sammlungs-Repos – entpackt direkt in ein neues Repo legbar */
 export async function repoFiles(c: Collection, data: CollectionData, readImage: ReadImage): Promise<ZipEntry[]> {
-  // FORMAT.md erst hier laden – sonst landet es im Hauptpaket der App
-  const { default: formatDoc } = await import('../../docs/FORMAT.md?raw')
   const files: ZipEntry[] = [
     { path: COLLECTION_PATH, data: collectionToYaml(c) },
     { path: 'FORMAT.md', data: formatDoc },

@@ -129,6 +129,22 @@ describe('Bring-Worker', () => {
     expect(other.headers.get('Access-Control-Allow-Origin')).toBeNull()
   })
 
+  it('Verteilung: unbekannter Pfad, Schrägstrich am Ende, fehlende Bring-Zugangsdaten, unerwartete Fehler', async () => {
+    const bring = fakeBring()
+    const unknown = await handle(req('GET', '/gibts-nicht'), ENV, bring.fetchImpl)
+    expect(unknown.status).toBe(404)
+    // ohne code – daran erkennt die App einen veralteten Worker
+    expect(await unknown.json()).toEqual({ error: 'Unbekannter Pfad' })
+    expect((await handle(req('GET', '/lists/'), ENV, bring.fetchImpl)).status).toBe(200)
+    const noBring = { APP_TOKEN: ENV.APP_TOKEN, ALLOWED_ORIGINS: ENV.ALLOWED_ORIGINS }
+    expect((await handle(req('GET', '/gibts-nicht'), noBring, bring.fetchImpl)).status).toBe(500)
+    expect((await handle(req('GET', '/lists'), noBring, bring.fetchImpl)).status).toBe(500)
+    _resetSession()
+    const down = await handle(req('GET', '/lists'), ENV, async () => { throw new TypeError('offline') })
+    expect(down.status).toBe(502)
+    expect(await down.json()).toEqual({ error: 'Bring nicht erreichbar' })
+  })
+
   it('verlangt den App-Schlüssel', async () => {
     const bring = fakeBring()
     const res = await handle(req('GET', '/lists', undefined, 'Bearer falsch'), ENV, bring.fetchImpl)

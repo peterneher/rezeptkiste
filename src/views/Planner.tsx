@@ -15,7 +15,7 @@ import { useDrag } from '../components/dragSort.ts'
 
 export function Planner() {
   const t = useT()
-  // nur Plan und Rezepte – nicht die ganze Sammlung, sonst zeichnet z. B. jeder Haken auf der Einkaufsliste neu
+  // nur Plan und Rezepte – nicht die ganze Sammlung, sonst zeichnet jede Änderung an Einkaufsliste oder Vorrat neu
   const plan = useStore((s) => activeData(s).plan)
   const recipes = useStore((s) => activeData(s).recipes)
   const readOnly = useStore((s) => isReadOnly(s))

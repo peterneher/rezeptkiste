@@ -16,6 +16,7 @@ import {
   swapPlanEntries as swapPlan, updatePlanEntry as updatePlan, type PlanRef,
 } from './plan.ts'
 import { createSignal } from './signal.ts'
+import { sameJson } from './json.ts'
 
 export type { CollectionData, Filters, SortKey }
 export { toggleIn } from './query.ts'
@@ -234,18 +235,16 @@ const imageUrls = new Map<string, string>()
 /** laufende und fertige Abfragen – gleichzeitige Aufrufe lesen ein Bild nur einmal */
 const imageLoads = new Map<string, Promise<string | undefined>>()
 
-async function loadImageUrl(key: string): Promise<string | undefined> {
-  const blob = await readBlob(key)
-  if (!blob) return undefined
-  const url = URL.createObjectURL(blob)
-  imageUrls.set(key, url)
-  return url
-}
-
 export function imageUrl(key: string): Promise<string | undefined> {
   const loading = imageLoads.get(key)
   if (loading) return loading
-  const p = loadImageUrl(key)
+  const p: Promise<string | undefined> = readBlob(key).then((blob) => {
+    // inzwischen gelöscht (deleteImage hat die Abfrage vergessen): keine Adresse mehr anlegen
+    if (!blob || imageLoads.get(key) !== p) return undefined
+    const url = URL.createObjectURL(blob)
+    imageUrls.set(key, url)
+    return url
+  })
   imageLoads.set(key, p)
   // fehlt das Bild (noch, z. B. bis zum Abgleich) oder klappt das Lesen nicht: beim nächsten Mal neu nachsehen
   const forget = () => imageLoads.get(key) === p && imageLoads.delete(key)
@@ -467,8 +466,7 @@ export function syncNow(id: string): Promise<void> {
 
 /** Name, Symbol und Kategorien wie im Abgleich-Ergebnis? */
 function sameCollectionInfo(c: Collection, info: SyncResult['collection']) {
-  return c.name === info.name && c.icon === info.icon
-    && c.categories.length === info.categories.length && c.categories.every((x, i) => x === info.categories[i])
+  return c.name === info.name && c.icon === info.icon && sameJson(c.categories, info.categories)
 }
 
 async function runSync(id: string) {

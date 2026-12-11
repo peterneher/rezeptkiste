@@ -22,7 +22,7 @@
 // Anfragen aus dem Browser. Der Worker holt die Seite und gibt nur die eingebetteten Rezeptdaten
 // (JSON-LD nach schema.org) zurück. Die Endpunkte selbst brauchen nur APP_TOKEN; zum Verbinden
 // fragt die App aber /lists ab, deshalb sind die Bring-Zugangsdaten derzeit trotzdem nötig.
-// Fehler kommen als { error, code, status? } – code übersetzt die App (src/lib/recipeImport.ts).
+// Fehler kommen als { error, code, status? } – code übersetzt die App (src/lib/worker.ts).
 //
 // /ai/* (Rezept aus Foto oder Text, fehlende Angaben, Rezept mit KI erstellen/anpassen) nutzen Cloudflare Workers AI. Dafür braucht der Worker eine
 // Workers-AI-Bindung mit dem Namen AI (Dashboard: Einstellungen → Bindungen; wrangler.toml: [ai]).
@@ -806,7 +806,7 @@ const CREATE_SCHEMA = {
 }
 
 /** Anfrage der App -> { messages, temperature } fürs Modell; null bei ungültiger Anfrage */
-function createInput(body) {
+export function createInput(body) {
   const wish = typeof body?.wish === 'string' ? body.wish.trim() : ''
   if (!wish || wish.length > MAX_WISH) return null
   const recipe = typeof body?.recipe === 'string' ? body.recipe.trim() : ''
@@ -827,11 +827,6 @@ function createInput(body) {
         ],
         temperature: 0.6,
       }
-}
-
-/** Anfrage der App -> Nachrichten fürs Modell; null bei ungültiger Anfrage */
-export function createMessages(body) {
-  return createInput(body)?.messages ?? null
 }
 
 async function aiCreateEndpoint({ request, env, json }) {

@@ -1,5 +1,5 @@
 // App-Zustand ohne Browser: IndexedDB als Map, Abgleich und GitHub gemockt
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Recipe } from '../../src/lib/model.ts'
 import type { SyncInput, SyncResult } from '../../src/lib/sync/engine.ts'
 
@@ -145,6 +145,19 @@ describe('Bilder', () => {
     expect(await S.imageUrl('k3')).toBeUndefined()
   })
 
+  it('wird ein Bild gelöscht, während es noch geladen wird, entsteht keine Adresse mehr', async () => {
+    db.set('img:k8', new Blob(['jpg']))
+    let finish = () => {}
+    vi.mocked(idb.get).mockImplementationOnce((k) => new Promise((done) => { finish = () => done(db.get(k as string)) }))
+    const loading = S.imageUrl('k8')
+    await S.deleteImage('k8')
+    db.set('img:k8', new Blob(['jpg'])) // die laufende Abfrage findet das Bild noch
+    finish()
+    expect(await loading).toBeUndefined()
+    expect(createUrl).not.toHaveBeenCalled()
+    expect(S.peekImageUrl('k8')).toBeUndefined()
+  })
+
   it('readImageBytes liefert die Bytes', async () => {
     db.set('img:k4', new Blob([new Uint8Array([1, 2, 3])]))
     expect(await S.readImageBytes('k4')).toEqual(new Uint8Array([1, 2, 3]))
@@ -176,8 +189,13 @@ describe('Sammlung löschen', () => {
 describe('Abgleich', () => {
   let id = ''
 
-  it('verbinden', async () => {
+  // jeder Test hier lässt sich auch einzeln ausführen
+  beforeAll(async () => {
+    sync.run = noChange
     id = await S.connectCollection({ repo: 'familie/rezepte', token: 'tok', mode: 'write', name: 'Familie', icon: '👪' })
+  })
+
+  it('verbinden', () => {
     expect(S.collectionById(S.getState(), id)?.repo).toBe('familie/rezepte')
     expect(S.getState().sync[id]?.state).toBe('ok')
   })
@@ -206,7 +224,9 @@ describe('Abgleich', () => {
   it('geholte Rezepte landen in den Daten und werden vor dem Abgleich-Stand gespeichert', async () => {
     const pulled = recipe('r-aus-dem-repo')
     sync.run = (input) => ({ ...noChange(input), data: { ...input.data, recipes: [pulled] }, pulled: 1 })
+    const before = S.getState()
     await S.syncNow(id)
+    expect(S.getState().collections).toBe(before.collections)
     expect(S.getState().data[id].recipes).toEqual([pulled])
     expect(writes).toEqual(['rezeptkiste-state', `sync:${id}`])
     expect((db.get('rezeptkiste-state') as { data: Record<string, { recipes: Recipe[] }> }).data[id].recipes).toEqual([pulled])

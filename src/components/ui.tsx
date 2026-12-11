@@ -248,14 +248,15 @@ export function Toaster() {
 /** Adresse eines gespeicherten Bilds; schon geladene sofort (kein Platzhalter-Aufblitzen), sonst sobald gelesen */
 export function useImageUrl(key: string | undefined): string | undefined {
   const [loaded, setLoaded] = useState<{ key: string; url?: string }>()
+  const url = key ? peekImageUrl(key) ?? (loaded?.key === key ? loaded.url : undefined) : undefined
+  // am gerenderten Wert festmachen: Ist das Bild erst seit dem Rendern geladen, trotzdem nachziehen
   useEffect(() => {
-    if (!key || peekImageUrl(key)) return
+    if (!key || url) return
     let live = true
-    void imageUrl(key).then((url) => live && setLoaded({ key, url }))
+    void imageUrl(key).then((u) => live && setLoaded({ key, url: u }))
     return () => { live = false }
-  }, [key])
-  if (!key) return undefined
-  return peekImageUrl(key) ?? (loaded?.key === key ? loaded.url : undefined)
+  }, [key, url])
+  return url
 }
 
 export function RecipeImage({ recipe, className }: { recipe: Recipe; className?: string }) {

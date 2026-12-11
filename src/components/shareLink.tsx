@@ -67,6 +67,8 @@ export function QrScanner({ onResult, onClose }: { onResult: (text: string) => v
       ?.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
       .then((s) => {
         stream = s
+        // schon geschlossen, während noch nach der Kamera gefragt wurde: gleich wieder aus
+        if (stopped) return s.getTracks().forEach((tr) => tr.stop())
         if (video.current) {
           video.current.srcObject = s
           void video.current.play()

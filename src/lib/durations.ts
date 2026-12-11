@@ -1,7 +1,7 @@
 // Zeitangaben in Zubereitungsschritten erkennen („20 Minuten köcheln“, „1 Std. 30 Min.“,
 // „5–7 Min.“, „eine halbe Stunde“, „1 ½ hours“), damit der Kochmodus sie als Timer anbietet.
 // Rezepttexte sind frei geschrieben und oft auch englisch – daher beide Sprachen.
-import { AMOUNT_PATTERN, parseAmount } from './amount.ts'
+import { AMOUNT_PATTERN, amountInText } from './amount.ts'
 
 export interface Duration {
   /** Position im Text (Zeichen), end exklusiv */
@@ -41,7 +41,7 @@ const RE = new RegExp(
 )
 
 /** Wert einer gefundenen Menge (Zahlwort, Ziffern oder Bruch); NaN, wenn sie sich nicht lesen lässt */
-const amountValue = (raw: string): number => WORDS[raw.toLowerCase()] ?? parseAmount(raw) ?? NaN
+const amountValue = (raw: string): number => WORDS[raw.toLowerCase()] ?? amountInText(raw) ?? NaN
 
 function unitSeconds(unit: string): number {
   const u = unit.toLowerCase()

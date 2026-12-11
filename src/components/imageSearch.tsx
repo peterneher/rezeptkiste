@@ -13,7 +13,7 @@ interface Props {
   onPick: (blob: Blob, credit: ImageCredit) => Promise<void>
 }
 
-/** nur geöffnet vorhanden: Jedes Öffnen beginnt von vorn, Schließen bricht laufende Anfragen ab */
+/** nur geöffnet vorhanden: Jedes Öffnen beginnt von vorn; Schließen bricht die Suche ab und verwirft ein noch ladendes Bild */
 export function ImageSearchSheet({ open, ...props }: Props & { open: boolean }) {
   return open ? <ImageSearch {...props} /> : null
 }

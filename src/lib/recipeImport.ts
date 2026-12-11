@@ -5,7 +5,7 @@
 import type { BringLink } from './bring.ts'
 import type { Diet, Ingredient, IngredientSection, Nutrition, Recipe, StepSection } from './model.ts'
 import { newId, slugify, today } from './model.ts'
-import { AMOUNT_PATTERN, FRACTION_CLASS, parseAmount } from './amount.ts'
+import { AMOUNT_PATTERN, amountInText, FRACTION_CLASS } from './amount.ts'
 import { t } from './i18n.ts'
 import { isObj, list, type Json } from './json.ts'
 import { cleanText, oneLine } from './text.ts'
@@ -164,7 +164,7 @@ export function parseIngredient(line: string): Ingredient | null {
   } else {
     const m = AMOUNT.exec(s)
     if (m) {
-      amount = parseAmount(m[1]) ?? undefined
+      amount = amountInText(m[1])
       if (m[2]) notes.push(`${m[1].trim()}–${m[2]}`)
       s = s.slice(m[0].length).trim()
     }

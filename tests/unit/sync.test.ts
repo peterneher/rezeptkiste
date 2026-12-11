@@ -338,6 +338,17 @@ describe('Fotos', () => {
     expect((await b.sync()).committed).toBe(false)
   })
 
+  it('ein umgewandeltes „image-0“ landet nie auf dem Platz des Hauptbilds', async () => {
+    await repo.write({
+      'recipes/linsencurry/image-0.jpg': new Uint8Array([0xff, 0xd8, 0xff, 1]),
+      'recipes/linsencurry/image-0.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    })
+    await a.sync()
+    expect(repo.paths().filter((p) => p.includes('image')).sort()).toEqual([
+      'recipes/linsencurry/image-0.jpg', 'recipes/linsencurry/image-1.jpg',
+    ])
+  })
+
   it('zu großes JPEG wird an gleicher Stelle verkleinert, vorhandenes Hauptbild bleibt', async () => {
     const key = await a.images.store(new Uint8Array([0xff, 0xd8, 0xff, 1]))
     a.edit('Linsencurry', (r) => ({ ...r, images: [key] }))

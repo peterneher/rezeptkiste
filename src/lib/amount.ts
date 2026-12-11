@@ -9,7 +9,7 @@ export const FRACTION_CLASS = `[${Object.keys(FRACTIONS).join('')}]`
 
 /**
  * Regex-Quelltext (eine Gruppe ohne Fang): eine Mengenangabe im Fließtext – „1 1/2“, „3/4“, „1,5“, „1 ½“, „½“.
- * Findet auch eine Dezimalzahl mit Bruchzeichen („1,5 ½“), die parseAmount als ungültig ablehnt.
+ * Findet auch eine Dezimalzahl mit Bruchzeichen („1,5 ½“): parseAmount lehnt sie ab, amountInText zählt sie zusammen.
  */
 export const AMOUNT_PATTERN = `(?:\\d+\\s+\\d+\\s*/\\s*\\d+|\\d+\\s*/\\s*\\d+|\\d+(?:[.,]\\d+)?(?:\\s*${FRACTION_CLASS})?|${FRACTION_CLASS})`
 
@@ -27,4 +27,15 @@ export function parseAmount(text: string): number | null | undefined {
   m = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(s)
   if (m && Number(m[3]) > 0) return Number(m[1] ?? 0) + Number(m[2]) / Number(m[3])
   return undefined
+}
+
+const DECIMAL_WITH_FRACTION = new RegExp(`^(\\d+[.,]\\d+)\\s*(${FRACTION_CLASS})$`)
+
+/**
+ * Menge aus fremdem Text (Import, Zeitangaben), wie sie AMOUNT_PATTERN findet: wie parseAmount, nur wird
+ * „1,5 ½“ zusammengezählt (2) statt abgelehnt – sonst ginge die Angabe verloren. Im Formular bleibt das ein Fehler.
+ */
+export function amountInText(text: string): number | undefined {
+  const m = DECIMAL_WITH_FRACTION.exec(text.trim())
+  return m ? Number(m[1].replace(',', '.')) + FRACTIONS[m[2]] : parseAmount(text) ?? undefined
 }

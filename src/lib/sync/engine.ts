@@ -375,7 +375,7 @@ async function syncAttempt({ backend, collection, data, meta, readOnly = false, 
         if (target !== p) {
           // andere Endung: nächster freier Platz ab der bisherigen Nummer
           const used = (q: string) => remoteImages.has(q) || q in newMeta.images
-          target = uniqueName(target, used, (n) => imagePath(folder, n), Number(p.match(IMAGE_RE)?.[3] ?? 1) + 1)
+          target = uniqueName(target, used, (n) => `${folder}/image-${n}.jpg`, Number(p.match(IMAGE_RE)?.[3] ?? 1) + 1)
           deletePath(p)
         }
         changes.push({ path: target, binary: fixed })
@@ -616,7 +616,7 @@ export function rebase(snapshot: CollectionData, synced: CollectionData, current
     const s = snap.get(r.id)
     if (!s) recipes.push(r) // neu aus dem Repo
     else if (c === s) recipes.push(r) // unverändert während des Abgleichs
-    else if (c && sameContent(c, s)) recipes.push({ ...r, lastCooked: c.lastCooked }) // nur Geräte-Infos geändert
+    else if (c && sameContent(c, s)) recipes.push(copy(r, { lastCooked: c.lastCooked })) // nur Geräte-Infos geändert
     else if (c) recipes.push(c) // während des Abgleichs bearbeitet
   }
   for (const c of current.recipes) if (!snap.has(c.id) && !recipes.some((r) => r.id === c.id)) recipes.push(c)

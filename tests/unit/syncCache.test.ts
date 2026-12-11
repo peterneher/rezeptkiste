@@ -75,4 +75,21 @@ describe('Abgleich merkt sich erzeugte Texte', () => {
     expect(calls.fromMarkdown).toBe(0)
     expect(repo.text(`recipes/${data.recipes[0].slug}/recipe.md`)).toContain('time_min: 99')
   })
+
+  it('ein anderes Gerät hat committet: nur dessen Rezept wird gelesen, danach gilt es nicht als geändert', async () => {
+    const changed = data.recipes[1]
+    const other = await syncCollection({
+      backend: repo, collection: COLL, meta, images,
+      data: { ...data, recipes: data.recipes.map((r) => (r === changed ? { ...r, time_min: 77 } : r)) },
+    })
+    expect(other.committed).toBe(true)
+    reset()
+    expect((await sync()).committed).toBe(false)
+    expect(calls.fromMarkdown).toBe(1)
+    expect(data.recipes.find((r) => r.id === changed.id)?.time_min).toBe(77)
+    reset()
+    expect((await sync()).committed).toBe(false)
+    expect(calls.toMarkdown).toBe(0)
+    expect(calls.fromMarkdown).toBe(0)
+  })
 })

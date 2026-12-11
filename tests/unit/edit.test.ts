@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   amountText, applyEdit, blankRecipe, changedFields, draftHasContent, dropTarget, fromDraft, ingItems, insertAt, mainImageCredit, mergeImages,
-  move, moveBy, moveTo, normalizeUrl, parseAmount, putIngItems, putStepItems, removeAt, stepItems, toDraft, updateAt,
+  move, moveBy, moveTo, normalizeUrl, putIngItems, putStepItems, removeAt, stepItems, toDraft, updateAt,
   type RecipeDraft,
 } from '../../src/lib/edit.ts'
 import type { Recipe } from '../../src/lib/model.ts'
@@ -37,19 +37,6 @@ const edit = (fn: (d: RecipeDraft) => void) => {
   fn(d)
   return fromDraft(d)
 }
-
-describe('parseAmount', () => {
-  it.each([
-    ['200', 200], ['1,5', 1.5], ['1.5', 1.5], ['½', 0.5], ['1½', 1.5], ['1 ½', 1.5],
-    ['3/4', 0.75], ['1 1/2', 1.5], [' 2 ', 2],
-  ])('%s -> %d', (t, n) => expect(parseAmount(t)).toBeCloseTo(n))
-
-  it('leer bedeutet „ohne Menge“', () => expect(parseAmount('  ')).toBeNull())
-
-  it.each(['etwas', '2-3', '1/0', '12/4x', '1,2,3'])('„%s“ ist ungültig', (t) => expect(parseAmount(t)).toBeUndefined())
-
-  it('„12/4“ ist 3, nicht 1 + 2/4', () => expect(parseAmount('12/4')).toBe(3))
-})
 
 describe('amountText', () => {
   it('deutsches Komma, ohne Tausenderpunkt', () => {

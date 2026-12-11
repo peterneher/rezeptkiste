@@ -17,10 +17,14 @@ describe('createSignal', () => {
     expect(b).toHaveBeenCalledTimes(2)
   })
 
-  it('subscribe bleibt dieselbe Funktion (für useSyncExternalStore)', () => {
-    const s = createSignal()
-    const { subscribe } = s
-    expect(s.subscribe).toBe(subscribe)
+  it('subscribe und emit funktionieren auch losgelöst vom Objekt (so nutzen es useSyncExternalStore und die Module)', () => {
+    const { subscribe, emit } = createSignal()
+    const l = vi.fn()
+    const off = subscribe(l)
+    emit()
+    off()
+    emit()
+    expect(l).toHaveBeenCalledTimes(1)
   })
 
   it('getrennte Signale stören sich nicht', () => {
