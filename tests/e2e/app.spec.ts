@@ -203,7 +203,7 @@ test.describe('Rezept', () => {
 
     // nach 20 Minuten: Alarm, mit einem Tipp aus
     await app.clock.fastForward('20:01')
-    await expect(bar.getByRole('listitem').first()).toHaveAccessibleName('Brötchen formen und bei 200 °C backen: Zeit ist um! Alarm aus')
+    await expect(bar.getByRole('listitem').first()).toHaveAccessibleName('Bei 200 °C backen: Zeit ist um! Alarm aus')
     await bar.getByRole('listitem', { name: /backen/ }).click()
     await expect(bar.getByRole('listitem')).toHaveText([/^1:39:[45]\dTeig gehen lassen$/])
 
