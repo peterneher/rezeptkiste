@@ -192,9 +192,8 @@ test.describe('Rezept', () => {
     await weiter.click()
     await weiter.click()
     await expect(app.getByText('Schritt 3 von 4')).toBeVisible()
-    // der Timer heißt nach der Tätigkeit hinter der Zeitangabe („Teig 2 Stunden gehen lassen.“)
     await app.getByRole('button', { name: 'Timer starten: 2 Stunden' }).click()
-    await expect(bar.getByRole('listitem')).toHaveText([/^(2:00:00|1:59:5\d)Teig gehen lassen$/])
+    await expect(bar.getByRole('listitem')).toHaveText([/^(2:00:00|1:59:5\d)Schritt 3$/])
     await expect(app.getByRole('button', { name: /^Timer läuft, noch (2:00:00|1:59:5\d)$/ })).toBeVisible()
 
     await weiter.click()
@@ -203,15 +202,15 @@ test.describe('Rezept', () => {
 
     // nach 20 Minuten: Alarm, mit einem Tipp aus
     await app.clock.fastForward('20:01')
-    await expect(bar.getByRole('listitem').first()).toHaveAccessibleName('Bei 200 °C backen: Zeit ist um! Alarm aus')
-    await bar.getByRole('listitem', { name: /backen/ }).click()
-    await expect(bar.getByRole('listitem')).toHaveText([/^1:39:[45]\dTeig gehen lassen$/])
+    await expect(bar.getByRole('listitem').first()).toHaveAccessibleName('Schritt 4: Zeit ist um! Alarm aus')
+    await bar.getByRole('listitem', { name: /Schritt 4/ }).click()
+    await expect(bar.getByRole('listitem')).toHaveText([/^1:39:[45]\dSchritt 3$/])
 
     // im Panel anhalten: die Zeit bleibt stehen
     await app.getByRole('button', { name: 'Timer', exact: true }).click()
     const sheet = app.getByRole('dialog', { name: 'Timer' })
     await sheet.getByRole('button', { name: 'Anhalten' }).click()
-    await expect(sheet.locator('.timer-row')).toContainText('Teig gehen lassen · Schritt 3 · angehalten')
+    await expect(sheet.locator('.timer-row')).toContainText('Schritt 3 · angehalten')
     const time = sheet.locator('.timer-row-time')
     const stopped = await time.textContent()
     await app.clock.fastForward('10:00')
@@ -232,7 +231,7 @@ test.describe('Rezept', () => {
     await app.goBack()
     await app.clock.fastForward('01:41:00')
     const alert = app.getByRole('alert')
-    await expect(alert).toContainText('Zeit ist um! Testbrötchen · Teig gehen lassen')
+    await expect(alert).toContainText('Zeit ist um! Testbrötchen · Schritt 3')
     await alert.getByRole('button', { name: 'Alarm aus' }).click()
     await expect(alert).toHaveCount(0)
 
@@ -245,6 +244,20 @@ test.describe('Rezept', () => {
     await app.getByRole('button', { name: 'Fertig' }).click()
     await app.getByRole('button', { name: 'Kochen' }).click()
     await expect(app.getByText('Schritt 1 von 4')).toBeVisible()
+  })
+
+  test('zwei Timer aus einem Schritt heißen verschieden', async ({ app }) => {
+    await openRecipe(app, 'Sonntagsbraten')
+    await app.getByRole('button', { name: 'Kochen', exact: true }).click()
+    await app.getByRole('button', { name: /Weiter/ }).click()
+    await app.getByRole('button', { name: 'Timer starten: 3 Stunden' }).click()
+    await app.getByRole('button', { name: 'Timer starten: 15 Minuten' }).click()
+    // in der Reihenfolge im Text: a, b; die Leiste sortiert nach Restzeit
+    const bar = app.getByRole('list', { name: 'Timer' })
+    await expect(bar.getByRole('listitem')).toHaveText([/^(15:00|14:5\d)Schritt 2b$/, /^(3:00:00|2:59:5\d)Schritt 2a$/])
+    // die Buchstaben gehören zum Timer und überstehen ein Neuladen
+    await app.reload()
+    await expect(bar.getByRole('listitem')).toHaveText([/Schritt 2b$/, /Schritt 2a$/])
   })
 
   test('eigener Timer im Kochmodus übersteht ein Neuladen', async ({ app }) => {

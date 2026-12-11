@@ -6,7 +6,7 @@ import { Icon, Sheet } from '../components/ui.tsx'
 import { IngredientList } from '../components/ingredients.tsx'
 import { servingsFor } from '../lib/servings.ts'
 import { useT } from '../lib/i18n.ts'
-import { splitDurations, timerName } from '../lib/durations.ts'
+import { splitDurations } from '../lib/durations.ts'
 import { TimeChip, TimerBar, TimerSheet } from '../components/timers.tsx'
 
 /** zuletzt gezeigter Schritt pro Rezept – wer den Kochmodus kurz verlässt, landet wieder dort.
@@ -78,6 +78,9 @@ export function CookMode({ id }: { id: string }) {
   const prev = () => show(i - 1)
   const next = () => show(i + 1)
   const step = steps[i]
+  // Zeitangaben im Schritt; bei mehreren bekommen die Timer Buchstaben („Schritt 3a“, „3b“), damit sie verschieden heißen
+  const parts = step ? splitDurations(step.text) : []
+  const times = parts.filter((p) => typeof p !== 'string')
 
   return (
     <div
@@ -109,9 +112,9 @@ export function CookMode({ id }: { id: string }) {
             <div className="cook-step-no">{t.cook.step(i + 1, steps.length)}</div>
             {step.title && <div className="cook-section">{step.title}</div>}
             <p className="cook-text">
-              {splitDurations(step.text).map((part, k) => typeof part === 'string' ? part : (
+              {parts.map((part, k) => typeof part === 'string' ? part : (
                 <TimeChip key={k} duration={part} recipeId={recipe.id} recipeName={recipe.name} step={i}
-                  name={timerName(step.text, part)} onOpen={() => setTimersOpen(true)} />
+                  part={times.length > 1 ? times.indexOf(part) : undefined} onOpen={() => setTimersOpen(true)} />
               ))}
             </p>
           </>
