@@ -1,12 +1,58 @@
-import type { Recipe } from './model.ts'
-import type { Filters, SortKey } from './store.ts'
+// Suche, Filter und Sortierung der Rezeptliste (Galerie)
+import type { Allergen, Diet, Difficulty, Recipe } from './model.ts'
+
+export interface Filters {
+  category?: string
+  tags: string[]
+  diet: Diet[]
+  without: Allergen[]
+  difficulty?: Difficulty
+  maxTime?: number
+}
+
+/** Reihenfolge im Sortier-Menü; Namen: messages (labels.sort) */
+export const SORT_KEYS = ['name', 'group', 'newest', 'time', 'difficulty', 'cooked', 'random'] as const
+export type SortKey = (typeof SORT_KEYS)[number]
+
+export function toggleIn<T>(list: T[], v: T) {
+  return list.includes(v) ? list.filter((x) => x !== v) : [...list, v]
+}
+
+/** Wert eines Filters: bei Listen (Tags, Ernährung, ohne Allergene) ein Eintrag, sonst der Wert selbst */
+export type FilterValue<K extends keyof Filters> = NonNullable<Filters[K]> extends readonly (infer V)[] ? V : NonNullable<Filters[K]>
+
+/** Filterwert an- bzw. abwählen: in Listen ergänzen/entfernen, sonst setzen – oder entfernen, wenn er schon gesetzt ist */
+export function toggleFilterValue<K extends keyof Filters>(f: Filters, key: K, value: FilterValue<K>): Filters {
+  const cur: unknown = f[key]
+  return { ...f, [key]: Array.isArray(cur) ? toggleIn(cur, value) : cur === value ? undefined : value }
+}
 
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
 
+// Rezepte werden nie verändert, nur ersetzt – der Suchtext lässt sich daher pro Objekt merken
+const haystacks = new WeakMap<Recipe, string>()
+
 function haystack(r: Recipe) {
-  return fold(
-    [r.name, r.description ?? '', r.category ?? '', ...r.tags, ...r.ingredients.flatMap((s) => s.items.map((i) => i.name))].join(' '),
-  )
+  let h = haystacks.get(r)
+  if (h === undefined) {
+    h = fold(
+      [r.name, r.description ?? '', r.category ?? '', ...r.tags, ...r.ingredients.flatMap((s) => s.items.map((i) => i.name))].join(' '),
+    )
+    haystacks.set(r, h)
+  }
+  return h
+}
+
+// Beim Filtern einer Liste ist die Suche für alle Rezepte dieselbe: nur einmal zerlegen
+let lastSearch = ''
+let lastTerms: string[] = []
+
+function searchTerms(search: string) {
+  if (search !== lastSearch) {
+    lastSearch = search
+    lastTerms = fold(search).split(/\s+/).filter(Boolean)
+  }
+  return lastTerms
 }
 
 export function matches(r: Recipe, f: Filters, search: string) {
@@ -16,7 +62,7 @@ export function matches(r: Recipe, f: Filters, search: string) {
   if (f.without.some((a) => r.allergens.includes(a))) return false
   if (f.difficulty && (r.difficulty ?? 99) > f.difficulty) return false
   if (f.maxTime && (r.time_min ?? Infinity) > f.maxTime) return false
-  const terms = fold(search).split(/\s+/).filter(Boolean)
+  const terms = searchTerms(search)
   if (terms.length) {
     const h = haystack(r)
     if (!terms.every((t) => h.includes(t))) return false
@@ -46,9 +92,6 @@ export function sortRecipes(list: Recipe[], sort: SortKey, seed: number) {
   }
   return [...list].sort(cmp[sort])
 }
-
-/** Reihenfolge im Sortier-Menü; Namen: messages (labels.sort) */
-export const SORT_KEYS: SortKey[] = ['name', 'group', 'newest', 'time', 'difficulty', 'cooked', 'random']
 
 /** alle Tags einer Rezeptliste, nach Häufigkeit */
 export function tagCounts(recipes: Recipe[]) {

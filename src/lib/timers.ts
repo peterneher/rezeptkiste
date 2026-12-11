@@ -4,6 +4,8 @@
 // Grenze einer Web-App: Klingeln kann der Alarm nur, solange die App geöffnet ist.
 import { useSyncExternalStore } from 'react'
 import { primeWhen, ring } from './alarm.ts'
+import { newId } from './model.ts'
+import { createSignal } from './signal.ts'
 
 export interface Timer {
   id: string
@@ -37,12 +39,13 @@ const STALE_MS = 6 * 3600_000
 
 export const remainingMs = (t: Timer, now: number) => (t.endsAt === null ? t.leftMs : Math.max(0, t.endsAt - now))
 export const isDone = (t: Timer, now: number) => t.endsAt !== null && t.endsAt <= now
+export const isPaused = (t: Timer) => t.endsAt === null
 
 // ---------- Zustand ----------
 
 let timers: Timer[] = load()
 let snapshot = { timers, now: Date.now() }
-const listeners = new Set<() => void>()
+const changed = createSignal()
 
 function load(): Timer[] {
   try {
@@ -68,7 +71,7 @@ function persist() {
 
 function publish() {
   snapshot = { timers, now: Date.now() }
-  listeners.forEach((l) => l())
+  changed.emit()
 }
 
 function set(next: Timer[]) {
@@ -81,12 +84,10 @@ const update = (id: string, fn: (t: Timer) => Timer) => set(timers.map((t) => (t
 
 // ---------- Aktionen ----------
 
-let seq = 0
-
 export function startTimer(o: { recipeId: string; recipeName: string; seconds: number; step?: number; name?: string; source?: string }): Timer {
   const ms = o.seconds * 1000
   const timer: Timer = {
-    id: `${Date.now().toString(36)}-${(seq++).toString(36)}`,
+    id: newId('t'),
     recipeId: o.recipeId,
     recipeName: o.recipeName,
     step: o.step,
@@ -106,7 +107,7 @@ export function pauseTimer(id: string) {
 }
 
 export function resumeTimer(id: string) {
-  update(id, (t) => (t.endsAt !== null ? t : { ...t, endsAt: Date.now() + t.leftMs }))
+  update(id, (t) => (isPaused(t) ? { ...t, endsAt: Date.now() + t.leftMs } : t))
 }
 
 /** Zeit dazugeben; ein abgelaufener Timer läuft danach wieder (Alarm aus) */
@@ -170,7 +171,7 @@ export function tick() {
   }
 
   // Takt nur, solange etwas läuft oder klingelt
-  const busy = timers.some((t) => t.endsAt !== null && (!isDone(t, now) || now - (t.rangAt ?? now) < RING_MS))
+  const busy = timers.some((t) => !isPaused(t) && (!isDone(t, now) || now - (t.rangAt ?? now) < RING_MS))
   if (busy && !interval) interval = setInterval(tick, 250)
   if (!busy && interval) {
     clearInterval(interval)
@@ -190,14 +191,11 @@ if (typeof document !== 'undefined') {
   tick()
 }
 
-const subscribe = (l: () => void) => {
-  listeners.add(l)
-  return () => listeners.delete(l)
-}
+const getSnapshot = () => snapshot
 
 /** alle Timer samt aktueller Zeit; zeichnet jede Sekunde neu, solange einer läuft */
 export function useTimers(): { timers: Timer[]; now: number } {
-  return useSyncExternalStore(subscribe, () => snapshot)
+  return useSyncExternalStore(changed.subscribe, getSnapshot)
 }
 
 /** gespeicherte Timer neu einlesen (anderer Tab; Tests) */

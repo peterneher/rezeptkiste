@@ -38,6 +38,7 @@ export function App() {
 
   const cooking = route[0] === 'r' && route[2] === 'kochen'
   const editing = (route[0] === 'r' && route[2] === 'bearbeiten') || route[0] === 'neu'
+  const tabbar = !cooking && !editing
   let page
   if (route[0] === 'r' && route[1]) {
     page = cooking ? <CookMode id={route[1]} /> : editing ? <RecipeEditor key={route[1]} id={route[1]} /> : <RecipeView key={route[1]} id={route[1]} />
@@ -57,9 +58,9 @@ export function App() {
 
   return (
     <>
-      <div className={cooking ? 'app is-cooking' : editing ? 'app is-editing' : 'app'}>{page}</div>
+      <div className={tabbar ? 'app has-tabbar' : 'app'}>{page}</div>
       {!cooking && <TimerAlert />}
-      {!cooking && !editing && (
+      {tabbar && (
         <nav className="tabbar" aria-label={t.nav.label}>
           {TABS.map((tab) => {
             const on = tab.match(route)

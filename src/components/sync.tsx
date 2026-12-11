@@ -1,39 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { renderSVG } from 'uqr'
+import { useEffect, useState } from 'react'
 import {
   collectionById, connectCollection, disconnectCollection, getToken, setActiveCollection, setDefaultCollection, syncNow,
-  removeCollection, useStore, type SyncStatus,
+  removeCollection, useStore,
 } from '../lib/store.ts'
 import { decodeInvite, inviteLink, normalizeRepo, type Invite } from '../lib/sync/invite.ts'
 import { getBring, setBring, useBring } from '../lib/bringSettings.ts'
+import { statusText } from '../lib/syncStatus.ts'
 import { go } from '../lib/router.ts'
-import { locale, messages, useT } from '../lib/i18n.ts'
-import { Chip, Icon, Rich, Sheet, toast } from './ui.tsx'
+import { messages, useT } from '../lib/i18n.ts'
+import { Chip, ListRow, Rich, Sheet, toast } from './ui.tsx'
+import { CodeEntry, ConnectButton, ShareLinkPanel } from './shareLink.tsx'
 import { CollectionExportSheet } from './export.tsx'
 
 const TOKEN_HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/EINRICHTUNG.md'
 
 // ---------- Status ----------
-
-export function timeAgo(iso?: string) {
-  const m = messages().sync
-  if (!iso) return m.never
-  const s = (Date.now() - new Date(iso).getTime()) / 1000
-  if (s < 60) return m.justNow
-  if (s < 3600) return m.minutesAgo(Math.round(s / 60))
-  const d = new Date(iso)
-  const today = new Date().toDateString() === d.toDateString()
-  return today ? m.at(d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })) : d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
-}
-
-export function statusText(st?: SyncStatus) {
-  const m = messages().sync
-  if (!st) return m.pending
-  if (st.state === 'syncing') return m.syncing
-  if (st.state === 'offline') return m.offline(timeAgo(st.lastSync))
-  if (st.state === 'error') return st.message ?? m.failed
-  return m.synced(timeAgo(st.lastSync))
-}
 
 /** Hinweis unter der Überschrift der Galerie */
 export function SyncBadge({ collectionId }: { collectionId: string }) {
@@ -72,71 +53,6 @@ export function SyncBadge({ collectionId }: { collectionId: string }) {
   )
 }
 
-// ---------- QR ----------
-
-export function QrCode({ text }: { text: string }) {
-  const t = useT()
-  const svg = useMemo(() => renderSVG(text, { border: 2, ecc: 'M' }), [text])
-  return <div className="qr" role="img" aria-label={t.sync.qrAria} dangerouslySetInnerHTML={{ __html: svg }} />
-}
-
-export function QrScanner({ onResult, onClose }: { onResult: (text: string) => void; onClose: () => void }) {
-  const t = useT()
-  const video = useRef<HTMLVideoElement>(null)
-  const [error, setError] = useState<string>()
-  useEffect(() => {
-    let stream: MediaStream | undefined
-    let raf = 0
-    let stopped = false
-    const canvas = document.createElement('canvas')
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-    let jsQR: typeof import('jsqr').default | undefined
-    // QR-Erkennung erst laden, wenn wirklich gescannt wird
-    import('jsqr').then((m) => (jsQR = m.default)).catch(() => setError(messages().sync.qrLoadFailed))
-    const scan = () => {
-      const v = video.current
-      if (stopped || !v) return
-      if (jsQR && v.readyState >= 2 && v.videoWidth) {
-        const w = 480
-        const h = Math.round((v.videoHeight / v.videoWidth) * w)
-        canvas.width = w
-        canvas.height = h
-        ctx.drawImage(v, 0, 0, w, h)
-        const code = jsQR(ctx.getImageData(0, 0, w, h).data, w, h)
-        if (code?.data) {
-          stopped = true
-          onResult(code.data)
-          return
-        }
-      }
-      raf = requestAnimationFrame(scan)
-    }
-    navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
-      .then((s) => {
-        stream = s
-        if (video.current) {
-          video.current.srcObject = s
-          void video.current.play()
-          scan()
-        }
-      })
-      .catch(() => setError(messages().sync.noCamera))
-    if (!navigator.mediaDevices) setError(messages().sync.noCamera)
-    return () => {
-      stopped = true
-      cancelAnimationFrame(raf)
-      stream?.getTracks().forEach((tr) => tr.stop())
-    }
-  }, [onResult])
-  return (
-    <div className="scanner">
-      {error ? <p className="hint">{error}</p> : <video ref={video} playsInline muted />}
-      <button className="btn" onClick={onClose}>{t.common.cancel}</button>
-    </div>
-  )
-}
-
 // ---------- Verbinden ----------
 
 type ConnectTab = 'invite' | 'repo'
@@ -146,7 +62,6 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
   const t = useT()
   const [tab, setTab] = useState<ConnectTab>('invite')
   const [code, setCode] = useState(initialCode ?? '')
-  const [scanning, setScanning] = useState(false)
   const [repo, setRepo] = useState('')
   const [token, setToken] = useState('')
   const [mode, setMode] = useState<'write' | 'read'>('write')
@@ -182,28 +97,17 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
       </div>
 
       {tab === 'invite' ? (
-        scanning ? (
-          <QrScanner onClose={() => setScanning(false)} onResult={(text) => { setScanning(false); setCode(text) }} />
-        ) : (
-          <div className="form">
-            <button className="btn wide" onClick={() => setScanning(true)}><Icon name="camera" size={18} /> {t.sync.scanQr}</button>
-            <label className="field">
-              <span>{t.sync.pasteInvite}</span>
-              <textarea rows={3} value={code} onChange={(e) => setCode(e.target.value)} placeholder="https://…#/einladen/rk1.…" spellCheck={false} />
-            </label>
-            {code.trim() && !invite && <p className="hint warn-text">{t.sync.invalidInvite}</p>}
-            {invite && (
-              <p className="hint">
-                {invite.icon ?? '📚'} <strong>{invite.name ?? invite.repo}</strong> · {invite.mode === 'read' ? t.sync.readOnly : t.sync.modeWrite}
-                {invite.bring && <> · 🛒 {t.sync.withBring}{invite.bring.listName ? ` (${invite.bring.listName})` : ''}</>}
-              </p>
-            )}
-            {error && <p className="hint warn-text">{error}</p>}
-            <button className="btn primary wide" disabled={!invite || busy} aria-busy={busy} onClick={() => invite && connect(invite)}>
-              {busy ? <><span className="spinner" aria-hidden /> {t.common.connecting}</> : t.common.connect}
-            </button>
-          </div>
-        )
+        <CodeEntry code={code} onChange={setCode} valid={!!invite} label={t.sync.pasteInvite}
+          placeholder="https://…#/einladen/rk1.…" invalidHint={t.sync.invalidInvite}>
+          {invite && (
+            <p className="hint">
+              {invite.icon ?? '📚'} <strong>{invite.name ?? invite.repo}</strong> · {invite.mode === 'read' ? t.sync.readOnly : t.sync.modeWrite}
+              {invite.bring && <> · 🛒 {t.sync.withBring}{invite.bring.listName ? ` (${invite.bring.listName})` : ''}</>}
+            </p>
+          )}
+          {error && <p className="hint warn-text">{error}</p>}
+          <ConnectButton busy={busy} disabled={!invite} onClick={() => invite && connect(invite)} />
+        </CodeEntry>
       ) : (
         <form className="form" onSubmit={(e) => {
           e.preventDefault()
@@ -225,9 +129,7 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
           </div>
           <p className="hint">{t.sync.tokenHelp} <a href={TOKEN_HELP} target="_blank" rel="noreferrer">{t.common.guide}</a></p>
           {error && <p className="hint warn-text">{error}</p>}
-          <button className="btn primary wide" type="submit" disabled={!repo.trim() || !token.trim() || busy} aria-busy={busy}>
-            {busy ? <><span className="spinner" aria-hidden /> {t.common.connecting}</> : t.common.connect}
-          </button>
+          <ConnectButton busy={busy} disabled={!repo.trim() || !token.trim()} />
         </form>
       )}
     </Sheet>
@@ -236,7 +138,7 @@ export function ConnectSheet({ open, onClose, collectionId, initialCode }: { ope
 
 // ---------- Einladen ----------
 
-export function InviteSheet({ open, onClose, collectionId }: { open: boolean; onClose: () => void; collectionId: string }) {
+function InviteSheet({ open, onClose, collectionId }: { open: boolean; onClose: () => void; collectionId: string }) {
   const t = useT()
   const c = useStore((s) => collectionById(s, collectionId))
   const [mode, setMode] = useState<'write' | 'read'>('write')
@@ -271,21 +173,8 @@ export function InviteSheet({ open, onClose, collectionId }: { open: boolean; on
         </label>
       )}
       {link ? (
-        <div className="invite">
-          <QrCode text={link} />
-          <p className="hint center"><Rich text={t.sync.inviteScanHint} /></p>
-          <div className="row gap wrap center-row">
-            <button className="btn" onClick={() => navigator.clipboard.writeText(link).then(() => toast(t.common.linkCopied), () => toast(t.common.copyFailed))}>
-              <Icon name="copy" size={18} /> {t.common.copyLink}
-            </button>
-            {'share' in navigator && (
-              <button className="btn" onClick={() => navigator.share({ title: t.sync.shareTitle(c.name), text: t.sync.shareText(c.name), url: link }).catch(() => {})}>
-                <Icon name="share" size={18} /> {t.common.share}
-              </button>
-            )}
-          </div>
-          <p className="hint warn-text">{t.sync.inviteWarning(mode === 'write', !!shareBring)}</p>
-        </div>
+        <ShareLinkPanel url={link} hint={t.sync.inviteScanHint} shareTitle={t.sync.shareTitle(c.name)} shareText={t.sync.shareText(c.name)}
+          warning={t.sync.inviteWarning(mode === 'write', !!shareBring)} />
       ) : mode === 'write' ? (
         <p className="hint">{t.sync.loadingToken}</p>
       ) : (
@@ -306,6 +195,7 @@ export function CollectionSheet({ collectionId, onClose }: { collectionId: strin
   const [connect, setConnect] = useState(false)
   const [invite, setInvite] = useState(false)
   const [exporting, setExporting] = useState(false)
+  // höchstens eine Rückfrage offen; Exportieren nimmt sie zurück
   const [confirm, setConfirm] = useState<'disconnect' | 'remove' | null>(null)
   if (!collectionId || !c) return null
 
@@ -333,49 +223,29 @@ export function CollectionSheet({ collectionId, onClose }: { collectionId: strin
         )}
         <ul className="list">
           {!isDefault && (
-            <li><button className="list-row" onClick={() => { setDefaultCollection(c.id); toast(t.sync.isDefaultNow(c.name)) }}>
-              <Icon name="check" /><span className="grow">{t.sync.makeDefault}</span>
-            </button></li>
+            <ListRow icon="check" label={t.sync.makeDefault} onClick={() => { setDefaultCollection(c.id); toast(t.sync.isDefaultNow(c.name)) }} />
           )}
           {c.repo ? (
             <>
-              <li><button className="list-row" onClick={() => void syncNow(c.id)}>
-                <Icon name="sort" /><span className="grow">{t.sync.syncNow}</span>
-              </button></li>
-              {c.mode !== 'read' && (
-                <li><button className="list-row" onClick={() => setInvite(true)}>
-                  <Icon name="share" /><span className="grow">{t.sync.inviteSomeone}</span>
-                </button></li>
-              )}
-              <li>{confirm === 'disconnect' ? (
-                <button className="list-row danger" onClick={() => { void disconnectCollection(c.id); setConfirm(null); toast(t.sync.disconnected) }}>
-                  <Icon name="close" /><span className="grow">{t.sync.confirmDisconnect}</span>
-                </button>
+              <ListRow icon="sort" label={t.sync.syncNow} onClick={() => void syncNow(c.id)} />
+              {c.mode !== 'read' && <ListRow icon="share" label={t.sync.inviteSomeone} onClick={() => setInvite(true)} />}
+              {confirm === 'disconnect' ? (
+                <ListRow icon="close" label={t.sync.confirmDisconnect} danger
+                  onClick={() => { void disconnectCollection(c.id); setConfirm(null); toast(t.sync.disconnected) }} />
               ) : (
-                <button className="list-row" onClick={() => setConfirm('disconnect')}>
-                  <Icon name="close" /><span className="grow">{t.common.disconnect}</span>
-                </button>
-              )}</li>
+                <ListRow icon="close" label={t.common.disconnect} onClick={() => setConfirm('disconnect')} />
+              )}
             </>
           ) : (
-            <li><button className="list-row" onClick={() => setConnect(true)}>
-              <Icon name="upload" /><span className="grow">{t.sync.connectRepo}</span>
-            </button></li>
+            <ListRow icon="upload" label={t.sync.connectRepo} onClick={() => setConnect(true)} />
           )}
-          <li><button className="list-row" onClick={() => { setConfirm(null); setExporting(true) }}>
-            <Icon name="download" /><span className="grow">{t.export.collectionMenu}</span>
-          </button></li>
-          {count > 1 && (
-            <li>{confirm === 'remove' ? (
-              <button className="list-row danger" onClick={() => { void removeCollection(c.id); onClose(); toast(t.sync.removed) }}>
-                <Icon name="trash" /><span className="grow">{t.sync.confirmRemove(!!c.repo)}</span>
-              </button>
-            ) : (
-              <button className="list-row danger" onClick={() => setConfirm('remove')}>
-                <Icon name="trash" /><span className="grow">{t.sync.removeFromDevice}</span>
-              </button>
-            )}</li>
-          )}
+          <ListRow icon="download" label={t.export.collectionMenu} onClick={() => { setConfirm(null); setExporting(true) }} />
+          {count > 1 && (confirm === 'remove' ? (
+            <ListRow icon="trash" label={t.sync.confirmRemove(!!c.repo)} danger
+              onClick={() => { void removeCollection(c.id); onClose(); toast(t.sync.removed) }} />
+          ) : (
+            <ListRow icon="trash" label={t.sync.removeFromDevice} danger onClick={() => setConfirm('remove')} />
+          ))}
         </ul>
       </Sheet>
       <ConnectSheet open={connect} onClose={() => { setConnect(false); onClose() }} collectionId={c.id} />

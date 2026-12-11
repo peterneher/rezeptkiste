@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  activeCollection, activeData, addRecipes, deleteImage, duplicateImage, getState, isReadOnly, saveRecipe, setActiveCollection, toggleIn, useStore,
+  activeCollection, activeData, addRecipes, deleteImage, duplicateImage, getState, isReadOnly, recipeById, saveRecipe, setActiveCollection,
+  toggleIn, useStore,
 } from '../lib/store.ts'
 import {
-  applyEdit, blankRecipe, changedFields, draftKey, emptyIngredient, emptyStep, fromDraft, mergeImages, move, moveTo, toDraft,
-  type DraftErrors, type EditableFields, type IngredientDraft, type RecipeDraft, type StepDraft,
+  applyEdit, blankRecipe, changedFields, draftHasContent, draftKey, emptyIngredient, emptyStep, fromDraft, ingItems, insertAt,
+  mainImageCredit, mergeImages, move, moveBy, moveTo, putIngItems, putStepItems, removeAt, stepItems, toDraft, updateAt,
+  type DraftErrors, type EditableFields, type IngredientDraft, type RecipeDraft,
 } from '../lib/edit.ts'
 import { applySuggestions, missingKeys, type SuggestKey, type Suggestions } from '../lib/suggest.ts'
 import { SuggestSheet } from '../components/suggest.tsx'
 import { ALLERGENS, DIETS, newId, slugify, today, type Difficulty, type Recipe } from '../lib/model.ts'
-import { ALLERGEN_LABELS, DIET_LABELS, difficultyLabel } from '../lib/labels.ts'
+import { allergenLabel, dietLabel, difficultyLabel } from '../lib/labels.ts'
 import { messages, useT } from '../lib/i18n.ts'
 import { back, replace } from '../lib/router.ts'
-import { Chip, Empty, Icon, Sheet, toast } from '../components/ui.tsx'
+import { Chip, Empty, Icon, ListRow, Sheet, toast, type IconName } from '../components/ui.tsx'
 import { ImportSheet } from '../components/recipeImport.tsx'
 import { EditorImages } from '../components/editorImages.tsx'
 import { useDragSort } from '../components/dragSort.ts'
@@ -30,24 +32,6 @@ type Menu =
   | { kind: 'ingSec'; si: number }
   | { kind: 'stepSec'; si: number }
 
-const ingItems = (s: RecipeDraft['ingredients'][number]) => s.items
-const putIngItems = (s: RecipeDraft['ingredients'][number], items: IngredientDraft[]) => ({ ...s, items })
-
-/** Eintrag eine Position weiter; am Rand eines Abschnitts in den Nachbarabschnitt */
-function moveAcross<S, T>(secs: S[], get: (s: S) => T[], put: (s: S, l: T[]) => S, si: number, i: number, dir: -1 | 1): S[] {
-  const list = get(secs[si])
-  const to = i + dir
-  if (to >= 0 && to < list.length) return secs.map((s, k) => (k === si ? put(s, move(list, i, to)) : s))
-  const target = si + dir
-  if (target < 0 || target >= secs.length) return secs
-  const item = list[i]
-  return secs.map((s, k) => {
-    if (k === si) return put(s, list.filter((_, j) => j !== i))
-    if (k === target) return put(s, dir < 0 ? [...get(s), item] : [item, ...get(s)])
-    return s
-  })
-}
-
 /**
  * ohne id: neues Rezept in der geöffneten Sammlung anlegen.
  * importUrl: (nur neu) diese Rezeptseite gleich importieren – z.B. per „Teilen“ an die App geschickt.
@@ -56,7 +40,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   const t = useT()
   const isNew = !id
   const draftId = id ?? NEW_DRAFT
-  const stored = useStore((s) => (id ? activeData(s).recipes.find((r) => r.id === id) : undefined))
+  const stored = useStore((s) => (id ? recipeById(s, id) : undefined))
   const readOnly = useStore((s) => isReadOnly(s))
   const collection = useStore(activeCollection)
   const collections = useStore((s) => s.collections)
@@ -99,7 +83,9 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   const saving = useRef(false)
   const [busySaving, setBusySaving] = useState(false)
 
-  const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(initial), [draft, initial])
+  // der Ausgangsstand ändert sich nie – nur einmal serialisieren, nicht bei jedem Tastendruck
+  const initialJson = useMemo(() => JSON.stringify(initial), [initial])
+  const dirty = useMemo(() => JSON.stringify(draft) !== initialJson, [draft, initialJson])
   /**
    * Bilder aus dem Bildspeicher löschen, die nach dem Speichern bzw. Verwerfen nirgends mehr vorkommen:
    * im Formular hinzugefügte und wieder entfernte – und beim Speichern auch entfernte, schon gespeicherte.
@@ -203,12 +189,12 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   const setIngSecs = (fn: (s: RecipeDraft['ingredients']) => RecipeDraft['ingredients']) =>
     setDraft((d) => ({ ...d!, ingredients: fn(d!.ingredients) }))
   const updIng = (si: number, i: number, patch: Partial<IngredientDraft>) => {
-    setIngSecs((secs) => secs.map((s, k) => (k === si ? { ...s, items: s.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) } : s)))
+    setIngSecs((secs) => updateAt(secs, si, (s) => ({ ...s, items: updateAt(s.items, i, (it) => ({ ...it, ...patch })) })))
     clearError(`ing:${ingSecs[si].items[i].key}`)
   }
   const addIng = (si: number, at = ingSecs[si].items.length) => {
     const it = emptyIngredient()
-    setIngSecs((secs) => secs.map((s, k) => (k === si ? { ...s, items: [...s.items.slice(0, at), it, ...s.items.slice(at)] } : s)))
+    setIngSecs((secs) => updateAt(secs, si, (s) => ({ ...s, items: insertAt(s.items, at, it) })))
     setFocus(`${it.key}:amount`)
   }
   const ingKeys = (si: number, i: number, field: 'amount' | 'unit' | 'text') => (e: KeyboardEvent<HTMLInputElement>) => {
@@ -226,10 +212,10 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   const stepSecs = draft.steps
   const setStepSecs = (fn: (s: RecipeDraft['steps']) => RecipeDraft['steps']) => setDraft((d) => ({ ...d!, steps: fn(d!.steps) }))
   const updStep = (si: number, i: number, text: string) =>
-    setStepSecs((secs) => secs.map((s, k) => (k === si ? { ...s, steps: s.steps.map((x, j) => (j === i ? { ...x, text } : x)) } : s)))
+    setStepSecs((secs) => updateAt(secs, si, (s) => ({ ...s, steps: updateAt(s.steps, i, (x) => ({ ...x, text })) })))
   const addStep = (si: number, at = stepSecs[si].steps.length) => {
     const st = emptyStep()
-    setStepSecs((secs) => secs.map((s, k) => (k === si ? { ...s, steps: [...s.steps.slice(0, at), st, ...s.steps.slice(at)] } : s)))
+    setStepSecs((secs) => updateAt(secs, si, (s) => ({ ...s, steps: insertAt(s.steps, at, st) })))
     setFocus(`${st.key}:text`)
   }
 
@@ -252,7 +238,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
    */
   const savedImages = async (current: Recipe) => {
     let images = mergeImages(initial.images, draft.images, current.images)
-    const credit = images[0] && images[0] === current.images[0] ? current.image_credit : undefined
+    const credit = mainImageCredit(images, current)
     if (images[0] && images[0] !== current.images[0] && current.images.includes(images[0])) {
       const copy = await duplicateImage(images[0])
       if (copy) images = [copy, ...images.slice(1)]
@@ -260,96 +246,89 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     return { images, image_credit: credit }
   }
 
-  const save = async () => {
+  /** Formular prüfen und mit den Feldern speichern – nie zweimal gleichzeitig, die Knöpfe sind solange gesperrt */
+  const withSaving = async (fn: (fields: EditableFields) => Promise<void>) => {
     if (saving.current) return
     const res = fromDraft(draft)
     if (res.errors) return showErrors(res.errors)
     saving.current = true
     setBusySaving(true)
     try {
-      if (isNew) {
-        const d = today()
-        const images = draft.images
-        const r: Recipe = {
-          ...recipe, ...res.fields, images, image_credit: images[0] && images[0] === recipe.images[0] ? recipe.image_credit : undefined,
-          slug: slugify(res.fields.name), created: d, updated: d,
-        }
-        dropUnused(r.images, true)
-        addRecipes([r])
-        toast(t.editor.created)
-        return leave(`/r/${r.id}`)
-      }
-      const before = fromDraft(initial).fields
-      const imagesChanged = draft.images.join() !== initial.images.join()
-      if (before && changedFields(before, res.fields).length === 0 && !imagesChanged) {
-        dropUnused(initial.images, false)
-        return leave()
-      }
-      const current = activeData(getState()).recipes.find((r) => r.id === id) ?? recipe
-      let next = before ? applyEdit(current, before, res.fields) : { ...current, ...res.fields }
-      if (imagesChanged) next = { ...next, ...(await savedImages(current)) }
-      dropUnused(next.images, true)
-      saveRecipe(next)
-      toast(t.editor.saved)
-      leave()
+      await fn(res.fields)
     } finally {
       saving.current = false
       setBusySaving(false)
     }
   }
+
+  const save = () => withSaving(async (fields) => {
+    if (isNew) {
+      const d = today()
+      const images = draft.images
+      const r: Recipe = {
+        ...recipe, ...fields, images, image_credit: mainImageCredit(images, recipe),
+        slug: slugify(fields.name), created: d, updated: d,
+      }
+      dropUnused(r.images, true)
+      addRecipes([r])
+      toast(t.editor.created)
+      return leave(`/r/${r.id}`)
+    }
+    const before = fromDraft(initial).fields
+    const imagesChanged = draft.images.join() !== initial.images.join()
+    if (before && changedFields(before, fields).length === 0 && !imagesChanged) {
+      dropUnused(initial.images, false)
+      return leave()
+    }
+    const current = recipeById(getState(), id!) ?? recipe
+    let next = before ? applyEdit(current, before, fields) : { ...current, ...fields }
+    if (imagesChanged) next = { ...next, ...(await savedImages(current)) }
+    dropUnused(next.images, true)
+    saveRecipe(next)
+    toast(t.editor.saved)
+    leave()
+  })
 
   /**
    * „Als Kopie“: Stand des Formulars als neues Rezept speichern, das Original bleibt unverändert.
    * Bilder des Originals bekommt die Kopie als eigene Kopien – beim Löschen eines Rezepts
    * verschwinden seine Bilder aus dem Bildspeicher. Gleicher Name: „(Kopie)“ dahinter.
    */
-  const saveCopy = async () => {
-    if (saving.current) return
-    const res = fromDraft(draft)
-    if (res.errors) return showErrors(res.errors)
-    saving.current = true
-    setBusySaving(true)
-    try {
-      const original = recipe.images
-      const images: string[] = []
-      let failed = false
-      /** Hauptbild des Originals steht (als Kopie) auch in der Kopie vorn – nur dann gilt der Bildnachweis */
-      let keepCredit = false
-      for (const [i, k] of draft.images.entries()) {
-        if (!original.includes(k)) images.push(k)
-        else {
-          const copy = await duplicateImage(k).catch(() => undefined)
-          if (copy) images.push(copy)
-          else failed = true
-          if (i === 0 && copy && k === original[0]) keepCredit = true
-        }
+  const saveCopy = () => withSaving(async (fields) => {
+    const original = recipe.images
+    const images: string[] = []
+    let failed = false
+    /** Hauptbild des Originals steht (als Kopie) auch in der Kopie vorn – nur dann gilt der Bildnachweis */
+    let keepCredit = false
+    for (const [i, k] of draft.images.entries()) {
+      if (!original.includes(k)) images.push(k)
+      else {
+        const copy = await duplicateImage(k).catch(() => undefined)
+        if (copy) images.push(copy)
+        else failed = true
+        if (i === 0 && copy && k === original[0]) keepCredit = true
       }
-      const name = res.fields.name === recipe.name ? `${res.fields.name} (${t.editor.copySuffix})` : res.fields.name
-      const d = today()
-      const r: Recipe = {
-        ...recipe, ...res.fields, name, id: newId('r'), slug: slugify(name), images,
-        image_credit: keepCredit ? recipe.image_credit : undefined,
-        created: d, updated: d, lastCooked: undefined,
-      }
-      // nur hier hinzugefügte und wieder entfernte Bilder wegräumen; die des Originals bleiben
-      dropUnused(images, false)
-      addRecipes([r])
-      toast(failed ? t.editor.copyImageFailed : t.editor.savedCopy)
-      leave(`/r/${r.id}`)
-    } finally {
-      saving.current = false
-      setBusySaving(false)
     }
-  }
+    const name = fields.name === recipe.name ? `${fields.name} (${t.editor.copySuffix})` : fields.name
+    const d = today()
+    const r: Recipe = {
+      ...recipe, ...fields, name, id: newId('r'), slug: slugify(name), images,
+      image_credit: keepCredit ? recipe.image_credit : undefined,
+      created: d, updated: d, lastCooked: undefined,
+    }
+    // nur hier hinzugefügte und wieder entfernte Bilder wegräumen; die des Originals bleiben
+    dropUnused(images, false)
+    addRecipes([r])
+    toast(failed ? t.editor.copyImageFailed : t.editor.savedCopy)
+    leave(`/r/${r.id}`)
+  })
 
   /** „Fehlende Angaben vorschlagen“: nur sinnvoll, wenn etwas leer ist und das Formular gültig */
   const openSuggest = () => {
     const missing = missingKeys(draft)
     if (!missing.length) return toast(t.suggest.allFilled)
     // erst den Inhalt prüfen: In einem leeren Rezept hilft „Name fehlt“ nicht weiter
-    const hasContent = draft.ingredients.some((s) => s.items.some((i) => i.text.trim()))
-      || draft.steps.some((s) => s.steps.some((x) => x.text.trim()))
-    if (!hasContent) return toast(t.suggest.noContent)
+    if (!draftHasContent(draft)) return toast(t.suggest.noContent)
     const res = fromDraft(draft)
     if (res.errors) return showErrors(res.errors)
     setSuggest({ fields: res.fields, missing })
@@ -359,17 +338,15 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     toast(t.suggest.applied)
   }
 
-  const cancel = () => {
-    if (dirty) return setConfirmDiscard(true)
-    // nichts geändert – aber evtl. ein Bild hinzugefügt und wieder entfernt
-    dropUnused(initial.images, false)
-    leave()
-  }
-  /** verwerfen: Bilder, die erst in diesem Formular dazukamen, wieder aus dem Bildspeicher nehmen */
+  /**
+   * verwerfen: Bilder, die erst in diesem Formular dazukamen, wieder aus dem Bildspeicher nehmen
+   * (auch ohne Änderung – evtl. wurde ein Bild hinzugefügt und wieder entfernt)
+   */
   const discard = () => {
     dropUnused(initial.images, false)
     leave()
   }
+  const cancel = () => (dirty ? setConfirmDiscard(true) : discard())
 
   const onImported = (r: Recipe) => {
     setBase(r)
@@ -381,16 +358,13 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
   /** „Mit KI erstellen“: wie ein Import, schon hinzugefügte Bilder bleiben */
   const onCreated = (res: AiResult) => {
     // Bildnachweis eines vorher importierten Hauptbilds bleibt, solange es Hauptbild ist
-    const credit = draft.images[0] && draft.images[0] === recipe.images[0] ? recipe.image_credit : undefined
-    onImported({ ...res.recipe, images: draft.images, image_credit: credit })
+    onImported({ ...res.recipe, images: draft.images, image_credit: mainImageCredit(draft.images, recipe) })
     toast(t.aiCreate.created)
   }
 
   /** „Mit KI anpassen“: braucht Inhalt und ein gültiges Formular (das Rezept geht als Text an die KI) */
   const openAdapt = () => {
-    const hasContent = draft.ingredients.some((s) => s.items.some((i) => i.text.trim()))
-      || draft.steps.some((s) => s.steps.some((x) => x.text.trim()))
-    if (!hasContent) return toast(t.aiCreate.noContent)
+    if (!draftHasContent(draft)) return toast(t.aiCreate.noContent)
     const res = fromDraft(draft)
     if (res.errors) return showErrors(res.errors)
     setAdaptFields(res.fields)
@@ -468,7 +442,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
           <p className="hint">{t.editor.imagesHint}</p>
           <EditorImages
             images={draft.images}
-            credit={draft.images[0] && draft.images[0] === recipe.images[0] ? recipe.image_credit?.author : undefined}
+            credit={mainImageCredit(draft.images, recipe)?.author}
             onChange={(update) => setDraft((d) => ({ ...d!, images: update(d!.images) }))}
           />
         </section>
@@ -524,15 +498,15 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
                 <SectionHead
                   value={sec.title}
                   focusKey={`${sec.key}:title`}
-                  onChange={(title) => setIngSecs((secs) => secs.map((s, k) => (k === si ? { ...s, title } : s)))}
+                  onChange={(title) => setIngSecs((secs) => updateAt(secs, si, (s) => ({ ...s, title })))}
                   onMenu={() => setMenu({ kind: 'ingSec', si })}
                 />
               )}
               <ul className="edit-list">
                 {sec.items.map((it, i) => (
-                  <li key={it.key} data-drag-key={it.key} className={`edit-ing${ingDrag.state?.key === it.key ? ' is-placeholder' : ''}`}>
+                  <li key={it.key} data-drag-key={it.key} className={`edit-ing${ingDrag.state?.from.key === it.key ? ' is-placeholder' : ''}`}>
                     {/* nur für Zeiger – Tastatur und Screenreader nehmen „Nach oben/unten“ im ⋮-Menü */}
-                    <span className="drag-handle ing-grip" aria-hidden="true" title={t.editor.dragIngredient} {...ingDrag.handle(it.key, { si, i })}>
+                    <span className="drag-handle ing-grip" aria-hidden="true" title={t.editor.dragIngredient} {...ingDrag.handle({ key: it.key, si, i })}>
                       <Icon name="grip" size={18} />
                     </span>
                     <input className="ing-in-amount" aria-label={t.editor.amount} placeholder={t.editor.amount} inputMode="decimal" enterKeyHint="next"
@@ -579,7 +553,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
                 <SectionHead
                   value={sec.title}
                   focusKey={`${sec.key}:title`}
-                  onChange={(title) => setStepSecs((secs) => secs.map((s, k) => (k === si ? { ...s, title } : s)))}
+                  onChange={(title) => setStepSecs((secs) => updateAt(secs, si, (s) => ({ ...s, title })))}
                   onMenu={() => setMenu({ kind: 'stepSec', si })}
                 />
               )}
@@ -622,7 +596,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
             <div className="chips">
               {DIETS.map((d) => (
                 <Chip key={d} tone="green" active={draft.diet.includes(d)} onClick={() => set('diet', toggleIn(draft.diet, d))}>
-                  {DIET_LABELS[d].icon} {DIET_LABELS[d].name}
+                  {dietLabel(d)}
                 </Chip>
               ))}
             </div>
@@ -632,7 +606,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
             <div className="chips">
               {ALLERGENS.map((a) => (
                 <Chip key={a} tone="warn" active={draft.allergens.includes(a)} onClick={() => set('allergens', toggleIn(draft.allergens, a))}>
-                  {ALLERGEN_LABELS[a].icon} {ALLERGEN_LABELS[a].name}
+                  {allergenLabel(a)}
                 </Chip>
               ))}
             </div>
@@ -745,7 +719,7 @@ function RowMenu({ menu, onClose, draft, setIngSecs, setStepSecs, addIng, addSte
     fn()
     onClose()
   }
-  const items: { label: string; icon: Parameters<typeof Icon>[0]['name']; run: () => void; disabled?: boolean; danger?: boolean }[] = []
+  const items: { label: string; icon: IconName; run: () => void; disabled?: boolean; danger?: boolean }[] = []
 
   if (menu.kind === 'ing' || menu.kind === 'step') {
     const { si, i } = menu
@@ -755,8 +729,8 @@ function RowMenu({ menu, onClose, draft, setIngSecs, setStepSecs, addIng, addSte
     const first = si === 0 && i === 0
     const last = si === secs.length - 1 && i === len - 1
     const mv = (dir: -1 | 1) => isIng
-      ? setIngSecs((s) => moveAcross(s, (x) => x.items, (x, items: IngredientDraft[]) => ({ ...x, items }), si, i, dir))
-      : setStepSecs((s) => moveAcross(s, (x) => x.steps, (x, steps: StepDraft[]) => ({ ...x, steps }), si, i, dir))
+      ? setIngSecs((s) => moveBy(s, ingItems, putIngItems, { si, i }, dir))
+      : setStepSecs((s) => moveBy(s, stepItems, putStepItems, { si, i }, dir))
     items.push(
       { label: t.editor.moveUp, icon: 'arrowUp', run: () => mv(-1), disabled: first },
       { label: t.editor.moveDown, icon: 'arrowDown', run: () => mv(1), disabled: last },
@@ -764,8 +738,8 @@ function RowMenu({ menu, onClose, draft, setIngSecs, setStepSecs, addIng, addSte
       {
         label: isIng ? t.editor.removeIngredient : t.editor.removeStep, icon: 'trash', danger: true,
         run: () => isIng
-          ? setIngSecs((s) => s.map((x, k) => (k === si ? { ...x, items: x.items.filter((_, j) => j !== i) } : x)))
-          : setStepSecs((s) => s.map((x, k) => (k === si ? { ...x, steps: x.steps.filter((_, j) => j !== i) } : x))),
+          ? setIngSecs((s) => updateAt(s, si, (x) => ({ ...x, items: removeAt(x.items, i) })))
+          : setStepSecs((s) => updateAt(s, si, (x) => ({ ...x, steps: removeAt(x.steps, i) }))),
       },
     )
   } else {
@@ -778,7 +752,7 @@ function RowMenu({ menu, onClose, draft, setIngSecs, setStepSecs, addIng, addSte
       { label: t.editor.sectionDown, icon: 'arrowDown', run: () => mv(si + 1), disabled: si === n - 1 },
       {
         label: t.editor.removeSection, icon: 'trash', danger: true, disabled: n <= 1,
-        run: () => (isIng ? setIngSecs((s) => s.filter((_, k) => k !== si)) : setStepSecs((s) => s.filter((_, k) => k !== si))),
+        run: () => (isIng ? setIngSecs((s) => removeAt(s, si)) : setStepSecs((s) => removeAt(s, si))),
       },
     )
   }
@@ -788,11 +762,7 @@ function RowMenu({ menu, onClose, draft, setIngSecs, setStepSecs, addIng, addSte
     <Sheet open onClose={onClose} title={title}>
       <ul className="list">
         {items.map((it) => (
-          <li key={it.label}>
-            <button type="button" className={`list-row ${it.danger ? 'danger' : ''}`} disabled={it.disabled} onClick={act(it.run)}>
-              <Icon name={it.icon} /><span className="grow">{it.label}</span>
-            </button>
-          </li>
+          <ListRow key={it.label} icon={it.icon} label={it.label} danger={it.danger} disabled={it.disabled} onClick={act(it.run)} />
         ))}
       </ul>
     </Sheet>

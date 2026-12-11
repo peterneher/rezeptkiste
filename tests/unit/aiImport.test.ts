@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appendText, fromAiRecipe, readPhoto, recognizeRecipe } from '../../src/lib/aiImport.ts'
 import type { BringLink } from '../../src/lib/bring.ts'
-import { ImportError, workerErrorMessage } from '../../src/lib/recipeImport.ts'
+import { ImportError, workerErrorMessage } from '../../src/lib/worker.ts'
 // @ts-expect-error – reines JavaScript ohne Typen
 import { handle, parseModelJson } from '../../bring-proxy/worker.js'
 
 describe('fromAiRecipe', () => {
   it('zerlegt Zutatenzeilen wie der Webseiten-Import und übernimmt Abschnitte', () => {
-    const r = fromAiRecipe({
+    const { recipe: r, given } = fromAiRecipe({
       name: 'Omas Apfelkuchen',
       description: 'Der beste.',
       servings: 12,
@@ -39,18 +39,21 @@ describe('fromAiRecipe', () => {
     expect(r.steps).toEqual([{ title: '', steps: ['Teig kneten.', 'Äpfel schälen.', 'Backen.'] }])
     expect(r.images).toEqual([])
     expect(r.source).toBeUndefined()
+    expect(given).toEqual({ name: true, servings: true, servingsUnit: true, time: true })
   })
 
   it('ohne Angaben: Standard-Portionen, Name als Platzhalter', () => {
-    const r = fromAiRecipe({ ingredients: [{ title: '', items: ['2 Eier'] }], steps: [], servingsUnit: 'Stück' })
+    const { recipe: r, given } = fromAiRecipe({ ingredients: [{ title: '', items: ['2 Eier'] }], steps: [], servingsUnit: 'Stück' })
     expect(r.name).toBe('Importiertes Rezept')
     expect(r.servings).toEqual({ amount: 4, unit: 'Portionen' })
     expect(r.time_min).toBeUndefined()
     expect(r.steps).toEqual([])
+    // Platzhalter und Standardwerte zählen nicht als geliefert; die Einheit allein schon
+    expect(given).toEqual({ name: false, servings: false, servingsUnit: true, time: false })
   })
 
   it('nimmt auch flache Zeilen hin, verwirft Leeres und Unsinn', () => {
-    const r = fromAiRecipe({
+    const { recipe: r, given } = fromAiRecipe({
       name: 'Suppe',
       servings: -3,
       time_min: 'lang',
@@ -61,11 +64,12 @@ describe('fromAiRecipe', () => {
     expect(r.time_min).toBeUndefined()
     expect(r.ingredients).toEqual([{ title: '', items: [{ amount: 1, unit: 'l', name: 'Brühe' }, { amount: 1, name: 'Zwiebel' }] }])
     expect(r.steps).toEqual([{ title: '', steps: ['Kochen.'] }])
+    expect(given).toMatchObject({ servings: false, time: false })
   })
 
   it('kürzt lange Schritte nicht und leert eine einzige Überschrift „Zutaten“/„Zubereitung“', () => {
     const long = `Den Teig ${'gründlich und lange '.repeat(60)}kneten.`
-    const r = fromAiRecipe({
+    const { recipe: r } = fromAiRecipe({
       name: 'Brot',
       ingredients: [{ title: 'Zutaten', items: ['500 g Mehl'] }],
       steps: [{ title: 'Zubereitung', steps: [long] }],
@@ -74,7 +78,7 @@ describe('fromAiRecipe', () => {
     expect(r.steps).toEqual([{ title: '', steps: [long] }])
     expect(r.ingredients[0].title).toBe('')
     // mehrere Abschnitte behalten ihre Überschriften
-    const two = fromAiRecipe({ ingredients: [{ title: 'Zutaten', items: ['1 Ei'] }, { title: 'Guss', items: ['50 g Zucker'] }], steps: [] })
+    const { recipe: two } = fromAiRecipe({ ingredients: [{ title: 'Zutaten', items: ['1 Ei'] }, { title: 'Guss', items: ['50 g Zucker'] }], steps: [] })
     expect(two.ingredients.map((s) => s.title)).toEqual(['Zutaten', 'Guss'])
   })
 

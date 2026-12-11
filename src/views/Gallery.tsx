@@ -1,24 +1,23 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  activeCollection, activeData, clearFilters, filterCount, setActiveCollection, setFilters, setSearch, setSort,
-  setView, toggleIn, useStore, type SortKey, type ViewMode,
+  activeCollection, activeData, addRecipes, clearFilters, filterCount, isReadOnly, removeFilter, setActiveCollection,
+  setSearch, setSort, setView, toggleFilter, useStore, type SortKey, type ViewMode,
 } from '../lib/store.ts'
 import { matches, sortRecipes, SORT_KEYS, tagCounts } from '../lib/query.ts'
-import { ALLERGEN_LABELS, DIET_LABELS, difficultyLabel, formatTime } from '../lib/labels.ts'
-import { ALLERGENS, DIETS, type Difficulty, type Recipe } from '../lib/model.ts'
+import { allergenLabel, ALLERGEN_LABELS, DIET_LABELS, dietLabel, difficultyLabel, formatTime } from '../lib/labels.ts'
+import { ALLERGENS, DIETS, type Allergen, type Diet, type Difficulty, type Recipe } from '../lib/model.ts'
 import { go } from '../lib/router.ts'
 import { locale, useT } from '../lib/i18n.ts'
 import { groupRecipes } from '../lib/groups.ts'
-import { Chip, Empty, Icon, RecipeImage, Sheet, toast, type IconName } from '../components/ui.tsx'
+import { Chip, Empty, Icon, RecipeImage, Segmented, Sheet, toast, type IconName } from '../components/ui.tsx'
 import { ConnectSheet, SyncBadge } from '../components/sync.tsx'
-import { addRecipes, isReadOnly } from '../lib/store.ts'
 import { sampleRecipes } from '../lib/samples.ts'
 
-const VIEWS: { mode: ViewMode; icon: IconName }[] = [
-  { mode: 'list', icon: 'list' },
-  { mode: 's', icon: 'gridS' },
-  { mode: 'm', icon: 'gridM' },
-  { mode: 'l', icon: 'gridL' },
+const VIEWS: { id: ViewMode; icon: IconName }[] = [
+  { id: 'list', icon: 'list' },
+  { id: 's', icon: 'gridS' },
+  { id: 'm', icon: 'gridM' },
+  { id: 'l', icon: 'gridL' },
 ]
 
 /** Scrollposition der Galerie über Navigationen hinweg */
@@ -72,14 +71,8 @@ export function Gallery() {
           <span className="collection-name">{collection.name}</span>
           {collections.length > 1 && <Icon name="chevronDown" size={18} />}
         </button>
-        <div className="view-switch" role="radiogroup" aria-label={t.gallery.viewAria}>
-          {VIEWS.map((v) => (
-            <button key={v.mode} role="radio" aria-checked={view === v.mode} aria-label={t.gallery.views[v.mode]} title={t.gallery.views[v.mode]}
-              className={view === v.mode ? 'is-active' : ''} onClick={() => setView(v.mode)}>
-              <Icon name={v.icon} size={18} />
-            </button>
-          ))}
-        </div>
+        <Segmented className="view-switch" label={t.gallery.viewAria} value={view} onChange={setView} iconOnly
+          options={VIEWS.map((v) => ({ ...v, label: t.gallery.views[v.id] }))} />
       </header>
       <SyncBadge collectionId={collection.id} />
 
@@ -113,13 +106,10 @@ export function Gallery() {
           </select>
         </label>
         <ActiveFilterChips />
-        {!filters.maxTime && <Chip onClick={() => setFilters((f) => ({ ...f, maxTime: 30 }))}>⏱ {t.gallery.upTo(formatTime(30))}</Chip>}
-        {!filters.diet.includes('vegetarian') && (
-          <Chip onClick={() => setFilters((f) => ({ ...f, diet: [...f.diet, 'vegetarian'] }))}>{DIET_LABELS.vegetarian.icon} {DIET_LABELS.vegetarian.name}</Chip>
-        )}
-        {quickTags.map((tag) => (
-          <Chip key={tag} onClick={() => setFilters((f) => ({ ...f, tags: [...f.tags, tag] }))}>{tag}</Chip>
-        ))}
+        {/* nur sichtbar, solange der Wert nicht gewählt ist – Umschalten heißt hier also Hinzufügen */}
+        {!filters.maxTime && <Chip onClick={() => toggleFilter('maxTime', 30)}>⏱ {t.gallery.upTo(formatTime(30))}</Chip>}
+        {!filters.diet.includes('vegetarian') && <Chip onClick={() => toggleFilter('diet', 'vegetarian')}>{dietLabel('vegetarian')}</Chip>}
+        {quickTags.map((tag) => <Chip key={tag} onClick={() => toggleFilter('tags', tag)}>{tag}</Chip>)}
       </div>
 
       {recipes.length === 0 ? (
@@ -162,7 +152,7 @@ export function Gallery() {
 
       <ConnectSheet open={connectOpen} onClose={() => setConnectOpen(false)} />
 
-      <FilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} recipes={recipes} resultCount={shown.length} />
+      <FilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} recipes={recipes} tags={tags} resultCount={shown.length} />
 
       <Sheet open={collOpen} onClose={() => setCollOpen(false)} title={t.gallery.collections}>
         <ul className="list">
@@ -197,7 +187,11 @@ function RecipeItems({ recipes, view }: { recipes: Recipe[]; view: ViewMode }) {
   )
 }
 
-function RecipeCard({ recipe: r }: { recipe: Recipe }) {
+// Karten und Zeilen nur neu zeichnen, wenn sich das Rezept (oder die Sprache) ändert – nicht bei jedem Tastendruck
+// in der Suche: Rezepte werden nie verändert, nur ersetzt, ein unverändertes behält also sein Objekt.
+
+const RecipeCard = memo(function RecipeCard({ recipe: r }: { recipe: Recipe }) {
+  const t = useT()
   return (
     <li>
       <a className="card" href={`#/r/${r.id}`}>
@@ -207,7 +201,7 @@ function RecipeCard({ recipe: r }: { recipe: Recipe }) {
           <div className="card-meta">
             {r.time_min ? <span><Icon name="clock" size={14} /> {formatTime(r.time_min)}</span> : null}
             {r.diet.length > 0 && (
-              <span className="card-diet" title={r.diet.map((d) => DIET_LABELS[d].name).join(', ')}>
+              <span className="card-diet" title={r.diet.map((d) => t.labels.diets[d]).join(', ')}>
                 {r.diet.filter((d) => d === 'vegan' || d === 'vegetarian' || d === 'pescetarian').slice(0, 1).map((d) => DIET_LABELS[d].icon)}
               </span>
             )}
@@ -216,9 +210,10 @@ function RecipeCard({ recipe: r }: { recipe: Recipe }) {
       </a>
     </li>
   )
-}
+})
 
-function RecipeRow({ recipe: r }: { recipe: Recipe }) {
+const RecipeRow = memo(function RecipeRow({ recipe: r }: { recipe: Recipe }) {
+  const t = useT()
   return (
     <li>
       <a className="row-card" href={`#/r/${r.id}`}>
@@ -227,7 +222,7 @@ function RecipeRow({ recipe: r }: { recipe: Recipe }) {
           <h3>{r.name}</h3>
           <div className="card-meta">
             {r.time_min ? <span><Icon name="clock" size={14} /> {formatTime(r.time_min)}</span> : null}
-            {r.difficulty ? <span>{difficultyLabel(r.difficulty)}</span> : null}
+            {r.difficulty ? <span>{t.labels.difficulty[r.difficulty]}</span> : null}
             {r.diet.length > 0 && <span>{r.diet.map((d) => DIET_LABELS[d].icon).join('')}</span>}
           </div>
           {r.tags.length > 0 && <div className="row-tags">{r.tags.slice(0, 4).join(' · ')}</div>}
@@ -235,44 +230,66 @@ function RecipeRow({ recipe: r }: { recipe: Recipe }) {
       </a>
     </li>
   )
-}
+})
 
 function ActiveFilterChips() {
   const t = useT()
   const f = useStore((s) => s.filters)
   return (
     <>
-      {f.category && <Chip active removable onClick={() => setFilters((x) => ({ ...x, category: undefined }))}>{f.category}</Chip>}
-      {f.maxTime && <Chip active removable onClick={() => setFilters((x) => ({ ...x, maxTime: undefined }))}>⏱ {t.gallery.upTo(formatTime(f.maxTime))}</Chip>}
+      {f.category && <Chip active removable onClick={() => removeFilter('category')}>{f.category}</Chip>}
+      {f.maxTime && <Chip active removable onClick={() => removeFilter('maxTime')}>⏱ {t.gallery.upTo(formatTime(f.maxTime))}</Chip>}
       {f.difficulty && (
-        <Chip active removable onClick={() => setFilters((x) => ({ ...x, difficulty: undefined }))}>
-          {t.gallery.upTo(difficultyLabel(f.difficulty))}
-        </Chip>
+        <Chip active removable onClick={() => removeFilter('difficulty')}>{t.gallery.upTo(difficultyLabel(f.difficulty))}</Chip>
       )}
-      {f.diet.map((d) => (
-        <Chip key={d} active removable onClick={() => setFilters((x) => ({ ...x, diet: toggleIn(x.diet, d) }))}>
-          {DIET_LABELS[d].icon} {DIET_LABELS[d].name}
-        </Chip>
-      ))}
+      {f.diet.map((d) => <Chip key={d} active removable onClick={() => toggleFilter('diet', d)}>{dietLabel(d)}</Chip>)}
       {f.without.map((a) => (
-        <Chip key={a} active tone="warn" removable onClick={() => setFilters((x) => ({ ...x, without: toggleIn(x.without, a) }))}>
+        <Chip key={a} active tone="warn" removable onClick={() => toggleFilter('without', a)}>
           {t.gallery.without(ALLERGEN_LABELS[a].name)}
         </Chip>
       ))}
-      {f.tags.map((tag) => (
-        <Chip key={tag} active removable onClick={() => setFilters((x) => ({ ...x, tags: toggleIn(x.tags, tag) }))}>{tag}</Chip>
-      ))}
+      {f.tags.map((tag) => <Chip key={tag} active removable onClick={() => toggleFilter('tags', tag)}>{tag}</Chip>)}
     </>
   )
 }
 
-function FilterSheet({ open, onClose, recipes, resultCount }: { open: boolean; onClose: () => void; recipes: Recipe[]; resultCount: number }) {
+/** Kategorien, Ernährungsformen und Allergene, die in den Rezepten vorkommen – in einem Durchlauf */
+function presentValues(recipes: Recipe[]) {
+  const categories = new Set<string>()
+  const diets = new Set<Diet>()
+  const allergens = new Set<Allergen>()
+  for (const r of recipes) {
+    if (r.category) categories.add(r.category)
+    r.diet.forEach((d) => diets.add(d))
+    r.allergens.forEach((a) => allergens.add(a))
+  }
+  return {
+    categories: [...categories].sort(),
+    diets: DIETS.filter((d) => diets.has(d)),
+    allergens: ALLERGENS.filter((a) => allergens.has(a)),
+  }
+}
+
+function FilterGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="filter-group">
+      <h3>{title}</h3>
+      <div className="chips">{children}</div>
+    </section>
+  )
+}
+
+function FilterSheet({ open, onClose, recipes, tags, resultCount }: {
+  open: boolean
+  onClose: () => void
+  recipes: Recipe[]
+  /** Tags mit Anzahl, wie tagCounts(recipes) – die Galerie hat sie schon */
+  tags: [string, number][]
+  resultCount: number
+}) {
   const t = useT()
   const f = useStore((s) => s.filters)
-  const categories = useMemo(() => [...new Set(recipes.map((r) => r.category).filter(Boolean) as string[])].sort(), [recipes])
-  const presentDiets = DIETS.filter((d) => recipes.some((r) => r.diet.includes(d)))
-  const presentAllergens = ALLERGENS.filter((a) => recipes.some((r) => r.allergens.includes(a)))
-  const tags = useMemo(() => tagCounts(recipes), [recipes])
+  const present = useMemo(() => presentValues(recipes), [recipes])
 
   return (
     <Sheet
@@ -286,71 +303,45 @@ function FilterSheet({ open, onClose, recipes, resultCount }: { open: boolean; o
         </div>
       }
     >
-      {categories.length > 0 && (
-        <section className="filter-group">
-          <h3>{t.gallery.category}</h3>
-          <div className="chips">
-            {categories.map((c) => (
-              <Chip key={c} active={f.category === c} onClick={() => setFilters((x) => ({ ...x, category: x.category === c ? undefined : c }))}>{c}</Chip>
-            ))}
-          </div>
-        </section>
-      )}
-      <section className="filter-group">
-        <h3>{t.gallery.time}</h3>
-        <div className="chips">
-          {[15, 30, 45, 60, 90].map((m) => (
-            <Chip key={m} active={f.maxTime === m} onClick={() => setFilters((x) => ({ ...x, maxTime: x.maxTime === m ? undefined : m }))}>
-              {t.gallery.upTo(formatTime(m))}
-            </Chip>
+      {present.categories.length > 0 && (
+        <FilterGroup title={t.gallery.category}>
+          {present.categories.map((c) => (
+            <Chip key={c} active={f.category === c} onClick={() => toggleFilter('category', c)}>{c}</Chip>
           ))}
-        </div>
-      </section>
-      <section className="filter-group">
-        <h3>{t.gallery.difficulty}</h3>
-        <div className="chips">
-          {([1, 2, 3] as Difficulty[]).map((d) => (
-            <Chip key={d} active={f.difficulty === d} onClick={() => setFilters((x) => ({ ...x, difficulty: x.difficulty === d ? undefined : d }))}>
-              {t.gallery.upTo(difficultyLabel(d))}
-            </Chip>
-          ))}
-        </div>
-      </section>
-      {presentDiets.length > 0 && (
-        <section className="filter-group">
-          <h3>{t.gallery.diet}</h3>
-          <div className="chips">
-            {presentDiets.map((d) => (
-              <Chip key={d} tone="green" active={f.diet.includes(d)} onClick={() => setFilters((x) => ({ ...x, diet: toggleIn(x.diet, d) }))}>
-                {DIET_LABELS[d].icon} {DIET_LABELS[d].name}
-              </Chip>
-            ))}
-          </div>
-        </section>
+        </FilterGroup>
       )}
-      {presentAllergens.length > 0 && (
-        <section className="filter-group">
-          <h3>{t.gallery.withoutHeading}</h3>
-          <div className="chips">
-            {presentAllergens.map((a) => (
-              <Chip key={a} tone="warn" active={f.without.includes(a)} onClick={() => setFilters((x) => ({ ...x, without: toggleIn(x.without, a) }))}>
-                {ALLERGEN_LABELS[a].icon} {ALLERGEN_LABELS[a].name}
-              </Chip>
-            ))}
-          </div>
-        </section>
+      <FilterGroup title={t.gallery.time}>
+        {[15, 30, 45, 60, 90].map((m) => (
+          <Chip key={m} active={f.maxTime === m} onClick={() => toggleFilter('maxTime', m)}>{t.gallery.upTo(formatTime(m))}</Chip>
+        ))}
+      </FilterGroup>
+      <FilterGroup title={t.gallery.difficulty}>
+        {([1, 2, 3] as Difficulty[]).map((d) => (
+          <Chip key={d} active={f.difficulty === d} onClick={() => toggleFilter('difficulty', d)}>{t.gallery.upTo(difficultyLabel(d))}</Chip>
+        ))}
+      </FilterGroup>
+      {present.diets.length > 0 && (
+        <FilterGroup title={t.gallery.diet}>
+          {present.diets.map((d) => (
+            <Chip key={d} tone="green" active={f.diet.includes(d)} onClick={() => toggleFilter('diet', d)}>{dietLabel(d)}</Chip>
+          ))}
+        </FilterGroup>
+      )}
+      {present.allergens.length > 0 && (
+        <FilterGroup title={t.gallery.withoutHeading}>
+          {present.allergens.map((a) => (
+            <Chip key={a} tone="warn" active={f.without.includes(a)} onClick={() => toggleFilter('without', a)}>{allergenLabel(a)}</Chip>
+          ))}
+        </FilterGroup>
       )}
       {tags.length > 0 && (
-        <section className="filter-group">
-          <h3>{t.gallery.tags}</h3>
-          <div className="chips">
-            {tags.map(([tag, n]) => (
-              <Chip key={tag} active={f.tags.includes(tag)} onClick={() => setFilters((x) => ({ ...x, tags: toggleIn(x.tags, tag) }))}>
-                {tag} <span className="chip-count">{n}</span>
-              </Chip>
-            ))}
-          </div>
-        </section>
+        <FilterGroup title={t.gallery.tags}>
+          {tags.map(([tag, n]) => (
+            <Chip key={tag} active={f.tags.includes(tag)} onClick={() => toggleFilter('tags', tag)}>
+              {tag} <span className="chip-count">{n}</span>
+            </Chip>
+          ))}
+        </FilterGroup>
       )}
     </Sheet>
   )

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { bringLink, decodeBring, encodeBring, normalizeWorkerUrl, toBringItems, type BringLink } from '../../src/lib/bring.ts'
+import { bringLink, bringRecipeDeeplink, decodeBring, encodeBring, normalizeWorkerUrl, toBringItems, type BringLink } from '../../src/lib/bring.ts'
 import { decodeInvite, encodeInvite } from '../../src/lib/sync/invite.ts'
 // @ts-expect-error – reines JavaScript ohne Typen
 import { buildCatalog, handle, matchArticle, mergeSpec, _resetSession } from '../../bring-proxy/worker.js'
@@ -65,6 +65,14 @@ describe('toBringItems', () => {
   })
 })
 
+describe('bringRecipeDeeplink', () => {
+  it('Quelladresse kodiert, Portionen umgerechnet', () => {
+    expect(bringRecipeDeeplink('https://www.chefkoch.de/rezepte/123/Kuchen.html?a=1&b=2', 4, 6)).toBe(
+      'https://api.getbring.com/rest/bringrecipes/deeplink?url=https%3A%2F%2Fwww.chefkoch.de%2Frezepte%2F123%2FKuchen.html%3Fa%3D1%26b%3D2&source=web&baseQuantity=4&requestedQuantity=6',
+    )
+  })
+})
+
 // ---------- Worker mit simuliertem Bring-Server ----------
 
 const ENV = { APP_TOKEN: 'app-geheim', BRING_EMAIL: 'a@b.de', BRING_PASSWORD: 'pw', ALLOWED_ORIGINS: 'https://peterneher.github.io' }
@@ -119,6 +127,22 @@ describe('Bring-Worker', () => {
     expect(ok.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN)
     const other = await handle(new Request('https://w.example/items', { method: 'OPTIONS', headers: { Origin: 'https://boese.example' } }), ENV)
     expect(other.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  it('Verteilung: unbekannter Pfad, Schrägstrich am Ende, fehlende Bring-Zugangsdaten, unerwartete Fehler', async () => {
+    const bring = fakeBring()
+    const unknown = await handle(req('GET', '/gibts-nicht'), ENV, bring.fetchImpl)
+    expect(unknown.status).toBe(404)
+    // ohne code – daran erkennt die App einen veralteten Worker
+    expect(await unknown.json()).toEqual({ error: 'Unbekannter Pfad' })
+    expect((await handle(req('GET', '/lists/'), ENV, bring.fetchImpl)).status).toBe(200)
+    const noBring = { APP_TOKEN: ENV.APP_TOKEN, ALLOWED_ORIGINS: ENV.ALLOWED_ORIGINS }
+    expect((await handle(req('GET', '/gibts-nicht'), noBring, bring.fetchImpl)).status).toBe(500)
+    expect((await handle(req('GET', '/lists'), noBring, bring.fetchImpl)).status).toBe(500)
+    _resetSession()
+    const down = await handle(req('GET', '/lists'), ENV, async () => { throw new TypeError('offline') })
+    expect(down.status).toBe(502)
+    expect(await down.json()).toEqual({ error: 'Bring nicht erreichbar' })
   })
 
   it('verlangt den App-Schlüssel', async () => {

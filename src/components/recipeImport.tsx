@@ -1,12 +1,14 @@
 // Rezept von einer Webseite importieren: Dialog im Editor (neues Rezept)
 import { useEffect, useRef, useState } from 'react'
-import { fetchImportImage, findUrl, ImportError, importRecipe } from '../lib/recipeImport.ts'
+import { fetchImportImage, findUrl, importRecipe } from '../lib/recipeImport.ts'
+import { workerErrorText } from '../lib/worker.ts'
+import { useLatestRun } from '../lib/latestRun.ts'
 import { useBring } from '../lib/bringSettings.ts'
 import { deleteImage, storeImage } from '../lib/store.ts'
 import type { Recipe } from '../lib/model.ts'
-import { go } from '../lib/router.ts'
 import { messages, useT } from '../lib/i18n.ts'
 import { Icon, Sheet, toast } from './ui.tsx'
+import { NeedsWorker } from './worker.tsx'
 
 const HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/BRING.md#rezepte-importieren'
 
@@ -30,38 +32,23 @@ export function ImportSheet({ open, onClose, initialUrl = '', autoStart = false,
   const [error, setError] = useState('')
   const started = useRef(false)
   // Ergebnisse eines Imports nur übernehmen, solange er der aktuelle ist und der Editor noch offen
-  const alive = useRef(true)
-  const runs = useRef(0)
-  const ctrl = useRef<AbortController>(undefined)
-
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      // Editor verlassen (z.B. Zurück-Geste): laufenden Import abbrechen.
-      // started zurücksetzen: StrictMode baut im Entwicklungsmodus einmal ab und wieder auf.
-      alive.current = false
-      runs.current++
-      ctrl.current?.abort()
-      started.current = false
-    }
-  }, [])
+  // (Editor verlassen, z.B. Zurück-Geste: laufender Import wird abgebrochen)
+  const runs = useLatestRun()
+  // started zurücksetzen: StrictMode baut im Entwicklungsmodus einmal ab und wieder auf
+  useEffect(() => () => { started.current = false }, [])
 
   const run = async (input: string) => {
     if (!bring) return
-    const id = ++runs.current
-    ctrl.current?.abort()
-    const c = new AbortController()
-    ctrl.current = c
-    const current = () => alive.current && runs.current === id
+    const { current, signal } = runs.start()
     setBusy(true)
     setError('')
     try {
-      const { recipe, imageUrl: img } = await importRecipe(bring, input, c.signal)
+      const { recipe, imageUrl: img } = await importRecipe(bring, input, signal)
       if (!current()) return
       let imageFailed = false
       if (img) {
         try {
-          const blob = await fetchImportImage(bring, img, c.signal)
+          const blob = await fetchImportImage(bring, img, signal)
           if (!current()) return
           const key = await storeImage(blob)
           // zu spät fertig: Bild nicht verwaisen lassen
@@ -78,7 +65,7 @@ export function ImportSheet({ open, onClose, initialUrl = '', autoStart = false,
       setUrl('')
       onClose()
     } catch (e) {
-      if (current()) setError(e instanceof ImportError ? e.message : messages().importRecipe.siteError(String(e)))
+      if (current()) setError(workerErrorText(e, messages().importRecipe.siteError))
     } finally {
       if (current()) setBusy(false)
     }
@@ -95,13 +82,7 @@ export function ImportSheet({ open, onClose, initialUrl = '', autoStart = false,
   return (
     <Sheet open={open} onClose={() => !busy && onClose()} title={t.importRecipe.title}>
       {bring === null ? (
-        <>
-          <p className="muted">{t.importRecipe.needsWorker}</p>
-          <div className="row gap">
-            <button className="btn primary grow" onClick={() => { onClose(); go('/mehr') }}>{t.importRecipe.setup}</button>
-            <a className="btn" href={HELP} target="_blank" rel="noreferrer">{t.importRecipe.help}</a>
-          </div>
-        </>
+        <NeedsWorker text={t.importRecipe.needsWorker} help={HELP} onClose={onClose} />
       ) : (
         // noValidate: eingefügter Text darf mehr als nur die Adresse enthalten ("Schau mal: https://…")
         <form className="import-form" noValidate onSubmit={(e) => { e.preventDefault(); if (valid && !busy) void run(url) }}>

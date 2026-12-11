@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { primeAlarm } from '../lib/alarm.ts'
 import { formatClock, type Duration } from '../lib/durations.ts'
 import {
-  addTime, isDone, pauseTimer, remainingMs, removeTimer, resumeTimer, sortTimers, startTimer, useTimers, type Timer,
+  addTime, isDone, isPaused, pauseTimer, remainingMs, removeTimer, resumeTimer, sortTimers, startTimer, useTimers, type Timer,
 } from '../lib/timers.ts'
 import { go } from '../lib/router.ts'
 import { useT, type Messages } from '../lib/i18n.ts'
@@ -39,7 +39,7 @@ export function TimeChip({ duration, recipeId, recipeName, step, name, onOpen }:
     const done = isDone(running, now)
     const left = timeText(t, running, now)
     return (
-      <button type="button" className={`cook-time is-running${done ? ' is-done' : ''}${running.endsAt === null ? ' is-paused' : ''}`}
+      <button type="button" className={`cook-time is-running${done ? ' is-done' : ''}${isPaused(running) ? ' is-paused' : ''}`}
         onClick={() => (done ? removeTimer(running.id) : onOpen())}
         aria-label={done ? `${t.cook.timeUp} ${t.cook.timerOff}` : t.cook.timerRunning(left)}>
         <Icon name="clock" size={18} />{duration.text} <span className="cook-time-left" aria-hidden="true">{left}</span>
@@ -69,7 +69,7 @@ export function TimerBar({ recipeId, onOpen }: { recipeId: string; onOpen: () =>
         const label = timerLabel(t, timer, recipeId)
         return (
           <button key={timer.id} type="button" role="listitem"
-            className={`timer-pill${done ? ' is-done' : ''}${timer.endsAt === null ? ' is-paused' : ''}`}
+            className={`timer-pill${done ? ' is-done' : ''}${isPaused(timer) ? ' is-paused' : ''}`}
             onClick={() => (done ? removeTimer(timer.id) : onOpen())}
             aria-label={done ? `${label}: ${t.cook.timeUp} ${t.cook.timerOff}` : `${label}: ${timeText(t, timer, now)}`}>
             <span className="timer-pill-time">{done ? '⏰' : timeText(t, timer, now)}</span>
@@ -90,47 +90,11 @@ export function TimerSheet({ open, onClose, recipeId, recipeName, onJump }: {
   onJump: (step: number) => void
 }) {
   const t = useT()
-  const { timers, now } = useTimers()
+  // bleibt beim Schließen erhalten: das Panel ist im Kochmodus immer eingehängt
   const [minutes, setMinutes] = useState(10)
   return (
     <Sheet open={open} onClose={onClose} title={t.cook.timers}>
-      {timers.length ? (
-        <ul className="timer-list">
-          {sortTimers(timers, now).map((timer) => {
-            const done = isDone(timer, now)
-            const paused = timer.endsAt === null
-            return (
-              <li key={timer.id} className={`timer-row${done ? ' is-done' : ''}`}>
-                <div className="timer-row-main">
-                  <span className="timer-row-time">{timeText(t, timer, now)}</span>
-                  <span className="timer-row-label">
-                    {timerLabel(t, timer, recipeId)}
-                    {timer.name && timer.step !== undefined && ` · ${t.cook.timerStep(timer.step + 1)}`}
-                    {paused && ` · ${t.cook.paused}`}
-                  </span>
-                </div>
-                <div className="timer-row-actions">
-                  {timer.recipeId === recipeId && timer.step !== undefined && (
-                    <button type="button" className="btn small" onClick={() => { onJump(timer.step!); onClose() }}>{t.cook.toStep}</button>
-                  )}
-                  <button type="button" className="btn small" onClick={() => addTime(timer.id, 60_000)} aria-label={t.cook.addMinute}>{t.cook.plusMinute}</button>
-                  {!done && (
-                    <button type="button" className="icon-btn" onClick={() => (paused ? resumeTimer(timer.id) : pauseTimer(timer.id))}
-                      aria-label={paused ? t.cook.resume : t.cook.pause}>
-                      <Icon name={paused ? 'play' : 'pause'} />
-                    </button>
-                  )}
-                  <button type="button" className="icon-btn" onClick={() => removeTimer(timer.id)} aria-label={done ? t.cook.timerOff : t.cook.removeTimer}>
-                    <Icon name={done ? 'check' : 'trash'} />
-                  </button>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      ) : (
-        <p className="hint">{t.cook.noTimers}</p>
-      )}
+      <TimerList recipeId={recipeId} onJump={(step) => { onJump(step); onClose() }} />
       <div className="timer-new">
         <h3>{t.cook.newTimer}</h3>
         <div className="chips timer-presets">
@@ -149,6 +113,48 @@ export function TimerSheet({ open, onClose, recipeId, recipeName, onJump }: {
       </div>
       <p className="hint">{t.cook.foregroundHint}</p>
     </Sheet>
+  )
+}
+
+/** Liste im Timer-Panel; eigene Komponente, damit nur das geöffnete Panel im Sekundentakt neu zeichnet */
+function TimerList({ recipeId, onJump }: { recipeId: string; onJump: (step: number) => void }) {
+  const t = useT()
+  const { timers, now } = useTimers()
+  if (!timers.length) return <p className="hint">{t.cook.noTimers}</p>
+  return (
+    <ul className="timer-list">
+      {sortTimers(timers, now).map((timer) => {
+        const done = isDone(timer, now)
+        const paused = isPaused(timer)
+        return (
+          <li key={timer.id} className={`timer-row${done ? ' is-done' : ''}`}>
+            <div className="timer-row-main">
+              <span className="timer-row-time">{timeText(t, timer, now)}</span>
+              <span className="timer-row-label">
+                {timerLabel(t, timer, recipeId)}
+                {timer.name && timer.step !== undefined && ` · ${t.cook.timerStep(timer.step + 1)}`}
+                {paused && ` · ${t.cook.paused}`}
+              </span>
+            </div>
+            <div className="timer-row-actions">
+              {timer.recipeId === recipeId && timer.step !== undefined && (
+                <button type="button" className="btn small" onClick={() => onJump(timer.step!)}>{t.cook.toStep}</button>
+              )}
+              <button type="button" className="btn small" onClick={() => addTime(timer.id, 60_000)} aria-label={t.cook.addMinute}>{t.cook.plusMinute}</button>
+              {!done && (
+                <button type="button" className="icon-btn" onClick={() => (paused ? resumeTimer(timer.id) : pauseTimer(timer.id))}
+                  aria-label={paused ? t.cook.resume : t.cook.pause}>
+                  <Icon name={paused ? 'play' : 'pause'} />
+                </button>
+              )}
+              <button type="button" className="icon-btn" onClick={() => removeTimer(timer.id)} aria-label={done ? t.cook.timerOff : t.cook.removeTimer}>
+                <Icon name={done ? 'check' : 'trash'} />
+              </button>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 

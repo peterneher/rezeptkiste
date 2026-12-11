@@ -114,6 +114,23 @@ describe('Timer', () => {
     vi.advanceTimersByTime(2_000)
     expect(T.sortTimers(all(), Date.now()).map((t) => t.id)).toEqual([c.id, b.id, a.id])
   })
+
+  it('eindeutige ids, auch im selben Augenblick gestartet', () => {
+    const ids = Array.from({ length: 20 }, () => T.startTimer({ ...base, seconds: 60 }).id)
+    expect(new Set(ids).size).toBe(20)
+  })
+
+  it('isPaused: nur angehaltene Timer', () => {
+    const t = T.startTimer({ ...base, seconds: 60 })
+    expect(T.isPaused(all()[0])).toBe(false)
+    T.pauseTimer(t.id)
+    expect(T.isPaused(all()[0])).toBe(true)
+    T.resumeTimer(t.id)
+    expect(T.isPaused(all()[0])).toBe(false)
+    vi.advanceTimersByTime(61_000)
+    // abgelaufen ist nicht angehalten
+    expect(T.isPaused(all()[0])).toBe(false)
+  })
 })
 
 describe('gespeicherte Timer', () => {

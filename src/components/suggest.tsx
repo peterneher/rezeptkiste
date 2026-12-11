@@ -1,13 +1,14 @@
 // „Fehlende Angaben vorschlagen“ im Rezept-Formular: Vorschläge holen, anzeigen, gewählte übernehmen
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { EditableFields } from '../lib/edit.ts'
-import { ImportError } from '../lib/recipeImport.ts'
+import { workerErrorText } from '../lib/worker.ts'
+import { useLatestRun } from '../lib/latestRun.ts'
 import { availableKeys, suggestDetails, unmatched, type SuggestKey, type Suggestions } from '../lib/suggest.ts'
 import { useBring } from '../lib/bringSettings.ts'
 import { ALLERGEN_LABELS, DIET_LABELS, difficultyLabel, formatTime } from '../lib/labels.ts'
-import { go } from '../lib/router.ts'
 import { messages, useT } from '../lib/i18n.ts'
 import { Icon, Sheet } from './ui.tsx'
+import { NeedsWorker } from './worker.tsx'
 
 const HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/BRING.md#fehlende-angaben-vorschlagen'
 const grams = (g: number) => (g >= 10 ? Math.round(g) : Math.round(g * 10) / 10)
@@ -25,37 +26,30 @@ export function SuggestSheet({ request, onClose, categories, onApply }: {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [chosen, setChosen] = useState<Set<SuggestKey>>(new Set())
-  const runs = useRef(0)
-  const ctrl = useRef<AbortController>(undefined)
+  const runs = useLatestRun()
 
   const run = async () => {
     if (!request || !bring) return
-    const id = ++runs.current
-    ctrl.current?.abort()
-    const c = new AbortController()
-    ctrl.current = c
-    const current = () => runs.current === id
+    const { current, signal } = runs.start()
     setBusy(true)
     setError('')
     setResult(undefined)
     try {
-      const s = await suggestDetails(bring, request.fields, categories, c.signal)
+      const s = await suggestDetails(bring, request.fields, categories, signal)
       if (!current()) return
       setResult(s)
       setChosen(new Set(availableKeys(s, request.missing)))
     } catch (e) {
-      if (current()) setError(e instanceof ImportError ? e.message : messages().suggest.failed(String(e)))
+      if (current()) setError(workerErrorText(e, messages().suggest.failed))
     } finally {
       if (current()) setBusy(false)
     }
   }
 
+  // neue Anfrage bzw. geschlossen: laufende Anfrage abbrechen
   useEffect(() => {
     if (request && bring) void run()
-    return () => {
-      runs.current++
-      ctrl.current?.abort()
-    }
+    return runs.stop
   }, [request, bring])
 
   if (!request) return null
@@ -93,13 +87,7 @@ export function SuggestSheet({ request, onClose, categories, onApply }: {
       )}
     >
       {bring === null ? (
-        <>
-          <p className="muted">{t.suggest.needsWorker}</p>
-          <div className="row gap">
-            <button className="btn primary grow" onClick={() => { onClose(); go('/mehr') }}>{t.importRecipe.setup}</button>
-            <a className="btn" href={HELP} target="_blank" rel="noreferrer">{t.importRecipe.help}</a>
-          </div>
-        </>
+        <NeedsWorker text={t.suggest.needsWorker} help={HELP} onClose={onClose} />
       ) : busy ? (
         <p className="hint suggest-busy" role="status"><span className="spinner" aria-hidden /> {t.suggest.loading}</p>
       ) : error ? (

@@ -68,6 +68,23 @@ export function fromBase64(b64: string) {
   return out
 }
 
+/** Objekt als Code zum Weitergeben (Einladung, Bring-Verbindung): Präfix + JSON als Base64url ohne „=“ */
+export function encodeCode(prefix: string, obj: unknown): string {
+  return prefix + toBase64(utf8(JSON.stringify(obj))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/** Gegenstück: findet den Code auch in einem ganzen Link; null, wenn keiner da ist oder er nicht lesbar ist */
+export function decodeCode(prefix: string, input: string): unknown {
+  const m = input.trim().match(new RegExp(prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([A-Za-z0-9_-]+)'))
+  if (!m) return null
+  try {
+    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/')
+    return JSON.parse(fromUtf8(fromBase64(b64 + '='.repeat((4 - (b64.length % 4)) % 4))))
+  } catch {
+    return null
+  }
+}
+
 /** Git-Blob-SHA wie `git hash-object`: sha1("blob <länge>\0" + inhalt) */
 export async function gitBlobSha(content: Uint8Array | string) {
   const bytes = typeof content === 'string' ? utf8(content) : content

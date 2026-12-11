@@ -7,7 +7,7 @@ import { exportName, recipeToText, repoFiles, schemaFiles } from '../lib/export.
 import { createZip } from '../lib/zip.ts'
 import { saveFile, shareText, type Outcome } from '../lib/share.ts'
 import { locale, messages, useT } from '../lib/i18n.ts'
-import { Icon, Sheet, toast, type IconName } from './ui.tsx'
+import { Icon, ListRow, Sheet, toast } from './ui.tsx'
 
 /** Rezeptseite drucken; der Titel wird beim Speichern als PDF zum Dateinamen */
 export function printRecipe(name: string) {
@@ -26,35 +26,21 @@ function report(outcome: Outcome) {
 
 const failed = () => toast(messages().export.failed)
 
-function Row({ icon, title, sub, onClick, busy }: { icon: IconName; title: string; sub?: string; onClick: () => void; busy?: boolean }) {
-  return (
-    <li>
-      <button className="list-row" onClick={onClick} disabled={busy} aria-busy={busy}>
-        {busy ? <span className="spinner" aria-hidden /> : <Icon name={icon} />}
-        <span className="grow col">
-          <span>{title}</span>
-          {sub && <small>{sub}</small>}
-        </span>
-      </button>
-    </li>
-  )
-}
-
 export function RecipeExportSheet({ recipe, servings, open, onClose }: { recipe: Recipe; servings: number; open: boolean; onClose: () => void }) {
   const t = useT()
   return (
     <Sheet open={open} onClose={onClose} title={t.export.recipeTitle}>
       <ul className="list">
-        <Row icon="print" title={t.export.print} sub={t.export.printSub(servings, recipe.servings.unit)} onClick={() => {
+        <ListRow icon="print" label={t.export.print} sub={t.export.printSub(servings, recipe.servings.unit)} onClick={() => {
           // ohne Umweg drucken: das Sheet blendet die Druckansicht aus, danach schließen
           printRecipe(recipe.name)
           onClose()
         }} />
-        <Row icon="text" title={t.export.text} sub={t.export.textSub} onClick={() => {
+        <ListRow icon="text" label={t.export.text} sub={t.export.textSub} onClick={() => {
           shareText(recipe.name, recipeToText(recipe, servings)).then(report, failed)
           onClose()
         }} />
-        <Row icon="download" title={t.export.file} sub={t.export.fileSub} onClick={() => {
+        <ListRow icon="download" label={t.export.file} sub={t.export.fileSub} onClick={() => {
           const file = new File([recipeToMarkdown(recipe)], `${recipe.slug}.md`, { type: 'text/markdown' })
           saveFile(file).then(report, failed)
           onClose()
@@ -128,9 +114,9 @@ export function CollectionExportSheet({ collectionId, open, onClose }: { collect
         </div>
       ) : (
         <ul className="list">
-          <Row icon="download" title={t.export.repo} sub={building === 'repo' ? t.export.building : t.export.repoSub}
+          <ListRow icon="download" label={t.export.repo} sub={building === 'repo' ? t.export.building : t.export.repoSub}
             busy={building === 'repo'} onClick={() => void build('repo')} />
-          <Row icon="share" title={t.export.schema} sub={building === 'schema' ? t.export.building : t.export.schemaSub}
+          <ListRow icon="share" label={t.export.schema} sub={building === 'schema' ? t.export.building : t.export.schemaSub}
             busy={building === 'schema'} onClick={() => void build('schema')} />
         </ul>
       )}

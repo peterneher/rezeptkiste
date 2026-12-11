@@ -33,9 +33,19 @@ export function isoWeek(d: Date) {
   return { year: t.getUTCFullYear(), week: Math.ceil(((t.getTime() - yearStart.getTime()) / 86400000 + 1) / 7) }
 }
 
+/** Montag und die sieben Tage einer Woche; offset in Wochen ab der aktuellen (0 = diese Woche) */
+export function weekDays(offset: number, now = new Date()): { monday: Date; days: Date[] } {
+  const monday = addDays(mondayOf(now), offset * 7)
+  return { monday, days: Array.from({ length: 7 }, (_, i) => addDays(monday, i)) }
+}
+
 export const weekdayLong = (d: Date) => d.toLocaleDateString(locale(), { weekday: 'long' })
 export const weekdayShort = (d: Date) => d.toLocaleDateString(locale(), { weekday: 'short' })
 export const dayMonth = (d: Date) => d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
+
+/** „Montag, 30. Nov.“ bzw. mit weekday 'short' „Mo., 30. Nov.“ */
+export const dayLabel = (d: Date, weekday: 'long' | 'short' = 'long') =>
+  `${weekday === 'long' ? weekdayLong(d) : weekdayShort(d)}, ${dayMonth(d)}`
 
 export function weekLabel(monday: Date) {
   const sunday = addDays(monday, 6)

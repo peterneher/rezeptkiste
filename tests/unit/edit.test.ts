@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  amountText, applyEdit, blankRecipe, changedFields, dropTarget, fromDraft, mergeImages, move, moveTo, normalizeUrl, parseAmount, toDraft,
+  amountText, applyEdit, blankRecipe, changedFields, draftHasContent, dropTarget, fromDraft, ingItems, insertAt, mainImageCredit, mergeImages,
+  move, moveBy, moveTo, normalizeUrl, putIngItems, putStepItems, removeAt, stepItems, toDraft, updateAt,
   type RecipeDraft,
 } from '../../src/lib/edit.ts'
 import type { Recipe } from '../../src/lib/model.ts'
@@ -36,19 +37,6 @@ const edit = (fn: (d: RecipeDraft) => void) => {
   fn(d)
   return fromDraft(d)
 }
-
-describe('parseAmount', () => {
-  it.each([
-    ['200', 200], ['1,5', 1.5], ['1.5', 1.5], ['½', 0.5], ['1½', 1.5], ['1 ½', 1.5],
-    ['3/4', 0.75], ['1 1/2', 1.5], [' 2 ', 2],
-  ])('%s -> %d', (t, n) => expect(parseAmount(t)).toBeCloseTo(n))
-
-  it('leer bedeutet „ohne Menge“', () => expect(parseAmount('  ')).toBeNull())
-
-  it.each(['etwas', '2-3', '1/0', '12/4x', '1,2,3'])('„%s“ ist ungültig', (t) => expect(parseAmount(t)).toBeUndefined())
-
-  it('„12/4“ ist 3, nicht 1 + 2/4', () => expect(parseAmount('12/4')).toBe(3))
-})
 
 describe('amountText', () => {
   it('deutsches Komma, ohne Tausenderpunkt', () => {
@@ -240,6 +228,92 @@ describe('moveTo', () => {
     expect(same).toBe(secs)
     expect(moveTo(secs, (s) => s.items, (s, items) => ({ ...s, items }), { si: 0, i: 5 }, { si: 1, i: 0 })).toBe(secs)
     expect(moveTo(secs, (s) => s.items, (s, items) => ({ ...s, items }), { si: 0, i: 0 }, { si: 3, i: 0 })).toBe(secs)
+  })
+})
+
+describe('moveBy', () => {
+  type Sec = { title: string; items: string[] }
+  const secs: Sec[] = [{ title: 'A', items: ['a1', 'a2'] }, { title: 'B', items: [] }, { title: 'C', items: ['c1', 'c2'] }]
+  const mv = (si: number, i: number, dir: -1 | 1) =>
+    moveBy(secs, (s) => s.items, (s, items) => ({ ...s, items }), { si, i }, dir).map((s) => s.items)
+
+  it('tauscht innerhalb eines Abschnitts mit dem Nachbarn', () => {
+    expect(mv(0, 0, 1)).toEqual([['a2', 'a1'], [], ['c1', 'c2']])
+    expect(mv(2, 1, -1)).toEqual([['a1', 'a2'], [], ['c2', 'c1']])
+  })
+  it('am Rand: ans Ende des vorigen bzw. an den Anfang des nächsten Abschnitts, auch in leere', () => {
+    expect(mv(0, 1, 1)).toEqual([['a1'], ['a2'], ['c1', 'c2']])
+    expect(mv(2, 0, -1)).toEqual([['a1', 'a2'], ['c1'], ['c2']])
+    const twoSecs = [{ title: 'A', items: ['a1'] }, { title: 'C', items: ['c1'] }]
+    expect(moveBy(twoSecs, (s) => s.items, (s, items) => ({ ...s, items }), { si: 1, i: 0 }, -1).map((s) => s.items)).toEqual([['a1', 'c1'], []])
+  })
+  it('am Anfang und Ende der ganzen Liste unverändert', () => {
+    expect(moveBy(secs, (s) => s.items, (s, items) => ({ ...s, items }), { si: 0, i: 0 }, -1)).toBe(secs)
+    expect(moveBy(secs, (s) => s.items, (s, items) => ({ ...s, items }), { si: 2, i: 1 }, 1)).toBe(secs)
+  })
+})
+
+describe('updateAt / insertAt / removeAt', () => {
+  it('ändern nur die eine Stelle und lassen die Liste selbst unverändert', () => {
+    const l = ['a', 'b', 'c']
+    expect(updateAt(l, 1, (x) => x.toUpperCase())).toEqual(['a', 'B', 'c'])
+    expect(insertAt(l, 1, 'x')).toEqual(['a', 'x', 'b', 'c'])
+    expect(insertAt(l, 3, 'x')).toEqual(['a', 'b', 'c', 'x'])
+    expect(removeAt(l, 0)).toEqual(['b', 'c'])
+    expect(l).toEqual(['a', 'b', 'c'])
+  })
+  it('Stelle außerhalb der Liste: nichts geändert bzw. entfernt', () => {
+    expect(updateAt(['a'], 3, () => 'x')).toEqual(['a'])
+    expect(removeAt(['a'], -1)).toEqual(['a'])
+  })
+})
+
+describe('Abschnitts-Zugriff für moveTo/moveBy', () => {
+  it('liest und ersetzt Zutaten- bzw. Schrittzeilen, ohne den Abschnitt zu verändern', () => {
+    const d = toDraft(recipe())
+    const ing = d.ingredients[0]
+    expect(ingItems(ing)).toBe(ing.items)
+    const swapped = moveTo(d.ingredients, ingItems, putIngItems, { si: 0, i: 0 }, { si: 1, i: 0 })
+    expect(swapped.map((s) => s.items.map((i) => i.text))).toEqual([['Salz'], ['Mehl, gesiebt', 'Butter']])
+    expect(swapped[0]).toMatchObject({ key: ing.key, title: 'Teig' })
+    const step = d.steps[0]
+    expect(stepItems(step)).toBe(step.steps)
+    const next = putStepItems(step, [])
+    expect(next).toEqual({ ...step, steps: [] })
+    expect(step.steps).toHaveLength(2)
+  })
+})
+
+describe('mainImageCredit', () => {
+  const credit = { author: 'Oma', url: 'https://example.org' }
+  const base = { images: ['a', 'b'], image_credit: credit }
+  it('gilt, solange das Hauptbild dasselbe ist', () => {
+    expect(mainImageCredit(['a'], base)).toBe(credit)
+    expect(mainImageCredit(['a', 'x'], base)).toBe(credit)
+  })
+  it('neues oder kein Hauptbild: kein Bildnachweis', () => {
+    expect(mainImageCredit(['b', 'a'], base)).toBeUndefined()
+    expect(mainImageCredit([], base)).toBeUndefined()
+    expect(mainImageCredit([], { images: [], image_credit: credit })).toBeUndefined()
+  })
+})
+
+describe('draftHasContent', () => {
+  const blank = () => toDraft(blankRecipe())
+  it('leeres Rezept (auch nur Menge, Einheit oder Leerzeichen) hat keinen Inhalt', () => {
+    const d = blank()
+    expect(draftHasContent(d)).toBe(false)
+    d.ingredients[0].items[0] = { ...d.ingredients[0].items[0], amount: '2', unit: 'EL', text: '  ' }
+    d.steps[0].steps[0].text = ' '
+    expect(draftHasContent(d)).toBe(false)
+  })
+  it('eine Zutat oder ein Schritt mit Text genügt', () => {
+    const a = blank()
+    a.ingredients[0].items[0].text = 'Mehl'
+    expect(draftHasContent(a)).toBe(true)
+    const b = blank()
+    b.steps[0].steps[0].text = 'Rühren'
+    expect(draftHasContent(b)).toBe(true)
   })
 })
 

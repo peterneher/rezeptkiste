@@ -1,17 +1,13 @@
 // Bilder eines Rezepts im Formular: aufnehmen, aus der Galerie wählen (mehrere), entfernen, Hauptbild wählen.
 // Gespeichert wird erst mit dem Rezept (RecipeEditor); hier werden nur die Schlüssel im Entwurf geändert.
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { deleteImage, imageUrl, storeImage } from '../lib/store.ts'
+import { useEffect, useRef, useState } from 'react'
+import { deleteImage, storeImage } from '../lib/store.ts'
 import { useT } from '../lib/i18n.ts'
-import { Icon, toast } from './ui.tsx'
+import { Icon, toast, useImageUrl } from './ui.tsx'
+import { PhotoButtons, usePhotoInputs } from './photoInputs.tsx'
 
 function Thumb({ imageKey, alt }: { imageKey: string; alt: string }) {
-  const [src, setSrc] = useState<string>()
-  useEffect(() => {
-    let alive = true
-    void imageUrl(imageKey).then((u) => alive && setSrc(u))
-    return () => { alive = false }
-  }, [imageKey])
+  const src = useImageUrl(imageKey)
   return src ? <img src={src} alt={alt} /> : <span className="editor-image-ph" />
 }
 
@@ -23,8 +19,6 @@ export function EditorImages({ images, credit, onChange }: {
 }) {
   const t = useT()
   const [busy, setBusy] = useState(false)
-  const cameraRef = useRef<HTMLInputElement>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
   const alive = useRef(true)
   useEffect(() => () => { alive.current = false }, [])
 
@@ -46,10 +40,11 @@ export function EditorImages({ images, credit, onChange }: {
     setBusy(false)
     if (failed) toast(t.recipe.photoFailed)
   }
-  const onPick = (e: ChangeEvent<HTMLInputElement>) => {
-    void add([...(e.target.files ?? [])])
-    e.target.value = ''
-  }
+  const photos = usePhotoInputs({
+    onFiles: (files) => void add(files),
+    multiple: true,
+    testIds: { camera: 'editor-camera-input', gallery: 'editor-photo-input' },
+  })
 
   return (
     <div className="editor-images">
@@ -73,17 +68,7 @@ export function EditorImages({ images, credit, onChange }: {
         </ul>
       )}
       {credit && images.length > 0 && <small className="muted">{t.imageSearch.photoBy(credit)}</small>}
-      {/* Kamera und Galerie getrennt: Ohne „capture“ zeigt Chrome auf Android nur die Fotoauswahl, mit „multiple“ keine Kamera */}
-      <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-testid="editor-camera-input" onChange={onPick} />
-      <input ref={fileRef} type="file" accept="image/*" multiple hidden data-testid="editor-photo-input" onChange={onPick} />
-      <div className="photo-btns">
-        <button type="button" className="btn" disabled={busy} onClick={() => cameraRef.current?.click()}>
-          {busy ? <span className="spinner" aria-hidden /> : <Icon name="camera" size={18} />} {t.recipe.takePhoto}
-        </button>
-        <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()}>
-          <Icon name="upload" size={18} /> {t.aiImport.choosePhotos}
-        </button>
-      </div>
+      <PhotoButtons photos={photos} cameraLabel={t.recipe.takePhoto} galleryLabel={t.aiImport.choosePhotos} disabled={busy} busy={busy} />
     </div>
   )
 }

@@ -22,7 +22,7 @@
 // Anfragen aus dem Browser. Der Worker holt die Seite und gibt nur die eingebetteten Rezeptdaten
 // (JSON-LD nach schema.org) zurück. Die Endpunkte selbst brauchen nur APP_TOKEN; zum Verbinden
 // fragt die App aber /lists ab, deshalb sind die Bring-Zugangsdaten derzeit trotzdem nötig.
-// Fehler kommen als { error, code, status? } – code übersetzt die App (src/lib/recipeImport.ts).
+// Fehler kommen als { error, code, status? } – code übersetzt die App (src/lib/worker.ts).
 //
 // /ai/* (Rezept aus Foto oder Text, fehlende Angaben, Rezept mit KI erstellen/anpassen) nutzen Cloudflare Workers AI. Dafür braucht der Worker eine
 // Workers-AI-Bindung mit dem Namen AI (Dashboard: Einstellungen → Bindungen; wrangler.toml: [ai]).
@@ -55,6 +55,36 @@ export default {
   fetch: (request, env) => handle(request, env),
 }
 
+/**
+ * Erwarteter Fehler mit fertiger Antwort { error, code?, …extra }. code wertet die App aus
+ * (übersetzte Meldung), error ist für Menschen.
+ */
+class HttpError extends Error {
+  constructor(message, status, code, extra) {
+    super(message)
+    this.status = status
+    this.body = { error: message, ...(code ? { code } : {}), ...extra }
+  }
+}
+
+const AI_DOWN = { error: 'KI nicht erreichbar', code: 'ai_error' }
+const BRING_DOWN = { error: 'Bring nicht erreichbar' }
+
+/**
+ * "METHODE /pfad" -> Endpunkt. Auf unerwartete Fehler (alles außer HttpError) antwortet handle()
+ * mit 502 und fallback. bring: braucht die Bring-Zugangsdaten.
+ */
+const ROUTES = new Map([
+  ['GET /recipe', { run: recipeEndpoint, fallback: { error: 'Seite nicht lesbar', code: 'unreadable' } }],
+  ['GET /image', { run: imageEndpoint, fallback: { error: 'Bild nicht lesbar', code: 'unreadable' } }],
+  ['POST /ai/ocr', { run: aiOcrEndpoint, fallback: AI_DOWN }],
+  ['POST /ai/recipe', { run: aiRecipeEndpoint, fallback: AI_DOWN }],
+  ['POST /ai/details', { run: aiDetailsEndpoint, fallback: AI_DOWN }],
+  ['POST /ai/create', { run: aiCreateEndpoint, fallback: AI_DOWN }],
+  ['GET /lists', { run: listsEndpoint, fallback: BRING_DOWN, bring: true }],
+  ['POST /items', { run: itemsEndpoint, fallback: BRING_DOWN, bring: true }],
+])
+
 /** fetchImpl nur für Tests austauschbar */
 export async function handle(request, env, fetchImpl = fetch) {
   const cors = corsHeaders(request, env)
@@ -68,91 +98,77 @@ export async function handle(request, env, fetchImpl = fetch) {
   }
 
   const reqUrl = new URL(request.url)
-  const path = reqUrl.pathname.replace(/\/+$/, '')
-  if (request.method === 'GET' && path === '/recipe') return recipeEndpoint(reqUrl.searchParams.get('url'), json, fetchImpl)
-  if (request.method === 'GET' && path === '/image') return imageEndpoint(reqUrl.searchParams.get('url'), cors, json, fetchImpl)
-  if (request.method === 'POST' && path === '/ai/ocr') return aiOcrEndpoint(request, env, json)
-  if (request.method === 'POST' && path === '/ai/recipe') return aiRecipeEndpoint(request, env, json)
-  if (request.method === 'POST' && path === '/ai/details') return aiDetailsEndpoint(request, env, json)
-  if (request.method === 'POST' && path === '/ai/create') return aiCreateEndpoint(request, env, json)
-
-  if (!env.BRING_EMAIL || !env.BRING_PASSWORD) {
+  const route = ROUTES.get(`${request.method} ${reqUrl.pathname.replace(/\/+$/, '')}`)
+  // unbekannte Pfade zählen hier zu Bring: ohne Zugangsdaten kommt diese Meldung vor dem 404
+  if ((!route || route.bring) && (!env.BRING_EMAIL || !env.BRING_PASSWORD)) {
     return json({ error: 'Worker nicht fertig eingerichtet: Secrets BRING_EMAIL, BRING_PASSWORD fehlen' }, 500)
   }
+  if (!route) return json({ error: 'Unbekannter Pfad' }, 404)
   try {
-    if (request.method === 'GET' && path === '/lists') {
-      const s = await login(env, fetchImpl)
-      const data = await bring(env, fetchImpl, 'GET', `/bringusers/${s.uuid}/lists`)
-      return json({
-        lists: (data.lists ?? []).map((l) => ({ uuid: l.listUuid, name: l.name })),
-        defaultList: s.defaultList,
-      })
-    }
-
-    if (request.method === 'POST' && path === '/items') {
-      const body = await request.json().catch(() => null)
-      const list = typeof body?.list === 'string' ? body.list : ''
-      const items = Array.isArray(body?.items) ? body.items : null
-      if (!/^[\w-]{8,64}$/.test(list) || !items) return json({ error: 'Ungültige Anfrage' }, 400)
-      const wanted = items
-        .filter((i) => i && typeof i.name === 'string' && i.name.trim())
-        .slice(0, MAX_ITEMS)
-        .map((i) => ({ name: i.name.trim().slice(0, 100), spec: typeof i.spec === 'string' ? i.spec.trim().slice(0, 100) : '' }))
-
-      // Bring ersetzt die Beschreibung eines Artikels, der schon auf der Liste steht –
-      // deshalb die vorhandene Menge lesen und mit der neuen zusammenführen
-      const onList = new Map()
-      let catalog = EMPTY_CATALOG
-      if (wanted.length) {
-        catalog = await loadCatalog(env, fetchImpl)
-        const current = await bring(env, fetchImpl, 'GET', `/v2/bringlists/${list}`)
-        for (const it of purchaseItems(current)) {
-          // steht ein Artikel schon doppelt da, den ersten mit ID nehmen
-          const key = it.name.toLowerCase()
-          if (!onList.get(key)?.uuid) onList.set(key, it)
-        }
-      }
-      const merged = new Map()
-      for (const w of wanted) {
-        // Namen einem Bring-Artikel zuordnen (dann mit Bild); abgetrennte Zusätze wandern in die Beschreibung
-        const { itemId, note } = matchArticle(w.name, catalog)
-        const spec = [note, w.spec].filter(Boolean).join(' · ')
-        const key = itemId.toLowerCase()
-        const prev = merged.get(key) ?? onList.get(key)
-        merged.set(key, { name: prev?.name ?? itemId, uuid: prev?.uuid, spec: mergeSpec(prev?.spec ?? '', spec) })
-      }
-      // Nur eine bekannte ID mitschicken: Eine neue, zufällige ID legt bei Bring einen zweiten Eintrag an,
-      // falls der Artikel doch schon auf der Liste steht (z. B. in der Bring-App eingetragen und in der
-      // gelesenen Liste ohne ID). Ohne ID ordnet Bring den Eintrag selbst über den Namen zu.
-      const changes = [...merged.values()].map((m) => ({
-        itemId: m.name,
-        spec: m.spec.slice(0, 100),
-        uuid: m.uuid ?? null,
-        operation: 'TO_PURCHASE',
-        accuracy: '0.0',
-        altitude: '0.0',
-        latitude: '0.0',
-        longitude: '0.0',
-      }))
-      if (changes.length) {
-        // alle Einträge in einer Anfrage (Cloudflare erlaubt nur wenige Unteranfragen pro Aufruf)
-        await bring(env, fetchImpl, 'PUT', `/v2/bringlists/${list}/items`, { changes, sender: '' })
-      }
-      return json({ added: wanted.length })
-    }
-
-    return json({ error: 'Unbekannter Pfad' }, 404)
+    return await route.run({ request, env, reqUrl, cors, json, fetchImpl })
   } catch (e) {
-    const status = e instanceof BringError ? e.status : 502
-    return json({ error: e instanceof BringError ? e.message : 'Bring nicht erreichbar' }, status)
+    return e instanceof HttpError ? json(e.body, e.status) : json(route.fallback, 502)
   }
 }
 
-class BringError extends Error {
-  constructor(message, status = 502) {
-    super(message)
-    this.status = status
+async function listsEndpoint({ env, json, fetchImpl }) {
+  const s = await login(env, fetchImpl)
+  const data = await bring(env, fetchImpl, 'GET', `/bringusers/${s.uuid}/lists`)
+  return json({
+    lists: (data.lists ?? []).map((l) => ({ uuid: l.listUuid, name: l.name })),
+    defaultList: s.defaultList,
+  })
+}
+
+async function itemsEndpoint({ request, env, json, fetchImpl }) {
+  const body = await request.json().catch(() => null)
+  const list = typeof body?.list === 'string' ? body.list : ''
+  const items = Array.isArray(body?.items) ? body.items : null
+  if (!/^[\w-]{8,64}$/.test(list) || !items) return json({ error: 'Ungültige Anfrage' }, 400)
+  const wanted = items
+    .filter((i) => i && typeof i.name === 'string' && i.name.trim())
+    .slice(0, MAX_ITEMS)
+    .map((i) => ({ name: i.name.trim().slice(0, 100), spec: typeof i.spec === 'string' ? i.spec.trim().slice(0, 100) : '' }))
+
+  // Bring ersetzt die Beschreibung eines Artikels, der schon auf der Liste steht –
+  // deshalb die vorhandene Menge lesen und mit der neuen zusammenführen.
+  // Katalog und Liste gleichzeitig laden (loadCatalog wirft nie, Fehler kommen also nur von Bring)
+  const [catalog, current] = wanted.length
+    ? await Promise.all([loadCatalog(env, fetchImpl), bring(env, fetchImpl, 'GET', `/v2/bringlists/${list}`)])
+    : [EMPTY_CATALOG, null]
+  const onList = new Map()
+  for (const it of purchaseItems(current)) {
+    // steht ein Artikel schon doppelt da, den ersten mit ID nehmen
+    const key = it.name.toLowerCase()
+    if (!onList.get(key)?.uuid) onList.set(key, it)
   }
+  const merged = new Map()
+  for (const w of wanted) {
+    // Namen einem Bring-Artikel zuordnen (dann mit Bild); abgetrennte Zusätze wandern in die Beschreibung
+    const { itemId, note } = matchArticle(w.name, catalog)
+    const spec = [note, w.spec].filter(Boolean).join(' · ')
+    const key = itemId.toLowerCase()
+    const prev = merged.get(key) ?? onList.get(key)
+    merged.set(key, { name: prev?.name ?? itemId, uuid: prev?.uuid, spec: mergeSpec(prev?.spec ?? '', spec) })
+  }
+  // Nur eine bekannte ID mitschicken: Eine neue, zufällige ID legt bei Bring einen zweiten Eintrag an,
+  // falls der Artikel doch schon auf der Liste steht (z. B. in der Bring-App eingetragen und in der
+  // gelesenen Liste ohne ID). Ohne ID ordnet Bring den Eintrag selbst über den Namen zu.
+  const changes = [...merged.values()].map((m) => ({
+    itemId: m.name,
+    spec: m.spec.slice(0, 100),
+    uuid: m.uuid ?? null,
+    operation: 'TO_PURCHASE',
+    accuracy: '0.0',
+    altitude: '0.0',
+    latitude: '0.0',
+    longitude: '0.0',
+  }))
+  if (changes.length) {
+    // alle Einträge in einer Anfrage (Cloudflare erlaubt nur wenige Unteranfragen pro Aufruf)
+    await bring(env, fetchImpl, 'PUT', `/v2/bringlists/${list}/items`, { changes, sender: '' })
+  }
+  return json({ added: wanted.length })
 }
 
 async function login(env, fetchImpl, force = false) {
@@ -162,8 +178,8 @@ async function login(env, fetchImpl, force = false) {
     headers: { ...BRING_HEADERS, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ email: env.BRING_EMAIL, password: env.BRING_PASSWORD }),
   })
-  if (res.status === 401 || res.status === 404) throw new BringError('Bring-Anmeldung fehlgeschlagen – E-Mail/Passwort im Worker prüfen', 502)
-  if (!res.ok) throw new BringError(`Bring-Anmeldung: Fehler ${res.status}`, 502)
+  if (res.status === 401 || res.status === 404) throw new HttpError('Bring-Anmeldung fehlgeschlagen – E-Mail/Passwort im Worker prüfen', 502)
+  if (!res.ok) throw new HttpError(`Bring-Anmeldung: Fehler ${res.status}`, 502)
   const d = await res.json()
   session = {
     uuid: d.uuid,
@@ -194,8 +210,8 @@ async function bring(env, fetchImpl, method, path, body, retried = false) {
     session = null
     return bring(env, fetchImpl, method, path, body, true)
   }
-  if (res.status === 404) throw new BringError('Bring-Liste nicht gefunden', 404)
-  if (!res.ok) throw new BringError(`Bring-Fehler ${res.status}`, 502)
+  if (res.status === 404) throw new HttpError('Bring-Liste nicht gefunden', 404)
+  if (!res.ok) throw new HttpError(`Bring-Fehler ${res.status}`, 502)
   const text = await res.text()
   return text ? JSON.parse(text) : {}
 }
@@ -204,7 +220,7 @@ async function bring(env, fetchImpl, method, path, body, retried = false) {
 // Bring zeigt Bild und Kategorie nur, wenn der Name genau einem Katalogartikel entspricht.
 // Der Katalog ist öffentlich: Schlüssel = interne Artikel-ID, Wert = Anzeigename (z.B. "Peperoni" -> "Paprika").
 
-const EMPTY_CATALOG = { byName: new Map(), names: [] }
+const EMPTY_CATALOG = { byName: new Map(), names: new Set() }
 let catalogCache = null
 
 async function loadCatalog(env, fetchImpl) {
@@ -234,7 +250,7 @@ export function buildCatalog(articles) {
     byName.set(label.toLowerCase(), id) // Anzeigename hat Vorrang
   }
   // Kandidaten für zusammengesetzte Wörter: einzelne Wörter, keine Kategorien wie "Obst & Gemüse"
-  const names = [...byName.keys()].filter((n) => !/[\s&]/.test(n) && n.length >= 2).sort((a, b) => b.length - a.length)
+  const names = new Set([...byName.keys()].filter((n) => !/[\s&]/.test(n) && n.length >= 2))
   return { byName, names }
 }
 
@@ -271,7 +287,7 @@ const PORTION_WORDS = /(zehen?|stangen?|stängel|stiele?|zweige?|blätter|blatt|
 export function matchArticle(name, catalog) {
   const clean = name.trim().replace(/\s+/g, ' ')
   const lower = clean.toLowerCase()
-  if (!catalog.names.length) return { itemId: clean, note: '' }
+  if (!catalog.names.size) return { itemId: clean, note: '' }
 
   const exact = lookup(catalog, lower)
   if (exact) return { itemId: exact, note: '' }
@@ -302,8 +318,11 @@ export function matchArticle(name, catalog) {
       if (id) return { itemId: id, note: clean }
     }
     for (const v of variants(w)) {
-      const hit = catalog.names.find((n) => v.length - n.length >= 3 && v.endsWith(n))
-      if (hit) return { itemId: catalog.byName.get(hit), note: clean }
+      // längstes Katalogwort am Ende, mit mindestens 3 Zeichen davor
+      for (let i = 3; i < v.length; i++) {
+        const tail = v.slice(i)
+        if (catalog.names.has(tail)) return { itemId: catalog.byName.get(tail), note: clean }
+      }
     }
   }
   return { itemId: clean, note: '' }
@@ -395,19 +414,6 @@ const FETCH_HEADERS = {
 }
 
 /**
- * Fehler beim Abruf. code wertet die App aus (übersetzte Meldung), message ist für Menschen,
- * siteStatus ist der HTTP-Status der Rezeptseite.
- */
-class FetchError extends Error {
-  constructor(message, status, code, siteStatus) {
-    super(message)
-    this.status = status
-    this.code = code
-    this.siteStatus = siteStatus
-  }
-}
-
-/**
  * nur öffentliche http(s)-Adressen auf Standard-Ports – keine lokalen oder internen Ziele.
  * Auf Cloudflare kommt fetch ohnehin nicht an private Netze; die Prüfung schützt vor allem,
  * wenn der Worker woanders läuft (wrangler dev, eigener Server). DNS-Namen, die auf interne
@@ -438,29 +444,30 @@ export function publicUrl(input) {
 /** Weiterleitungen selbst folgen, damit auch deren Ziel geprüft wird */
 async function fetchPublic(url, accept, fetchImpl) {
   let target = publicUrl(url)
-  if (!target) throw new FetchError('Ungültige Adresse', 400, 'invalid_url')
+  if (!target) throw new HttpError('Ungültige Adresse', 400, 'invalid_url')
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     let res
     try {
       res = await fetchImpl(target.href, { headers: { ...FETCH_HEADERS, Accept: accept }, redirect: 'manual' })
     } catch {
-      throw new FetchError('Seite nicht erreichbar', 502, 'unreachable')
+      throw new HttpError('Seite nicht erreichbar', 502, 'unreachable')
     }
     const location = res.headers.get('Location')
     if (res.status >= 300 && res.status < 400 && location) {
       target = publicUrl(new URL(location, target).href)
-      if (!target) throw new FetchError('Ungültige Weiterleitung', 400, 'invalid_url')
+      if (!target) throw new HttpError('Ungültige Weiterleitung', 400, 'invalid_url')
       continue
     }
-    if (!res.ok) throw new FetchError(`Seite antwortet mit Fehler ${res.status}`, 502, 'site_status', res.status)
+    // status: HTTP-Status der Rezeptseite
+    if (!res.ok) throw new HttpError(`Seite antwortet mit Fehler ${res.status}`, 502, 'site_status', { status: res.status })
     return { res, url: target.href }
   }
-  throw new FetchError('Zu viele Weiterleitungen', 502, 'redirects')
+  throw new HttpError('Zu viele Weiterleitungen', 502, 'redirects')
 }
 
 /** Antwort lesen, höchstens max Bytes */
 async function readLimited(res, max) {
-  const tooLarge = () => new FetchError('Antwort zu groß', 413, 'too_large')
+  const tooLarge = () => new HttpError('Antwort zu groß', 413, 'too_large')
   if (Number(res.headers.get('Content-Length') ?? 0) > max) throw tooLarge()
   if (!res.body) {
     const buf = new Uint8Array(await res.arrayBuffer())
@@ -516,37 +523,24 @@ export function sniffImage(b) {
   return null
 }
 
-const errorJson = (json, e, fallback) =>
-  e instanceof FetchError
-    ? json({ error: e.message, code: e.code, ...(e.siteStatus ? { status: e.siteStatus } : {}) }, e.status)
-    : json({ error: fallback, code: 'unreadable' }, 502)
-
-async function recipeEndpoint(url, json, fetchImpl) {
-  try {
-    const { res, url: finalUrl } = await fetchPublic(url, 'text/html,application/xhtml+xml', fetchImpl)
-    const html = decodeHtml(await readLimited(res, MAX_PAGE_BYTES), res.headers.get('Content-Type') ?? '')
-    const { recipes, meta } = extractRecipes(html)
-    if (!recipes.length) return json({ error: 'Auf der Seite wurde kein Rezept gefunden', code: 'no_recipe', url: finalUrl, meta }, 422)
-    return json({ url: finalUrl, recipes, meta })
-  } catch (e) {
-    return errorJson(json, e, 'Seite nicht lesbar')
-  }
+async function recipeEndpoint({ reqUrl, json, fetchImpl }) {
+  const { res, url: finalUrl } = await fetchPublic(reqUrl.searchParams.get('url'), 'text/html,application/xhtml+xml', fetchImpl)
+  const html = decodeHtml(await readLimited(res, MAX_PAGE_BYTES), res.headers.get('Content-Type') ?? '')
+  const { recipes, meta } = extractRecipes(html)
+  if (!recipes.length) return json({ error: 'Auf der Seite wurde kein Rezept gefunden', code: 'no_recipe', url: finalUrl, meta }, 422)
+  return json({ url: finalUrl, recipes, meta })
 }
 
-async function imageEndpoint(url, cors, json, fetchImpl) {
-  try {
-    const { res } = await fetchPublic(url, 'image/avif,image/webp,image/*', fetchImpl)
-    const declared = (res.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase()
-    // SVG könnte Skripte enthalten – Rezeptfotos sind ohnehin Rastergrafiken
-    const generic = !declared || declared === 'application/octet-stream' || declared === 'binary/octet-stream'
-    if (!generic && (!declared.startsWith('image/') || declared.includes('svg'))) throw new FetchError('Kein Bild', 415, 'not_image')
-    const body = await readLimited(res, MAX_IMAGE_BYTES)
-    const sniffed = sniffImage(body)
-    if (!sniffed) throw new FetchError('Kein Bild', 415, 'not_image')
-    return new Response(body, { headers: { ...cors, 'Content-Type': sniffed, 'Cache-Control': 'no-store' } })
-  } catch (e) {
-    return errorJson(json, e, 'Bild nicht lesbar')
-  }
+async function imageEndpoint({ reqUrl, cors, fetchImpl }) {
+  const { res } = await fetchPublic(reqUrl.searchParams.get('url'), 'image/avif,image/webp,image/*', fetchImpl)
+  const declared = (res.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase()
+  // SVG könnte Skripte enthalten – Rezeptfotos sind ohnehin Rastergrafiken
+  const generic = !declared || declared === 'application/octet-stream' || declared === 'binary/octet-stream'
+  if (!generic && (!declared.startsWith('image/') || declared.includes('svg'))) throw new HttpError('Kein Bild', 415, 'not_image')
+  const body = await readLimited(res, MAX_IMAGE_BYTES)
+  const sniffed = sniffImage(body)
+  if (!sniffed) throw new HttpError('Kein Bild', 415, 'not_image')
+  return new Response(body, { headers: { ...cors, 'Content-Type': sniffed, 'Cache-Control': 'no-store' } })
 }
 
 /** Felder, die für den Import nicht gebraucht werden (Kommentare, Bewertungen …) – hält die Antwort klein */
@@ -706,30 +700,27 @@ const RECIPE_SCHEMA = {
   required: ['name', 'ingredients', 'steps'],
 }
 
-class AiError extends Error {
-  constructor(message, code, status) {
-    super(message)
-    this.code = code
-    this.status = status
-  }
-}
-
 async function runAi(env, input) {
   if (!env.AI || typeof env.AI.run !== 'function') {
-    throw new AiError('Worker nicht fertig eingerichtet: Workers-AI-Bindung „AI“ fehlt', 'ai_missing', 501)
+    throw new HttpError('Worker nicht fertig eingerichtet: Workers-AI-Bindung „AI“ fehlt', 501, 'ai_missing')
   }
   try {
     return await env.AI.run(env.AI_MODEL || AI_MODEL, input)
   } catch (e) {
     const msg = String(e?.message ?? e)
     // Gratis-Kontingent aufgebraucht (Fehler 4006 von Workers AI)
-    if (/4006|daily free allocation|neurons/i.test(msg)) throw new AiError('Tageskontingent der KI aufgebraucht', 'ai_quota', 429)
-    throw new AiError(`KI-Fehler: ${msg.slice(0, 200)}`, 'ai_error', 502)
+    if (/4006|daily free allocation|neurons/i.test(msg)) throw new HttpError('Tageskontingent der KI aufgebraucht', 429, 'ai_quota')
+    throw new HttpError(`KI-Fehler: ${msg.slice(0, 200)}`, 502, 'ai_error')
   }
 }
 
-const aiErrorJson = (json, e) =>
-  e instanceof AiError ? json({ error: e.message, code: e.code }, e.status) : json({ error: 'KI nicht erreichbar', code: 'ai_error' }, 502)
+/** Modell mit JSON-Vorgabe (schema) aufrufen -> Objekt aus der Antwort */
+async function runAiJson(env, { messages, schema, temperature }) {
+  const out = await runAi(env, { messages, guided_json: schema, max_tokens: 4096, temperature })
+  const value = parseModelJson(responseOf(out))
+  if (!value) throw new HttpError('Antwort der KI nicht lesbar', 502, 'ai_bad_output')
+  return value
+}
 
 /** Antwort des Modells: Text (bei JSON-Vorgabe manchmal schon ein Objekt) */
 const responseOf = (out) => out?.response ?? out?.result?.response ?? ''
@@ -749,48 +740,33 @@ export function parseModelJson(r) {
   }
 }
 
-async function aiOcrEndpoint(request, env, json) {
+async function aiOcrEndpoint({ request, env, json }) {
   const body = await request.json().catch(() => null)
   const image = typeof body?.image === 'string' ? body.image : ''
   if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)) return json({ error: 'Kein Bild', code: 'not_image' }, 400)
   if (image.length > MAX_AI_IMAGE_CHARS) return json({ error: 'Bild zu groß', code: 'too_large' }, 413)
-  try {
-    const out = await runAi(env, {
-      messages: [
-        { role: 'system', content: OCR_PROMPT },
-        { role: 'user', content: [{ type: 'text', text: 'Schreib den Text auf diesem Bild ab.' }, { type: 'image_url', image_url: { url: image } }] },
-      ],
-      max_tokens: 4096,
-      temperature: 0,
-    })
-    const text = String(responseOf(out)).replace(/^```\w*\n?|\n?```$/g, '').trim()
-    return json({ text })
-  } catch (e) {
-    return aiErrorJson(json, e)
-  }
+  const out = await runAi(env, {
+    messages: [
+      { role: 'system', content: OCR_PROMPT },
+      { role: 'user', content: [{ type: 'text', text: 'Schreib den Text auf diesem Bild ab.' }, { type: 'image_url', image_url: { url: image } }] },
+    ],
+    max_tokens: 4096,
+    temperature: 0,
+  })
+  const text = String(responseOf(out)).replace(/^```\w*\n?|\n?```$/g, '').trim()
+  return json({ text })
 }
 
-async function aiRecipeEndpoint(request, env, json) {
+async function aiRecipeEndpoint({ request, env, json }) {
   const body = await request.json().catch(() => null)
   const text = typeof body?.text === 'string' ? body.text.trim() : ''
   if (!text) return json({ error: 'Kein Text', code: 'no_text' }, 400)
   if (text.length > MAX_AI_TEXT) return json({ error: 'Text zu lang', code: 'too_large' }, 413)
-  try {
-    const out = await runAi(env, {
-      messages: [
-        { role: 'system', content: RECIPE_PROMPT },
-        { role: 'user', content: text },
-      ],
-      guided_json: RECIPE_SCHEMA,
-      max_tokens: 4096,
-      temperature: 0.1,
-    })
-    const recipe = parseModelJson(responseOf(out))
-    if (!recipe) return json({ error: 'Antwort der KI nicht lesbar', code: 'ai_bad_output' }, 502)
-    return json({ recipe })
-  } catch (e) {
-    return aiErrorJson(json, e)
-  }
+  const messages = [
+    { role: 'system', content: RECIPE_PROMPT },
+    { role: 'user', content: text },
+  ]
+  return json({ recipe: await runAiJson(env, { messages, schema: RECIPE_SCHEMA, temperature: 0.1 }) })
 }
 
 // ---------- Rezept mit KI erstellen oder anpassen ----------
@@ -829,45 +805,40 @@ const CREATE_SCHEMA = {
   properties: { ...RECIPE_SCHEMA.properties, changes: { type: 'string' } },
 }
 
-/** Anfrage der App -> Nachrichten fürs Modell; null bei ungültiger Anfrage */
-export function createMessages(body) {
+/** Anfrage der App -> { messages, temperature } fürs Modell; null bei ungültiger Anfrage */
+export function createInput(body) {
   const wish = typeof body?.wish === 'string' ? body.wish.trim() : ''
   if (!wish || wish.length > MAX_WISH) return null
   const recipe = typeof body?.recipe === 'string' ? body.recipe.trim() : ''
   if (recipe.length > MAX_AI_TEXT) return null
+  // neu erfinden darf etwas freier sein, anpassen soll nah am Original bleiben
   return recipe
-    ? [
-        { role: 'system', content: ADAPT_PROMPT },
-        { role: 'user', content: `Rezept:\n${recipe}\n\nWunsch: ${wish}` },
-      ]
-    : [
-        { role: 'system', content: CREATE_PROMPT },
-        { role: 'user', content: `Wunsch: ${wish}` },
-      ]
+    ? {
+        messages: [
+          { role: 'system', content: ADAPT_PROMPT },
+          { role: 'user', content: `Rezept:\n${recipe}\n\nWunsch: ${wish}` },
+        ],
+        temperature: 0.2,
+      }
+    : {
+        messages: [
+          { role: 'system', content: CREATE_PROMPT },
+          { role: 'user', content: `Wunsch: ${wish}` },
+        ],
+        temperature: 0.6,
+      }
 }
 
-async function aiCreateEndpoint(request, env, json) {
+async function aiCreateEndpoint({ request, env, json }) {
   const body = await request.json().catch(() => null)
-  const messages = createMessages(body)
-  if (!messages) {
+  const input = createInput(body)
+  if (!input) {
+    // „zu lang“ misst die ungekürzten Texte
     const tooLong = typeof body?.wish === 'string' && body.wish.length > MAX_WISH
       || typeof body?.recipe === 'string' && body.recipe.length > MAX_AI_TEXT
     return tooLong ? json({ error: 'Text zu lang', code: 'too_large' }, 413) : json({ error: 'Kein Wunsch', code: 'no_text' }, 400)
   }
-  try {
-    const out = await runAi(env, {
-      messages,
-      guided_json: CREATE_SCHEMA,
-      max_tokens: 4096,
-      // neu erfinden darf etwas freier sein, anpassen soll nah am Original bleiben
-      temperature: typeof body.recipe === 'string' && body.recipe.trim() ? 0.2 : 0.6,
-    })
-    const recipe = parseModelJson(responseOf(out))
-    if (!recipe) return json({ error: 'Antwort der KI nicht lesbar', code: 'ai_bad_output' }, 502)
-    return json({ recipe })
-  } catch (e) {
-    return aiErrorJson(json, e)
-  }
+  return json({ recipe: await runAiJson(env, { ...input, schema: CREATE_SCHEMA }) })
 }
 
 // ---------- Fehlende Angaben vorschlagen ----------
@@ -943,27 +914,16 @@ export function detailsPrompt(body) {
   ].filter((l, i, all) => l !== '' || all[i - 1] !== '').join('\n')
 }
 
-async function aiDetailsEndpoint(request, env, json) {
+async function aiDetailsEndpoint({ request, env, json }) {
   const body = await request.json().catch(() => null)
   const prompt = detailsPrompt(body)
   if (!prompt) return json({ error: 'Kein Rezept', code: 'no_text' }, 400)
   if (prompt.length > MAX_AI_TEXT * 2) return json({ error: 'Rezept zu lang', code: 'too_large' }, 413)
-  try {
-    const out = await runAi(env, {
-      messages: [
-        { role: 'system', content: DETAILS_PROMPT },
-        { role: 'user', content: prompt },
-      ],
-      guided_json: DETAILS_SCHEMA,
-      max_tokens: 4096,
-      temperature: 0.1,
-    })
-    const details = parseModelJson(responseOf(out))
-    if (!details) return json({ error: 'Antwort der KI nicht lesbar', code: 'ai_bad_output' }, 502)
-    return json({ details })
-  } catch (e) {
-    return aiErrorJson(json, e)
-  }
+  const messages = [
+    { role: 'system', content: DETAILS_PROMPT },
+    { role: 'user', content: prompt },
+  ]
+  return json({ details: await runAiJson(env, { messages, schema: DETAILS_SCHEMA, temperature: 0.1 }) })
 }
 
 function corsHeaders(request, env) {

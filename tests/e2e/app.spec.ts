@@ -271,6 +271,11 @@ test.describe('Rezept', () => {
     await openRecipe(app, 'Schnelles Pesto')
     await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
     await app.getByRole('button', { name: 'Rezept löschen' }).click()
+    // geschlossen und wieder geöffnet: Die Rückfrage steht nicht mehr bereit
+    await app.keyboard.press('Escape')
+    await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
+    await expect(app.getByRole('button', { name: /Wirklich löschen/ })).toHaveCount(0)
+    await app.getByRole('button', { name: 'Rezept löschen' }).click()
     await app.getByRole('button', { name: /Wirklich löschen/ }).click()
     await expect(cards(app)).toHaveCount(3)
   })

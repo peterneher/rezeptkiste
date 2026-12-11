@@ -1,4 +1,4 @@
-// Wochenplan: Einträge zwischen Tagen verschieben und tauschen.
+// Wochenplan: Einträge anlegen, ändern, entfernen, zwischen Tagen verschieben und tauschen.
 // Die id bleibt erhalten – innerhalb einer Woche erkennt der Abgleich das als Änderung statt als
 // Löschen + Neu. Über Wochengrenzen (eigene Dateien) ist es Löschen + Neu; ändert ein anderes Gerät
 // den Eintrag gleichzeitig, kann er danach doppelt im Plan stehen (selten, von Hand löschbar).
@@ -16,6 +16,25 @@ const findEntry = (plan: Plan, ref: PlanRef) => plan[ref.date]?.find((e) => e.id
 function setDay(plan: Plan, date: string, list: PlanEntry[]) {
   if (list.length) plan[date] = list
   else delete plan[date]
+}
+
+/** Eintrag hinten an einen Tag anhängen */
+export function addPlanEntry(plan: Plan, date: string, entry: PlanEntry): Plan {
+  return { ...plan, [date]: [...(plan[date] ?? []), entry] }
+}
+
+/** Eintrag entfernen; ein danach leerer Tag verschwindet */
+export function removePlanEntry(plan: Plan, ref: PlanRef): Plan {
+  const out = { ...plan }
+  setDay(out, ref.date, (plan[ref.date] ?? []).filter((e) => e.id !== ref.id))
+  return out
+}
+
+/** Eintrag ändern (z. B. Portionen) */
+export function updatePlanEntry(plan: Plan, ref: PlanRef, patch: Partial<PlanEntry>): Plan {
+  const out = { ...plan }
+  setDay(out, ref.date, (plan[ref.date] ?? []).map((e) => (e.id === ref.id ? { ...e, ...patch } : e)))
+  return out
 }
 
 /** Eintrag an einen anderen Tag hängen (Mahlzeit und Portionen bleiben) */
@@ -70,4 +89,25 @@ export function swapPlanEntries(plan: Plan, a: PlanRef, b: PlanRef): Plan {
   out[a.date] = plan[a.date].map((e) => (e.id === a.id ? eb : e))
   out[b.date] = plan[b.date].map((e) => (e.id === b.id ? ea : e))
   return out
+}
+
+/** Lage eines Tages beim Ziehen (Seitenkoordinaten, gemessen beim Start) */
+export interface DayBox {
+  date: string
+  top: number
+  bottom: number
+}
+
+/**
+ * Tag unter der Höhe y (Finger beim Ziehen, Seitenkoordinaten). Über dem ersten bzw. unter dem letzten
+ * Tag zählt dieser; in einer Lücke zwischen zwei Tagen undefined – das Ziel bleibt dann, wo es war.
+ */
+export function dayAt(days: readonly DayBox[], y: number): string | undefined {
+  const hit = days.find((d) => y >= d.top && y < d.bottom)
+  if (hit) return hit.date
+  const first = days[0]
+  const last = days[days.length - 1]
+  if (first && y < first.top) return first.date
+  if (last && y >= last.bottom) return last.date
+  return undefined
 }

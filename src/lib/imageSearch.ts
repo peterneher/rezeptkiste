@@ -2,6 +2,8 @@
 // Beide Dienste brauchen keinen Schlüssel und erlauben Anfragen direkt aus dem Browser (CORS).
 import type { ImageCredit } from './model.ts'
 import { getLang, t } from './i18n.ts'
+import type { Json } from './json.ts'
+import { oneLine } from './text.ts'
 
 export const OPENVERSE_API = 'https://api.openverse.org/v1/images/'
 export const COMMONS_API = 'https://commons.wikimedia.org/w/api.php'
@@ -27,22 +29,7 @@ export interface SearchResult {
 
 export class ImageSearchError extends Error {}
 
-type Json = Record<string, unknown>
 const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
-
-/** HTML aus Wikimedia-Metadaten (z. B. "<a href=…>Name</a>") in schlichten Text */
-export function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
 
 /** "by-sa" + "2.0" -> "CC BY-SA 2.0", "cc0" -> "CC0 1.0", "pdm" -> "Public Domain" */
 export function openverseLicense(license?: string, version?: string): string | undefined {
@@ -96,13 +83,14 @@ export function parseWikimedia(json: unknown): { images: WebImage[]; more: boole
       if (!info || !thumb || !String(info.mime ?? 'image/jpeg').match(/^image\/(jpeg|png|webp)$/)) return []
       const meta = (info.extmetadata ?? {}) as Record<string, { value?: unknown }>
       const author = s(meta.Artist?.value)
+      // Metadaten enthalten HTML (z. B. "<a href=…>Name</a>"): als schlichten Text
       return [{
         id: 'wm:' + String(p.pageid),
         provider: 'wikimedia',
-        title: stripHtml(s(meta.ObjectName?.value) ?? String(p.title ?? '').replace(/^File:|\.[a-z]+$/gi, '')),
+        title: oneLine(s(meta.ObjectName?.value) ?? String(p.title ?? '').replace(/^File:|\.[a-z]+$/gi, '')),
         thumb: absUrl(thumb)!,
         credit: clean({
-          author: author ? stripHtml(author) : undefined,
+          author: author ? oneLine(author) : undefined,
           license: s(meta.LicenseShortName?.value),
           url: absUrl(s(info.descriptionurl)),
         }),

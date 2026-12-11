@@ -1,6 +1,7 @@
 // Farbthema und Hell/Dunkel – eine Geräte-Einstellung, daher in localStorage statt IndexedDB:
 // Das Startskript in index.html liest sie synchron vor dem ersten Zeichnen (kein Aufblitzen).
 import { useSyncExternalStore } from 'react'
+import { createSignal } from './signal.ts'
 
 /** Namen der Themen: messages (labels.palettes) */
 export const PALETTES = ['terracotta', 'basil', 'mint', 'lemon', 'raspberry', 'blueberry'] as const
@@ -31,7 +32,7 @@ function read(): Theme {
 }
 
 let theme = read()
-const listeners = new Set<() => void>()
+const changed = createSignal()
 
 export const resolvedScheme = (t: Theme = theme): 'light' | 'dark' =>
   t.scheme === 'auto' ? (darkQuery.matches ? 'dark' : 'light') : t.scheme
@@ -68,17 +69,13 @@ export function setTheme(patch: Partial<Theme>) {
     // privater Modus o.ä.: gilt dann nur für diese Sitzung
   }
   apply()
-  listeners.forEach((l) => l())
+  changed.emit()
 }
 
+const getTheme = () => theme
+
 export function useTheme(): Theme {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    () => theme,
-  )
+  return useSyncExternalStore(changed.subscribe, getTheme)
 }
 
 darkQuery.addEventListener('change', () => theme.scheme === 'auto' && apply())

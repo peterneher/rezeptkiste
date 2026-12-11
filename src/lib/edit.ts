@@ -1,8 +1,12 @@
 // Bearbeiten von Rezepten: Formular-Entwurf (nur Texte) <-> Rezept, inkl. Prüfung der Eingaben.
-import type { Allergen, Diet, Difficulty, Ingredient, IngredientSection, Nutrition, Recipe, StepSection } from './model.ts'
+import type { Allergen, Diet, Difficulty, ImageCredit, Ingredient, IngredientSection, Nutrition, Recipe, StepSection } from './model.ts'
 import { newId, today } from './model.ts'
 import { getLang, t } from './i18n.ts'
 import { stripNachBelieben } from './recipeImport.ts'
+import { parseAmount } from './amount.ts'
+import { httpUrl } from './url.ts'
+import { sameJson } from './json.ts'
+
 
 export interface IngredientDraft {
   key: string
@@ -64,26 +68,12 @@ export const draftKey = () => `k${++keyCounter}`
 
 // ---------- Mengen ----------
 
-const VULGAR: Record<string, number> = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 }
-
-/** "1,5", "1.5", "½", "1 ½", "1½", "3/4", "1 1/2" -> Zahl; leer -> null; ungültig -> undefined */
-export function parseAmount(text: string): number | null | undefined {
-  const s = text.trim()
-  if (!s) return null
-  let m = /^\d+(?:[.,]\d+)?$/.exec(s)
-  if (m) return Number(s.replace(',', '.'))
-  m = /^(?:(\d+)\s*)?([¼½¾⅓⅔⅛])$/.exec(s)
-  if (m) return Number(m[1] ?? 0) + VULGAR[m[2]]
-  // Bruch, mit Leerzeichen getrennt von einer ganzen Zahl davor: "3/4", "1 1/2"
-  m = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(s)
-  if (m && Number(m[3]) > 0) return Number(m[1] ?? 0) + Number(m[2]) / Number(m[3])
-  return undefined
-}
+const AMOUNT_FORMAT = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3, useGrouping: false })
 
 /** Menge für das Eingabefeld: deutsches Komma, höchstens 3 Nachkommastellen */
 export function amountText(n?: number): string {
   if (n == null) return ''
-  return n.toLocaleString('de-DE', { maximumFractionDigits: 3, useGrouping: false })
+  return AMOUNT_FORMAT.format(n)
 }
 
 /** Zahl ≥ 0 aus einem Eingabefeld; leer -> null; ungültig -> undefined */
@@ -165,16 +155,8 @@ const opt = (s: string) => s.trim() || undefined
 export function normalizeUrl(text: string): string | null | undefined {
   const s = text.trim()
   if (!s) return null
-  const tryUrl = (u: string) => {
-    try {
-      const url = new URL(u)
-      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined
-    } catch {
-      return undefined
-    }
-  }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return tryUrl(s)
-  return !/\s/.test(s) && s.includes('.') ? tryUrl('https://' + s) : undefined
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return httpUrl(s)?.href
+  return !/\s/.test(s) && s.includes('.') ? httpUrl('https://' + s)?.href : undefined
 }
 
 /**
@@ -279,7 +261,6 @@ export const EDITABLE = [
 
 export type EditableFields = Pick<Recipe, (typeof EDITABLE)[number]>
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * Nur die tatsächlich geänderten Felder auf den aktuellen Stand übertragen.
@@ -289,14 +270,14 @@ export function applyEdit(current: Recipe, before: EditableFields, after: Editab
   const next: Recipe = { ...current }
   const out = next as unknown as Record<string, unknown>
   for (const k of EDITABLE) {
-    if (same(before[k], after[k])) continue
+    if (sameJson(before[k], after[k])) continue
     if (after[k] === undefined) delete out[k]
     else out[k] = after[k]
   }
   return next
 }
 
-export const changedFields = (before: EditableFields, after: EditableFields) => EDITABLE.filter((k) => !same(before[k], after[k]))
+export const changedFields = (before: EditableFields, after: EditableFields) => EDITABLE.filter((k) => !sameJson(before[k], after[k]))
 
 /**
  * Bilder aus dem Formular auf den aktuellen Stand übertragen (wie applyEdit, drei Wege): Entfernte
@@ -313,7 +294,26 @@ export function mergeImages(initial: string[], draft: string[], current: string[
   return out
 }
 
+/** Bildnachweis von `base` für diese Bilder – er gilt nur, solange das Hauptbild dasselbe ist */
+export function mainImageCredit(images: readonly string[], base: Pick<Recipe, 'images' | 'image_credit'>): ImageCredit | undefined {
+  return images[0] && images[0] === base.images[0] ? base.image_credit : undefined
+}
+
+/** Hat der Entwurf Inhalt – mindestens eine Zutat oder einen Schritt mit Text? */
+export function draftHasContent(d: Pick<RecipeDraft, 'ingredients' | 'steps'>): boolean {
+  return d.ingredients.some((s) => s.items.some((i) => i.text.trim())) || d.steps.some((s) => s.steps.some((x) => x.text.trim()))
+}
+
 // ---------- Listen umsortieren ----------
+
+/** Liste, in der der Eintrag an Stelle i durch fn(Eintrag) ersetzt ist */
+export const updateAt = <T>(list: readonly T[], i: number, fn: (x: T) => T): T[] => list.map((x, k) => (k === i ? fn(x) : x))
+
+/** Liste mit `item` an Stelle `at` */
+export const insertAt = <T>(list: readonly T[], at: number, item: T): T[] => [...list.slice(0, at), item, ...list.slice(at)]
+
+/** Liste ohne den Eintrag an Stelle i */
+export const removeAt = <T>(list: readonly T[], i: number): T[] => list.filter((_, k) => k !== i)
 
 export function move<T>(list: T[], from: number, to: number): T[] {
   if (to < 0 || to >= list.length || from === to) return list
@@ -335,15 +335,29 @@ export function moveTo<S, T>(secs: S[], get: (s: S) => T[], put: (s: S, l: T[]) 
   const src = secs[from.si] && get(secs[from.si])
   if (!src || from.i < 0 || from.i >= src.length || !secs[to.si]) return secs
   const item = src[from.i]
-  return secs
-    .map((s, k) => (k === from.si ? put(s, get(s).filter((_, j) => j !== from.i)) : s))
-    .map((s, k) => {
-      if (k !== to.si) return s
-      const l = get(s)
-      const at = Math.max(0, Math.min(to.i, l.length))
-      return put(s, [...l.slice(0, at), item, ...l.slice(at)])
-    })
+  const without = updateAt(secs, from.si, (s) => put(s, removeAt(get(s), from.i)))
+  return updateAt(without, to.si, (s) => {
+    const l = get(s)
+    return put(s, insertAt(l, Math.max(0, Math.min(to.i, l.length)), item))
+  })
 }
+
+/**
+ * Eintrag eine Stelle nach oben (dir = -1) oder unten (1); am Rand eines Abschnitts ans Ende
+ * des vorigen bzw. an den Anfang des nächsten. Am Rand der ganzen Liste unverändert.
+ */
+export function moveBy<S, T>(secs: S[], get: (s: S) => T[], put: (s: S, l: T[]) => S, from: ItemPos, dir: -1 | 1): S[] {
+  const i = from.i + dir
+  if (secs[from.si] && i >= 0 && i < get(secs[from.si]).length) return moveTo(secs, get, put, from, { si: from.si, i })
+  const next = secs[from.si + dir]
+  return next ? moveTo(secs, get, put, from, { si: from.si + dir, i: dir < 0 ? get(next).length : 0 }) : secs
+}
+
+/** Zeilen eines Zutaten- bzw. Schritt-Abschnitts lesen und ersetzen (für moveTo/moveBy) */
+export const ingItems = (s: IngredientSectionDraft): IngredientDraft[] => s.items
+export const putIngItems = (s: IngredientSectionDraft, items: IngredientDraft[]): IngredientSectionDraft => ({ ...s, items })
+export const stepItems = (s: StepSectionDraft): StepDraft[] => s.steps
+export const putStepItems = (s: StepSectionDraft, steps: StepDraft[]): StepSectionDraft => ({ ...s, steps })
 
 /** Lage eines Abschnitts beim Ziehen: Oberkante und die Mitten seiner Zeilen (ohne die gezogene) */
 export interface DropZone { top: number; mids: number[] }

@@ -5,16 +5,16 @@ import {
   type BringLink, type BringList,
 } from '../lib/bring.ts'
 import { getBring, setBring, useBring } from '../lib/bringSettings.ts'
-import { addToShopping, getState, isReadOnly, markShoppingDone, useStore } from '../lib/store.ts'
+import { activeData, addToShopping, getState, isReadOnly, markShoppingDone, useStore } from '../lib/store.ts'
+import { pantryOf, splitPantry } from '../lib/pantry.ts'
 import {
   bringDirect, getSentVersion, shopIngredients, shopMessage, subscribeSent, wasSentToBring, type NewShoppingItem, type ShopResult,
 } from '../lib/shop.ts'
 import type { ShoppingItem } from '../lib/model.ts'
-import { isStandalone } from '../lib/install.ts'
 import { go } from '../lib/router.ts'
 import { messages, useT } from '../lib/i18n.ts'
-import { Chip, Empty, Icon, Rich, Sheet, toast } from './ui.tsx'
-import { QrCode, QrScanner } from './sync.tsx'
+import { Chip, ConfirmRow, Icon, ListRow, Rich, Sheet, toast } from './ui.tsx'
+import { CodeEntry, ConnectButton, InvalidLinkPage, LinkPage, ShareLinkPanel } from './shareLink.tsx'
 
 const HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/BRING.md'
 
@@ -69,7 +69,13 @@ export function useShop() {
       setBusy(false)
     }
   }
-  return { shop, busy, direct, canShop: direct || !readOnly }
+  /** mehrere Zutaten einkaufen, ohne das, was man immer im Haus hat (Wasser, Salz …) */
+  const shopNeeded = (items: NewShoppingItem[]) => {
+    const { buy, skipped } = splitPantry(items, pantryOf(activeData(getState())))
+    if (!buy.length) return toast(messages().shop.allInPantry)
+    void shop(buy, messages().shop.items(buy.length), skipped)
+  }
+  return { shop, shopNeeded, busy, direct, canShop: direct || !readOnly }
 }
 
 /** Prüffunktion „Zutat dieses Rezepts schon an Bring gesendet?“, aktualisiert sich nach jedem Senden */
@@ -96,29 +102,29 @@ export function BringPanel() {
         </span>
         <Icon name="next" size={18} />
       </button>
-      <BringSheet open={open} onClose={() => setOpen(false)} />
+      {open && <BringSheet onClose={() => setOpen(false)} />}
     </section>
   )
 }
 
 // ---------- Einrichten / Verwalten ----------
 
-export function BringSheet({ open, onClose, initialCode }: { open: boolean; onClose: () => void; initialCode?: string }) {
+/** nur gerendert, solange offen – so fängt es jedes Mal wieder bei der Übersicht an */
+function BringSheet({ onClose, initialCode }: { onClose: () => void; initialCode?: string }) {
   const t = useT()
   const bring = useBring()
   const [view, setView] = useState<'main' | 'share'>('main')
-  const [confirm, setConfirm] = useState(false)
-  useEffect(() => {
-    if (!open) { setView('main'); setConfirm(false) }
-  }, [open])
   const editing = !bring || !!initialCode
 
   return (
-    <Sheet open={open} onClose={onClose} title={view === 'share' ? t.bring.shareTitle : 'Bring!'}>
+    <Sheet open onClose={onClose} title={view === 'share' ? t.bring.shareTitle : 'Bring!'}>
       {editing ? (
         <BringSetup initialCode={initialCode} onDone={onClose} />
       ) : view === 'share' ? (
-        <BringShare link={bring} onBack={() => setView('main')} />
+        <ShareLinkPanel url={bringLink(bring)} hint={t.bring.shareScanHint} shareTitle="Rezeptkiste: Bring!" shareText={t.bring.shareText}
+          warning={t.bring.shareWarning}>
+          <button className="btn ghost" onClick={() => setView('main')}>{t.common.back}</button>
+        </ShareLinkPanel>
       ) : (
         <>
           <p className="hint"><Rich text={t.bring.connectedVia(new URL(bring.url).host)} /></p>
@@ -136,18 +142,9 @@ export function BringSheet({ open, onClose, initialCode }: { open: boolean; onCl
             {' '}{t.bring.deviceOnly}
           </p>
           <ul className="list">
-            <li><button className="list-row" onClick={() => setView('share')}>
-              <Icon name="share" /><span className="grow">{t.bring.shareHousehold}</span>
-            </button></li>
-            <li>{confirm ? (
-              <button className="list-row danger" onClick={() => { void setBring(null); onClose(); toast(t.bring.removed) }}>
-                <Icon name="close" /><span className="grow">{t.bring.confirmRemove}</span>
-              </button>
-            ) : (
-              <button className="list-row" onClick={() => setConfirm(true)}>
-                <Icon name="close" /><span className="grow">{t.common.disconnect}</span>
-              </button>
-            )}</li>
+            <ListRow icon="share" label={t.bring.shareHousehold} onClick={() => setView('share')} />
+            <ConfirmRow icon="close" label={t.common.disconnect} confirmLabel={t.bring.confirmRemove}
+              onConfirm={() => { void setBring(null); onClose(); toast(t.bring.removed) }} />
           </ul>
         </>
       )}
@@ -183,7 +180,6 @@ function BringSetup({ initialCode, onDone }: { initialCode?: string; onDone: () 
   const t = useT()
   const [tab, setTab] = useState<'code' | 'own'>('code')
   const [code, setCode] = useState(initialCode ?? '')
-  const [scanning, setScanning] = useState(false)
   const [url, setUrl] = useState('')
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
@@ -230,24 +226,13 @@ function BringSetup({ initialCode, onDone }: { initialCode?: string; onDone: () 
         <Chip active={tab === 'own'} onClick={() => setTab('own')}>{t.bring.tabOwn}</Chip>
       </div>
       {tab === 'code' ? (
-        scanning ? (
-          <QrScanner onClose={() => setScanning(false)} onResult={(text) => { setScanning(false); setCode(text) }} />
-        ) : (
-          <div className="form">
-            <p className="hint"><Rich text={t.bring.codeHint} /></p>
-            <button className="btn wide" onClick={() => setScanning(true)}><Icon name="camera" size={18} /> {t.sync.scanQr}</button>
-            <label className="field">
-              <span>{t.bring.pasteCode}</span>
-              <textarea rows={3} value={code} onChange={(e) => setCode(e.target.value)} placeholder="https://…#/bring/rkb1.…" spellCheck={false} />
-            </label>
-            {code.trim() && !fromCode && <p className="hint warn-text">{t.bring.invalidCode}</p>}
-            {fromCode?.listName && <p className="hint"><Rich text={t.bring.listInfo(fromCode.listName)} /></p>}
-            {error && <p className="hint warn-text">{error}</p>}
-            <button className="btn primary wide" disabled={!fromCode || busy} aria-busy={busy} onClick={() => fromCode && connect(fromCode)}>
-              {busy ? <><span className="spinner" aria-hidden /> {t.common.connecting}</> : t.common.connect}
-            </button>
-          </div>
-        )
+        <CodeEntry code={code} onChange={setCode} valid={!!fromCode} label={t.bring.pasteCode}
+          placeholder="https://…#/bring/rkb1.…" invalidHint={t.bring.invalidCode}
+          intro={<p className="hint"><Rich text={t.bring.codeHint} /></p>}>
+          {fromCode?.listName && <p className="hint"><Rich text={t.bring.listInfo(fromCode.listName)} /></p>}
+          {error && <p className="hint warn-text">{error}</p>}
+          <ConnectButton busy={busy} disabled={!fromCode} onClick={() => fromCode && connect(fromCode)} />
+        </CodeEntry>
       ) : (
         <form className="form" onSubmit={(e) => {
           e.preventDefault()
@@ -265,35 +250,10 @@ function BringSetup({ initialCode, onDone }: { initialCode?: string; onDone: () 
           </label>
           <p className="hint">{t.bring.workerHelp} <a href={HELP} target="_blank" rel="noreferrer">{t.common.guide}</a></p>
           {error && <p className="hint warn-text">{error}</p>}
-          <button className="btn primary wide" type="submit" disabled={!url.trim() || !token.trim() || busy} aria-busy={busy}>
-            {busy ? <><span className="spinner" aria-hidden /> {t.common.connecting}</> : t.common.connect}
-          </button>
+          <ConnectButton busy={busy} disabled={!url.trim() || !token.trim()} />
         </form>
       )}
     </>
-  )
-}
-
-function BringShare({ link, onBack }: { link: BringLink; onBack: () => void }) {
-  const t = useT()
-  const url = bringLink(link)
-  return (
-    <div className="invite">
-      <QrCode text={url} />
-      <p className="hint center"><Rich text={t.bring.shareScanHint} /></p>
-      <div className="row gap wrap center-row">
-        <button className="btn" onClick={() => navigator.clipboard.writeText(url).then(() => toast(t.common.linkCopied), () => toast(t.common.copyFailed))}>
-          <Icon name="copy" size={18} /> {t.common.copyLink}
-        </button>
-        {'share' in navigator && (
-          <button className="btn" onClick={() => navigator.share({ title: 'Rezeptkiste: Bring!', text: t.bring.shareText, url }).catch(() => {})}>
-            <Icon name="share" size={18} /> {t.common.share}
-          </button>
-        )}
-      </div>
-      <p className="hint warn-text">{t.bring.shareWarning}</p>
-      <button className="btn ghost" onClick={onBack}>{t.common.back}</button>
-    </div>
   )
 }
 
@@ -302,35 +262,12 @@ function BringShare({ link, onBack }: { link: BringLink; onBack: () => void }) {
 export function BringInvitePage({ code }: { code: string }) {
   const t = useT()
   const link = decodeBring(code)
-  const [open, setOpen] = useState(false)
-  const mobileBrowser = !isStandalone() && /android|iphone|ipad|ipod/i.test(navigator.userAgent)
-  if (!link) {
-    return (
-      <div className="page">
-        <Empty icon="🤔" title={t.bring.invalidLink}>
-          <p>{t.common.incompleteLink}</p>
-          <button className="btn" onClick={() => go('/')}>{t.common.toApp}</button>
-        </Empty>
-      </div>
-    )
-  }
+  if (!link) return <InvalidLinkPage title={t.bring.invalidLink} />
   return (
-    <div className="page">
-      <Empty icon="🛒" title={`Bring!${link.listName ? `: ${link.listName}` : ''}`}>
-        <p>{t.bring.pageText}</p>
-        {mobileBrowser ? (
-          <>
-            <p className="hint"><Rich text={t.common.alreadyInstalled(t.bring.where)} /></p>
-            <button className="btn primary" onClick={() => navigator.clipboard.writeText(location.href).then(() => toast(t.common.linkCopied), () => toast(t.common.copyFailed))}>
-              <Icon name="copy" size={18} /> {t.common.copyLink}
-            </button>
-            <button className="btn ghost" onClick={() => setOpen(true)}>{t.common.useInBrowser}</button>
-          </>
-        ) : (
-          <button className="btn primary" onClick={() => setOpen(true)}>{t.bring.connectBring}</button>
-        )}
-      </Empty>
-      <BringSheet open={open} onClose={() => { setOpen(false); void getBring().then((b) => b?.list && go('/einkauf')) }} initialCode={code} />
-    </div>
+    <LinkPage icon="🛒" title={`Bring!${link.listName ? `: ${link.listName}` : ''}`} text={t.bring.pageText}
+      where={t.bring.where} action={t.bring.connectBring}
+      sheet={(open, close) => open && (
+        <BringSheet initialCode={code} onClose={() => { close(); void getBring().then((b) => b?.list && go('/einkauf')) }} />
+      )} />
   )
 }

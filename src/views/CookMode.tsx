@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { activeData, markCooked, useStore } from '../lib/store.ts'
+import { markCooked, recipeById, useStore } from '../lib/store.ts'
 import { scaleFactor } from '../lib/scale.ts'
 import { back, go } from '../lib/router.ts'
 import { Icon, Sheet } from '../components/ui.tsx'
-import { IngredientList, servingsMemory } from './RecipeView.tsx'
+import { IngredientList } from '../components/ingredients.tsx'
+import { servingsFor } from '../lib/servings.ts'
 import { useT } from '../lib/i18n.ts'
 import { splitDurations, timerName } from '../lib/durations.ts'
 import { TimeChip, TimerBar, TimerSheet } from '../components/timers.tsx'
@@ -19,7 +20,7 @@ const rememberedStep = (id: string) => {
 
 export function CookMode({ id }: { id: string }) {
   const t = useT()
-  const stored = useStore((s) => activeData(s).recipes.find((r) => r.id === id))
+  const stored = useStore((s) => recipeById(s, id))
   // Wird das Rezept während des Kochens per Abgleich gelöscht, weiter den letzten Stand zeigen
   const lastSeen = useRef(stored)
   if (stored) lastSeen.current = stored
@@ -63,7 +64,7 @@ export function CookMode({ id }: { id: string }) {
 
   const steps = recipe.steps.flatMap((s) => s.steps.map((text) => ({ title: s.title, text })))
   const total = steps.length + 1 // + Abschluss
-  const servings = servingsMemory.get(id) ?? recipe.servings.amount
+  const servings = servingsFor(id, recipe)
   const factor = scaleFactor(recipe.servings.amount, servings)
   // gemerkter Schritt hinter dem Ende (Rezept inzwischen gekürzt): beim Abschluss bleiben
   const i = Math.min(shown, total - 1)

@@ -6,14 +6,11 @@ import type { BringLink } from './bring.ts'
 import { numText, type RecipeDraft } from './edit.ts'
 import type { EditableFields } from './edit.ts'
 import { ingredientLine } from './export.ts'
-import { ALLERGENS, DIETS, type Allergen, type Diet, type Difficulty, type Ingredient, type Nutrition } from './model.ts'
+import { allIngredients, allSteps, ALLERGENS, DIETS, type Allergen, type Diet, type Difficulty, type Ingredient, type Nutrition } from './model.ts'
 import { candidates, knownGrams, loadFoods, nutritionPerServing, type Food } from './nutrition.ts'
-import { ImportError, workerFetch } from './recipeImport.ts'
+import { arr, isObj, MAX_TIME_MIN, positive, type Json } from './json.ts'
+import { ImportError, workerJson } from './worker.ts'
 import { t } from './i18n.ts'
-
-type Json = Record<string, unknown>
-const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v)
-const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 
 /** so viele Lebensmittel pro Zutat bekommt die KI zur Auswahl */
 const CANDIDATES = 8
@@ -62,7 +59,7 @@ export function missingKeys(d: RecipeDraft): SuggestKey[] {
 
 /** was die App an den Worker schickt (pro Zutat die Auswahl aus der Nährwerttabelle) */
 export function detailsRequest(fields: EditableFields, foods: Food[], categories: string[]) {
-  const items = fields.ingredients.flatMap((s) => s.items)
+  const items = allIngredients(fields)
   const cands = items.map((i) => candidates(foods, i.name, CANDIDATES))
   return {
     items,
@@ -72,13 +69,11 @@ export function detailsRequest(fields: EditableFields, foods: Food[], categories
       servings: `${fields.servings.amount} ${fields.servings.unit}`,
       ...(fields.description ? { description: fields.description } : {}),
       ingredients: items.map((it, k) => ({ line: ingredientLine(it), candidates: cands[k].map((f) => [f.id, f.name]) })),
-      steps: fields.steps.flatMap((s) => s.steps),
+      steps: allSteps(fields),
       categories,
     },
   }
 }
-
-const positive = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? v : undefined)
 
 /** Antwort des Workers prüfen und mit der Nährwerttabelle verrechnen */
 export function parseDetails(
@@ -87,7 +82,7 @@ export function parseDetails(
   if (!isObj(d)) throw new ImportError(t().aiImport.badOutput)
   const difficulty = typeof d.difficulty === 'number' && [1, 2, 3, 4].includes(d.difficulty) ? (d.difficulty as Difficulty) : undefined
   // erst runden, dann prüfen: 0,3 min wäre sonst ein leerer Vorschlag
-  const time = positive(typeof d.time_min === 'number' ? Math.round(d.time_min) : undefined, 60 * 24 * 14)
+  const time = positive(typeof d.time_min === 'number' ? Math.round(d.time_min) : undefined, MAX_TIME_MIN)
   const wanted = typeof d.category === 'string' ? d.category.trim().toLowerCase() : ''
   const category = wanted ? categories.find((c) => c.toLowerCase() === wanted) : undefined
   const tags = [...new Set(arr(d.tags).flatMap((x) => (typeof x === 'string' && x.trim() && x.trim().length <= 30 ? [x.trim()] : [])))].slice(0, 5)
@@ -130,8 +125,7 @@ export const unmatched = (s: Suggestions) => s.matches.filter((m) =>
 export async function suggestDetails(link: BringLink, fields: EditableFields, categories: string[], signal?: AbortSignal): Promise<Suggestions> {
   const { foods, source } = await loadFoods()
   const { items, cands, body } = detailsRequest(fields, foods, categories)
-  const res = await workerFetch(link, '/ai/details', signal, body)
-  const data = (await res.json().catch(() => ({}))) as { details?: unknown }
+  const data = await workerJson<{ details?: unknown }>(link, '/ai/details', signal, body)
   return parseDetails(data.details, items, cands, fields.servings.amount, categories, source)
 }
 

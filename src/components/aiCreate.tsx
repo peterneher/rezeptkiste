@@ -1,13 +1,14 @@
 // Rezept mit KI erstellen (neues Rezept aus einem Wunsch) oder anpassen (Rezept im Formular umschreiben).
 // Das Ergebnis landet im Formular; geprüft und gespeichert wird dort.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { adaptRecipe, addIdea, createRecipe, MAX_WISH, type AiResult } from '../lib/aiCreate.ts'
 import type { EditableFields } from '../lib/edit.ts'
-import { ImportError } from '../lib/recipeImport.ts'
+import { workerErrorText } from '../lib/worker.ts'
+import { useLatestRun } from '../lib/latestRun.ts'
 import { useBring } from '../lib/bringSettings.ts'
-import { go } from '../lib/router.ts'
 import { messages, useT } from '../lib/i18n.ts'
 import { Chip, Icon, Sheet } from './ui.tsx'
+import { NeedsWorker } from './worker.tsx'
 
 const HELP = 'https://github.com/peterneher/rezeptkiste/blob/main/docs/BRING.md#rezept-mit-ki-erstellen-oder-anpassen'
 
@@ -25,9 +26,8 @@ export function AiCreateSheet({ open, onClose, adapt, replaces, onResult }: {
   const [wish, setWish] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const ctrl = useRef<AbortController>(undefined)
+  const runs = useLatestRun()
 
-  useEffect(() => () => ctrl.current?.abort(), [])
   // alte Fehlermeldung nicht beim nächsten Öffnen (evtl. für ein inzwischen geändertes Rezept) zeigen
   useEffect(() => {
     if (open) setError('')
@@ -35,21 +35,19 @@ export function AiCreateSheet({ open, onClose, adapt, replaces, onResult }: {
 
   const run = async () => {
     if (!bring || busy || !wish.trim()) return
-    ctrl.current?.abort()
-    const c = new AbortController()
-    ctrl.current = c
+    const { current, signal } = runs.start()
     setBusy(true)
     setError('')
     try {
-      const res = adapt ? await adaptRecipe(bring, adapt, wish, c.signal) : await createRecipe(bring, wish, c.signal)
-      if (c.signal.aborted) return
+      const res = adapt ? await adaptRecipe(bring, adapt, wish, signal) : await createRecipe(bring, wish, signal)
+      if (!current()) return
       onResult(res)
       setWish('')
       onClose()
     } catch (e) {
-      if (!c.signal.aborted) setError(e instanceof ImportError ? e.message : messages().importRecipe.siteError(String(e)))
+      if (current()) setError(workerErrorText(e, messages().importRecipe.siteError))
     } finally {
-      if (!c.signal.aborted) setBusy(false)
+      if (current()) setBusy(false)
     }
   }
 
@@ -57,13 +55,7 @@ export function AiCreateSheet({ open, onClose, adapt, replaces, onResult }: {
   return (
     <Sheet open={open} onClose={() => !busy && onClose()} title={adapt ? a.adaptTitle : a.createTitle}>
       {bring === null ? (
-        <>
-          <p className="muted">{a.needsWorker}</p>
-          <div className="row gap">
-            <button className="btn primary grow" onClick={() => { onClose(); go('/mehr') }}>{t.importRecipe.setup}</button>
-            <a className="btn" href={HELP} target="_blank" rel="noreferrer">{t.importRecipe.help}</a>
-          </div>
-        </>
+        <NeedsWorker text={a.needsWorker} help={HELP} onClose={onClose} />
       ) : (
         <form className="import-form ai-form" noValidate onSubmit={(e) => { e.preventDefault(); void run() }}>
           <p className="hint">

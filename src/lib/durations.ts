@@ -1,6 +1,7 @@
 // Zeitangaben in Zubereitungsschritten erkennen („20 Minuten köcheln“, „1 Std. 30 Min.“,
 // „5–7 Min.“, „eine halbe Stunde“, „1 ½ hours“), damit der Kochmodus sie als Timer anbietet.
 // Rezepttexte sind frei geschrieben und oft auch englisch – daher beide Sprachen.
+import { AMOUNT_PATTERN, amountInText } from './amount.ts'
 
 export interface Duration {
   /** Position im Text (Zeichen), end exklusiv */
@@ -11,8 +12,6 @@ export interface Duration {
   /** Dauer in Sekunden; bei Spannen („5–7 Min.“) der kleinere Wert – lieber früher nachsehen */
   seconds: number
 }
-
-const FRACTIONS: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3 }
 
 const WORDS: Record<string, number> = {
   eineinhalb: 1.5, anderthalb: 1.5, zweieinhalb: 2.5, dreieinhalb: 3.5, dreiviertel: 0.75,
@@ -25,9 +24,8 @@ const WORDS: Record<string, number> = {
 
 // Längere Wörter zuerst, damit „fünfzehn“ nicht als „fünf“ endet
 const WORD_RE = Object.keys(WORDS).sort((a, b) => b.length - a.length).join('|')
-const FRAC = '[½¼¾⅓⅔]'
 // Ziffern, Dezimalzahl, Bruch („3/4“, „1 1/2“, „1 ½“) – oder ein Zahlwort, das vor einem Leerzeichen endet
-const AMOUNT = `(?:\\d+\\s+\\d+\\s*/\\s*\\d+|\\d+\\s*/\\s*\\d+|\\d+(?:[.,]\\d+)?(?:\\s*${FRAC})?|${FRAC}|(?:${WORD_RE})(?=\\s))`
+const AMOUNT = `(?:${AMOUNT_PATTERN}|(?:${WORD_RE})(?=\\s))`
 const UNIT = '(?:sekunden|sekunde|sek\\.?|seconds?|secs?\\.?|minuten|minute|minutes|min\\.?|mins\\.?|stunden|stunde|std\\.?|hours?|hrs?\\.?|h)'
 const RANGE = '(?:-|–|—|bis|to|oder|or)'
 
@@ -42,17 +40,8 @@ const RE = new RegExp(
   'giu',
 )
 
-function parseAmount(raw: string): number {
-  const s = raw.trim().toLowerCase().replace(/\s+/g, ' ')
-  if (s in WORDS) return WORDS[s]
-  let m = /^(\d+) (\d+) ?\/ ?(\d+)$/.exec(s)
-  if (m) return +m[1] + +m[2] / +m[3]
-  m = /^(\d+) ?\/ ?(\d+)$/.exec(s)
-  if (m) return +m[1] / +m[2]
-  m = new RegExp(`^(\\d+(?:[.,]\\d+)?)? ?(${FRAC})?$`).exec(s)
-  if (m) return (m[1] ? parseFloat(m[1].replace(',', '.')) : 0) + (m[2] ? FRACTIONS[m[2]] : 0)
-  return NaN
-}
+/** Wert einer gefundenen Menge (Zahlwort, Ziffern oder Bruch); NaN, wenn sie sich nicht lesen lässt */
+const amountValue = (raw: string): number => WORDS[raw.toLowerCase()] ?? amountInText(raw) ?? NaN
 
 function unitSeconds(unit: string): number {
   const u = unit.toLowerCase()
@@ -80,8 +69,8 @@ export function findDurations(text: string): Duration[] {
       unit = 60
     } else {
       unit = unitSeconds(g.unit)
-      const a = parseAmount(g.a)
-      const b = g.b ? parseAmount(g.b) : NaN
+      const a = amountValue(g.a)
+      const b = g.b ? amountValue(g.b) : NaN
       seconds = Math.round((Number.isFinite(b) ? Math.min(a, b) : a) * unit)
     }
     if (!(seconds > 0) || seconds > MAX_SECONDS) continue

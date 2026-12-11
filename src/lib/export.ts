@@ -3,15 +3,18 @@
 // - schema.org/Recipe: ein Ordner pro Rezept mit recipe.json + full.jpg (Aufbau wie Nextcloud
 //   Kochbuch) – lesen u. a. Nextcloud Kochbuch, Mealie und Tandoor
 // - Text: zum Teilen per Messenger/E-Mail
-import formatDoc from '../../docs/FORMAT.md?raw'
 import type { CollectionData } from './sync/engine.ts'
 import type { Collection, Diet, Ingredient, Recipe } from './model.ts'
-import { slugify, today } from './model.ts'
-import { collectionToYaml, recipeToMarkdown, uniqueSlugs } from './format.ts'
-import { COLLECTION_PATH, PANTRY_PATH, pantryToText, planToFiles, recipePath, SHOPPING_PATH, shoppingToText } from './sync/files.ts'
+import { allIngredients, slugify, today } from './model.ts'
+import { collectionToYaml, dropUndefined, recipeToMarkdown, uniqueSlugs } from './format.ts'
+import {
+  COLLECTION_PATH, imagePath, PANTRY_PATH, pantryToText, planToFiles, recipeFolder, recipePath, SHOPPING_PATH, shoppingToText,
+} from './sync/files.ts'
 import { difficultyLabel, formatTime } from './labels.ts'
 import { formatAmount, scaleFactor } from './scale.ts'
 import { t } from './i18n.ts'
+// statisch, nicht nachgeladen: Der Export soll auch offline ohne Service Worker klappen (wenige KB)
+import formatDoc from '../../docs/FORMAT.md?raw'
 import type { ZipEntry } from './zip.ts'
 
 /** liest ein Bild aus dem Bildspeicher der App; undefined = fehlt */
@@ -41,13 +44,9 @@ export async function repoFiles(c: Collection, data: CollectionData, readImage: 
   ]
   for (const r of uniqueSlugs([...data.recipes].sort(byName))) {
     files.push({ path: recipePath(r.slug), data: recipeToMarkdown(r) })
-    let n = 0
-    for (const key of r.images) {
-      const bytes = await readImage(key)
-      if (!bytes) continue
-      n++
-      files.push({ path: `recipes/${r.slug}/${n === 1 ? 'image' : `image-${n}`}.${imageExt(bytes)}`, data: bytes })
-    }
+    // fehlende Bilder überspringen, Nummerierung ohne Lücke
+    const images = (await Promise.all(r.images.map((key) => readImage(key)))).filter((b): b is Uint8Array => !!b)
+    images.forEach((bytes, i) => files.push({ path: imagePath(recipeFolder(r.slug), i + 1, imageExt(bytes)), data: bytes }))
   }
   for (const [path, text] of Object.entries(planToFiles(data.plan))) files.push({ path, data: text })
   files.push({ path: SHOPPING_PATH, data: shoppingToText(data.shopping) })
@@ -93,7 +92,7 @@ export function recipeToSchema(r: Recipe): Record<string, unknown> {
   }
   const diets = r.diet.map((d) => SCHEMA_DIETS[d]).filter(Boolean)
   const keywords = [...new Set([...r.tags, ...(r.category ? [r.category] : [])])]
-  const o: Record<string, unknown> = {
+  return dropUndefined({
     '@context': 'https://schema.org',
     '@type': 'Recipe',
     identifier: r.id,
@@ -103,16 +102,14 @@ export function recipeToSchema(r: Recipe): Record<string, unknown> {
     keywords: keywords.length ? keywords.join(', ') : undefined,
     recipeYield: r.servings.unit === 'Portionen' ? r.servings.amount : `${r.servings.amount} ${r.servings.unit}`,
     totalTime: r.time_min ? duration(r.time_min) : undefined,
-    recipeIngredient: r.ingredients.flatMap((s) => s.items).map(ingredientLine),
+    recipeIngredient: allIngredients(r).map(ingredientLine),
     recipeInstructions: steps,
     nutrition,
     suitableForDiet: diets.length ? diets : undefined,
     url: r.source,
     dateCreated: r.created,
     dateModified: r.updated,
-  }
-  for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k]
-  return o
+  })
 }
 
 /** ein Ordner pro Rezept: <slug>/recipe.json und <slug>/full.jpg (Hauptbild) */

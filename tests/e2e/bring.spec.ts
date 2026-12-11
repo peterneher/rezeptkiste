@@ -253,6 +253,11 @@ test.describe('Bring!', () => {
     await app.getByRole('button', { name: /Liste „Party“/ }).click()
     await app.getByRole('button', { name: 'An Haushaltsmitglieder weitergeben' }).click()
     await expect(app.getByRole('img', { name: /QR-Code/ })).toBeVisible()
+    // geschlossen und wieder geöffnet: wieder die Auswahl, nicht der QR-Code
+    await app.keyboard.press('Escape')
+    await app.getByRole('button', { name: /Liste „Party“/ }).click()
+    await expect(app.getByRole('button', { name: 'An Haushaltsmitglieder weitergeben' })).toBeVisible()
+    await expect(app.getByRole('img', { name: /QR-Code/ })).toHaveCount(0)
   })
 
   test('Bring-Verbindung reist mit der Sammlungs-Einladung', async ({ blank, github }) => {

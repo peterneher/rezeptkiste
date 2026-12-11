@@ -3,6 +3,7 @@
 // und schätzt nur das Gewicht von Angaben wie „1 Zwiebel“. Gerechnet wird hier, nicht von der KI.
 import type { Ingredient, Nutrition } from './model.ts'
 import type { FoodRow } from './nutritionData.ts'
+import { foldGroupText as fold } from './groups.ts'
 
 export interface Food {
   id: number
@@ -30,10 +31,6 @@ export function loadFoods() {
 }
 
 // ---------- Zuordnung Zutat -> Lebensmittel ----------
-
-/** klein, ß -> ss (Schweizer Schreibung), Umlaute und Akzente vereinfacht */
-const fold = (s: string) =>
-  s.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}/gu, '')
 
 /** grobe Grundform: „Kartoffeln“, „Tomaten“, „Eier“ -> „kartoffel“, „tomat“, „ei“ (auf beiden Seiten gleich angewendet) */
 const stem = (w: string) => (w.length >= 5 ? w.replace(/(en|er|e)$/, '').replace(/ln$/, 'l') : w)

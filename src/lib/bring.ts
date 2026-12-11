@@ -1,9 +1,10 @@
 // Einkaufsliste an Bring! senden – über einen eigenen Cloudflare Worker (bring-proxy/worker.js).
 // Die Bring-Server lassen keine Anfragen direkt aus dem Browser zu.
-import { fromBase64, fromUtf8, toBase64, utf8 } from './sync/backend.ts'
+import { decodeCode, encodeCode } from './sync/backend.ts'
 import { formatAmount } from './scale.ts'
 import type { ShoppingItem } from './model.ts'
 import { t } from './i18n.ts'
+import { readJson, workerRequest, type WorkerErrors } from './worker.ts'
 
 /** Verbindung zu einem Bring-Vermittler (Worker); gilt pro Gerät, weitergebbar per Code */
 export interface BringLink {
@@ -50,19 +51,12 @@ export function unpackBring(o: unknown): BringLink | null {
 }
 
 export function encodeBring(b: BringLink): string {
-  return PREFIX + toBase64(utf8(JSON.stringify(packBring(b)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return encodeCode(PREFIX, packBring(b))
 }
 
 /** akzeptiert den Code selbst oder einen ganzen Link */
 export function decodeBring(input: string): BringLink | null {
-  const m = input.trim().match(/rkb1\.([A-Za-z0-9_-]+)/)
-  if (!m) return null
-  try {
-    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/')
-    return unpackBring(JSON.parse(fromUtf8(fromBase64(b64 + '='.repeat((4 - (b64.length % 4)) % 4)))))
-  } catch {
-    return null
-  }
+  return unpackBring(decodeCode(PREFIX, input))
 }
 
 export function bringLink(b: BringLink, base = location.origin + location.pathname) {
@@ -97,33 +91,33 @@ export function toBringItems(items: Pick<ShoppingItem, 'name' | 'amount' | 'unit
     })
 }
 
+// ---------- Rezept per Deeplink ----------
+
+/** Link, der ein Web-Rezept (Quelladresse) in der Bring-App öffnet – mit umgerechneten Portionen */
+export function bringRecipeDeeplink(recipeUrl: string, baseServings: number, servings: number): string {
+  return `https://api.getbring.com/rest/bringrecipes/deeplink?url=${encodeURIComponent(recipeUrl)}&source=web&baseQuantity=${baseServings}&requestedQuantity=${servings}`
+}
+
 // ---------- Anfragen an den Worker ----------
 
-async function call<T>(b: BringLink, method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
-  let res: Response
-  try {
-    res = await fetch(b.url + path, {
-      method,
-      cache: 'no-store',
-      headers: { Authorization: `Bearer ${b.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    })
-  } catch {
-    throw new BringError(t().bring.unreachable)
-  }
-  const data = (await res.json().catch(() => ({}))) as { error?: string }
-  if (res.status === 401) throw new BringError(t().bring.wrongToken)
-  if (!res.ok) throw new BringError(data.error ?? t().bring.workerError(res.status))
-  return data as T
+/** eigene Meldungen: Fehlertext der Bring-Server durchreichen (ein 404 heißt hier nicht „Worker veraltet“) */
+const BRING_ERRORS: WorkerErrors = {
+  unreachable: () => new BringError(t().bring.unreachable),
+  failed: (status, data) => new BringError(status === 401 ? t().bring.wrongToken : data.error ?? t().bring.workerError(status)),
+}
+
+/** Anfrage an den Worker; mit body als POST mit JSON */
+async function call<T>(b: BringLink, path: string, body?: unknown): Promise<T> {
+  return readJson<T>(await workerRequest(b, path, BRING_ERRORS, undefined, body))
 }
 
 export async function fetchBringLists(b: BringLink): Promise<{ lists: BringList[]; defaultList?: string }> {
-  const d = await call<{ lists?: BringList[]; defaultList?: string }>(b, 'GET', '/lists')
+  const d = await call<{ lists?: BringList[]; defaultList?: string }>(b, '/lists')
   return { lists: d.lists ?? [], defaultList: d.defaultList }
 }
 
 export async function sendToBring(b: BringLink, items: BringItem[]): Promise<number> {
   if (!b.list) throw new BringError(t().bring.noListChosen)
-  const d = await call<{ added?: number }>(b, 'POST', '/items', { list: b.list, items })
+  const d = await call<{ added?: number }>(b, '/items', { list: b.list, items })
   return d.added ?? items.length
 }

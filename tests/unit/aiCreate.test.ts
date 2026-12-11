@@ -5,7 +5,7 @@ import { fromAiRecipe } from '../../src/lib/aiImport.ts'
 import { blankRecipe, fromDraft, toDraft } from '../../src/lib/edit.ts'
 import type { Recipe } from '../../src/lib/model.ts'
 // @ts-expect-error – reines JavaScript ohne Typen
-import { createMessages, handle } from '../../bring-proxy/worker.js'
+import { createInput, handle } from '../../bring-proxy/worker.js'
 
 const bolognese = (): Recipe => ({
   ...blankRecipe(),
@@ -68,7 +68,7 @@ describe('adaptDraft', () => {
     steps: [{ title: '', steps: ['Zwiebel würfeln.', 'Linsen garen.'] }],
     changes: 'Hackfleisch durch Linsen ersetzt, auf 2 Portionen umgerechnet.',
   }
-  const result = (raw: Record<string, unknown>) => ({ recipe: fromAiRecipe(raw), raw, changes: String(raw.changes ?? '') })
+  const result = (raw: Record<string, unknown>) => ({ ...fromAiRecipe(raw), changes: String(raw.changes ?? '') })
 
   it('übernimmt Titel, Menge, Zutaten und Schritte; Bilder, Kategorie, Tags und Tipps bleiben', () => {
     const r = bolognese()
@@ -213,15 +213,16 @@ const post = (body: unknown) => new Request('https://w.example/ai/create', {
 })
 
 describe('Worker /ai/create', () => {
-  it('Erstellen und Anpassen bekommen je eigene Anweisungen', () => {
-    const create = createMessages({ wish: 'Curry' })
-    expect(create[0].content).toMatch(/schreibst Rezepte/)
-    expect(create[1].content).toBe('Wunsch: Curry')
-    const adapt = createMessages({ wish: 'vegan', recipe: 'Titel: X' })
-    expect(adapt[0].content).toMatch(/passt ein bestehendes Rezept an/)
-    expect(adapt[1].content).toBe('Rezept:\nTitel: X\n\nWunsch: vegan')
-    expect(createMessages({ wish: ' ' })).toBeNull()
-    expect(createMessages(null)).toBeNull()
+  it('Erstellen und Anpassen bekommen je eigene Anweisungen; Anpassen bleibt näher am Original', () => {
+    const create = createInput({ wish: 'Curry' })
+    expect(create.messages[0].content).toMatch(/schreibst Rezepte/)
+    expect(create.messages[1].content).toBe('Wunsch: Curry')
+    const adapt = createInput({ wish: 'vegan', recipe: 'Titel: X' })
+    expect(adapt.messages[0].content).toMatch(/passt ein bestehendes Rezept an/)
+    expect(adapt.messages[1].content).toBe('Rezept:\nTitel: X\n\nWunsch: vegan')
+    expect(adapt.temperature).toBeLessThan(create.temperature)
+    expect(createInput({ wish: ' ' })).toBeNull()
+    expect(createInput(null)).toBeNull()
   })
 
   it('liefert das Rezept der KI, mit JSON-Vorgabe', async () => {

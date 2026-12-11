@@ -1,17 +1,24 @@
 // Online-Bildsuche für ein Rezept: suchen, auswählen, als Hauptbild übernehmen (mit Bildnachweis)
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { creditLabel, downloadImage, ImageSearchError, searchImages, type WebImage } from '../lib/imageSearch.ts'
+import { useLatestRun } from '../lib/latestRun.ts'
 import type { ImageCredit } from '../lib/model.ts'
 import { messages, useT } from '../lib/i18n.ts'
 import { Icon, Sheet, toast } from './ui.tsx'
 
-export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
-  open: boolean
+interface Props {
   onClose: () => void
   initialQuery: string
   /** übernimmt das geladene Bild; Fehler werden als Meldung angezeigt */
   onPick: (blob: Blob, credit: ImageCredit) => Promise<void>
-}) {
+}
+
+/** nur geöffnet vorhanden: Jedes Öffnen beginnt von vorn; Schließen bricht die Suche ab und verwirft ein noch ladendes Bild */
+export function ImageSearchSheet({ open, ...props }: Props & { open: boolean }) {
+  return open ? <ImageSearch {...props} /> : null
+}
+
+function ImageSearch({ onClose, initialQuery, onPick }: Props) {
   const t = useT()
   const [query, setQuery] = useState(initialQuery)
   const [searched, setSearched] = useState('')
@@ -23,21 +30,18 @@ export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
   const [partial, setPartial] = useState(false)
   const [selected, setSelected] = useState<WebImage>()
   const [saving, setSaving] = useState(false)
-  const abort = useRef<AbortController>(undefined)
-  /** aktueller Stand von open – für Antworten, die erst nach dem Schließen eintreffen */
-  const isOpen = useRef(open)
-  isOpen.current = open
+  const searches = useLatestRun()
+  /** fürs Übernehmen: ein Bild, das erst nach dem Schließen fertig geladen ist, nicht mehr übernehmen */
+  const takes = useLatestRun()
 
   const run = async (q: string, p: number) => {
-    abort.current?.abort()
-    const ctrl = new AbortController()
-    abort.current = ctrl
+    const { current, signal } = searches.start()
     setLoading(true)
     setError(undefined)
     if (p === 1) { setImages([]); setSelected(undefined) }
     try {
-      const r = await searchImages(q, p, ctrl.signal)
-      if (ctrl.signal.aborted) return
+      const r = await searchImages(q, p, signal)
+      if (!current()) return
       setImages((prev) => {
         const seen = new Set(p === 1 ? [] : prev.map((i) => i.id))
         return [...(p === 1 ? [] : prev), ...r.images.filter((i) => !seen.has(i.id))]
@@ -47,30 +51,26 @@ export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
       setPage(p)
       setSearched(q)
     } catch (e) {
-      if (ctrl.signal.aborted) return
+      if (!current()) return
       setError(e instanceof ImageSearchError ? e.message : messages().imageSearch.failed)
     } finally {
-      if (abort.current === ctrl) setLoading(false)
+      if (current()) setLoading(false)
     }
   }
 
-  // beim Öffnen mit dem Rezeptnamen suchen, beim Schließen zurücksetzen
+  // beim Öffnen mit dem Rezeptnamen suchen
   useEffect(() => {
-    if (open) {
-      setQuery(initialQuery)
-      void run(initialQuery, 1)
-    } else {
-      abort.current?.abort()
-      setImages([]); setSelected(undefined); setError(undefined); setSearched(''); setLoading(false); setSaving(false)
-    }
-  }, [open, initialQuery])
+    setQuery(initialQuery)
+    void run(initialQuery, 1)
+  }, [initialQuery])
 
   const take = async () => {
     if (!selected) return
+    const { current } = takes.start()
     setSaving(true)
     try {
       const blob = await downloadImage(selected)
-      if (!isOpen.current) return // inzwischen abgebrochen: nicht mehr übernehmen
+      if (!current()) return // inzwischen geschlossen: nicht mehr übernehmen
       await onPick(blob, selected.credit)
       onClose()
     } catch (e) {
@@ -93,7 +93,7 @@ export function ImageSearchSheet({ open, onClose, initialQuery, onPick }: {
   ) : undefined
 
   return (
-    <Sheet open={open} onClose={onClose} title={t.imageSearch.title} footer={footer}>
+    <Sheet open onClose={onClose} title={t.imageSearch.title} footer={footer}>
       <form className="add-row img-search-form" onSubmit={(e) => { e.preventDefault(); if (query.trim()) void run(query, 1) }}>
         <input
           type="search" value={query} onChange={(e) => setQuery(e.target.value)}
