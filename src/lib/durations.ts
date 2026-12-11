@@ -139,10 +139,11 @@ const PRONOUN = /(?<=^|\s)(?:sie|er|es|du|ich|man|wir|ihr)(?=\s|$)/iu
 // Trennstellen zwischen Satzteilen; Klammern zählen mit
 const CUT_RE = /,\s|\s[–—-]\s|\s(?:und|and|oder|or|dann|then|sowie|anschließend|danach)\s|[()]/gi
 
-const isWord = (w = '') => /^\p{L}[\p{L}-]*$/u.test(w)
+const isWord = (w = '') => /^\p{L}[\p{L}/-]*$/u.test(w) // auch „Ober-/Unterhitze“
+const isNumber = (w = '') => /^(?:[\d°][\d°.,/–-]*\p{L}*|%)$/u.test(w) // „180“, „°C“, „50 %“
 const isLower = (w = '') => /^\p{Ll}+$/u.test(w)
 const isNoun = (w = '') => /^\p{Lu}[\p{L}-]*$/u.test(w)
-const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/^[\s,;:.!?–—()-]+|[\s,;:.!?–—()-]+$/g, '')
+const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/^[\s,;:.!?–—()/-]+|[\s,;:.!?–—()/-]+$/g, '')
 
 /** Satzgrenzen (Index nach dem Satzzeichen) */
 function sentenceEnds(text: string): number[] {
@@ -156,8 +157,8 @@ function sentenceEnds(text: string): number[] {
       if (word && (word.length === 1 || ABBR.has(word))) continue
       // Ordnungszahl: „die 2. Hälfte“
       if (/\d$/.test(before)) continue
-      // „Min. backen“: geht es klein weiter, endet der Satz nicht
-      if (/^\s+\p{Ll}/u.test(rest)) continue
+      // „Min. backen“, „Min. „knusprig“ backen“: geht es klein weiter, endet der Satz nicht
+      if (/^\s+[„“"‚'»«]?\p{Ll}/u.test(rest)) continue
       if (word && UNIT_ABBR.has(word) && /^\s+\d/.test(rest)) continue
     }
     ends.push(i + 1)
@@ -168,17 +169,20 @@ function sentenceEnds(text: string): number[] {
 /** Komma oder „und“ in einer Aufzählung („Zwiebeln, Möhren und Lauch“, „die Zwiebeln, den Knoblauch“): großgeschriebenes
  *  Wort davor und danach – außer direkt hinter einer Zeitangabe („20 Minuten und die Möhren …“) */
 function inList(text: string, at: number, sep: string, all: Duration[]): boolean {
-  if (!/^(?:,|und|and|sowie)$/i.test(sep.trim())) return false
+  if (!/^(?:,|und|and|sowie|oder|or)$/i.test(sep.trim())) return false
   if (all.some((o) => o.end <= at && /^[\s.)]*$/.test(text.slice(o.end, at)))) return false
   // „… und das übrige Gemüse“: Artikel und ein Eigenschaftswort davor überspringen (ohne i-Flag, sonst passt \p{Ll} auf alles)
   const next = text.slice(at + sep.length).replace(/^\s*(?:[Dd](?:er|ie|as|en|em|es)|[Ee]in(?:e|en|em|er)?|[Tt]he|[Aa]n?)\s+(?:\p{Ll}+\s+(?=\p{Lu}))?/u, '')
   return /(?:^|\s)\p{Lu}\S*$/u.test(text.slice(0, at).trimEnd()) && /^\s*\p{Lu}/u.test(next)
 }
 
-/** „zu einem glatten, festen Teig kneten“: nach dem Komma geht nur die Reihe der Eigenschaften weiter */
-function adjectiveGoesOn(rest: string): boolean {
-  const m = /^(\p{Ll}+)\s+\p{Lu}/u.exec(rest)
-  return !!m && /(?:e|en|em|er|es)$/.test(m[1]) && !ARTICLES.has(m[1])
+/** „zu einem glatten, festen Teig kneten“: Eigenschaft hinter Artikel oder Präposition, Komma, weitere Eigenschaft
+ *  und Nomen – dann geht hinter dem Komma kein neuer Satzteil los (anders als bei „…, über Nacht kühl stellen“) */
+function adjectiveGoesOn(before: string, rest: string): boolean {
+  const adjective = (w: string) => /(?:e|en|em|er|es)$/.test(w) && !ARTICLES.has(w) && !PREPOSITIONS.has(w)
+  const prev = /(?:^|\s)(\p{Ll}+)\s+(\p{Ll}+)$/u.exec(before)
+  const next = /^(\p{Ll}+)\s+\p{Lu}/u.exec(rest)
+  return !!prev && !!next && (ARTICLES.has(prev[1]) || PREPOSITIONS.has(prev[1])) && adjective(prev[2]) && adjective(next[1])
 }
 
 /** Trennstellen [at, end) zwischen Satzteilen – nie innerhalb einer Zeitangabe (außer dem Punkt von „Min.“ am Ende) */
@@ -189,7 +193,7 @@ function cutsOf(text: string, all: Duration[]): { at: number; end: number }[] {
   }
   for (const m of text.matchAll(CUT_RE)) {
     if (all.some((o) => m.index >= o.start && m.index < o.end)) continue
-    if (m[0].startsWith(',') && adjectiveGoesOn(text.slice(m.index + m[0].length))) continue
+    if (m[0].startsWith(',') && adjectiveGoesOn(text.slice(0, m.index), text.slice(m.index + m[0].length))) continue
     if (inList(text, m.index, m[0], all)) continue
     cuts.push({ at: m.index, end: m.index + m[0].length })
   }
@@ -244,19 +248,20 @@ function objectOf(before: string): string {
 }
 
 function germanName(before: string, after: string): string {
-  let action = tidy(after.replace(/^\s*(?:lang|oder)(?!\p{L})/iu, '').replace(FILLER, ' '))
+  let action = tidy(after.replace(/^\s*(?:lang|oder)(?!\p{L})/iu, '').replace(FILLER, ' ').replace(/[„“”"‚‘’»«]/g, ''))
   const words = action.split(' ')
   // endet auf ein Verb (kleingeschrieben), nur Wörter, Zahlen und Grade („bei 180 °C“), ohne Subjekt
   if (!isLower(words.at(-1)) || PRONOUN.test(action)) return ''
   // Komma nur in einer Reihe von Eigenschaften („glatten, festen Teig“)
-  if (!words.every((w) => (w.endsWith(',') ? isLower(w.slice(0, -1)) : isWord(w) || /^[\d°.,/–-]+\p{L}*$/u.test(w)))) return ''
+  if (!words.every((w) => (w.endsWith(',') ? isLower(w.slice(0, -1)) : isWord(w) || isNumber(w)))) return ''
   const core = coreOf(action)
   if (action.length > ACTION_MAX) action = core
   const obj = objectOf(before)
-  if (!obj) return action
-  if (obj.length + 1 + action.length <= NAME_MAX) return `${obj} ${action}`
-  // zwei Nomen hintereinander („Alle Hauptteigzutaten Teig verkneten“) ergeben keinen Sinn
-  return obj.length + 1 + core.length <= NAME_MAX && isLower(core.split(' ')[0]) ? `${obj} ${core}` : action
+  // nie zwei Nomen hintereinander („Die Sahne Schnee schlagen“)
+  const joins = (a: string) => isLower(a.split(' ')[0]) && obj.length + 1 + a.length <= NAME_MAX
+  if (!obj || !isLower(action.split(' ')[0])) return action
+  if (joins(action)) return `${obj} ${action}`
+  return joins(core) ? `${obj} ${core}` : action
 }
 
 function englishName(before: string): string {
@@ -271,17 +276,24 @@ function englishName(before: string): string {
   return w.length && isWord(w[0]) ? w.join(' ').replace(/[,;:]$/, '') : ''
 }
 
-/** Text englisch? Einheit und häufige Wörter entscheiden, im Zweifel deutsch */
-const isEnglish = (text: string) =>
-  (text.match(/\b(?:[Tt]he|and|with|until|into|for|of|minutes?|hours?|mins|hrs?)\b/g)?.length ?? 0) >
+/** Sprache des Texts nach Einheiten und häufigen Wörtern: > 0 englisch, < 0 deutsch, 0 unklar */
+const language = (text: string) =>
+  (text.match(/\b(?:[Tt]he|and|with|until|into|for|of|minutes?|hours?|mins|hrs?)\b/g)?.length ?? 0) -
   (text.match(/\b(?:[Uu]nd|[Dd]er|[Dd]ie|[Dd]as|[Dd]en|[Dd]em|[Mm]it|[Bb]ei|[Bb]is|[Zz]u|[Ii]m|[Aa]uf|[Cc]a|Minuten|Minute|Stunden?|Std|Min|lassen)\b/g)?.length ?? 0)
 
 /**
  * Name für einen Timer aus einer Zeitangabe im Schritt: die Tätigkeit dahinter, davor höchstens das Objekt
- * („Teig abgedeckt 2 Stunden gehen lassen.“ → „Teig gehen lassen“). Leer, wenn sich keine Tätigkeit findet –
- * dann zeigt die App „Schritt 3“.
+ * („Teig abgedeckt 2 Stunden gehen lassen.“ → „Teig gehen lassen“). Gleiche Namen im selben Schritt werden
+ * durchgezählt („Braten“, „Braten (2)“). Leer, wenn sich keine Tätigkeit findet – dann zeigt die App „Schritt 3“.
  */
 export function timerName(text: string, d: Pick<Duration, 'start' | 'end'>): string {
+  const name = nameAt(text, d)
+  if (!name) return ''
+  const same = findDurations(text).filter((o) => o.start < d.start && nameAt(text, o) === name).length
+  return same ? `${name} (${same + 1})` : name
+}
+
+function nameAt(text: string, d: Pick<Duration, 'start' | 'end'>): string {
   const masked = maskBrackets(text, d)
   const all = findDurations(masked)
   // Satzteil um die Zeitangabe: von der letzten Trennstelle (oder Zeitangabe) davor bis zur nächsten dahinter
@@ -296,7 +308,9 @@ export function timerName(text: string, d: Pick<Duration, 'start' | 'end'>): str
     else if (o.start >= d.end) to = Math.min(to, o.start)
   }
   const before = masked.slice(from, d.start)
-  const name = isEnglish(text) ? englishName(before) : germanName(before, masked.slice(d.end, to))
+  const lang = language(text)
+  // unklar („Simmer 10 min.“): deutsch versuchen, sonst englisch
+  const name = lang > 0 ? englishName(before) : germanName(before, masked.slice(d.end, to)) || (lang === 0 ? englishName(before) : '')
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
 

@@ -126,6 +126,14 @@ describe('timerName', () => {
       ['Den Bräter verschließen und für 1 Stunde in den Backofen geben.', ['In den Backofen geben']],
       ['In den letzten 5 Minuten die Oliven dazugeben.', ['Die Oliven dazugeben']],
       ['Eier 7 Min. kochen', ['Eier kochen']],
+      // Komma hinter dem Verb: dahinter beginnt eine andere Tätigkeit
+      ['Teig 2 Stunden gehen lassen, über Nacht kühl stellen.', ['Teig gehen lassen']],
+      ['Fleisch 5 Minuten anbraten, unter Rühren Mehl darüberstäuben.', ['Fleisch anbraten']],
+      // Schrägstrich, Prozent, Anführungszeichen
+      ['Im vorgeheizten Ofen 45 Minuten bei 180 °C Ober-/Unterhitze backen.', ['Bei 180 °C Ober-/Unterhitze backen']],
+      ['Den Teig 30 Min. bei 50 % Leistung garen.', ['Den Teig bei 50 % Leistung garen']],
+      ['Die Kartoffeln ca. 40 Min. „knusprig“ backen.', ['Die Kartoffeln knusprig backen']],
+      ['Thermomix: 5 Min./Stufe 2 dünsten.', ['Stufe 2 dünsten']],
     ])
   })
 
@@ -143,6 +151,7 @@ describe('timerName', () => {
     check([
       ['Zwiebel, Knoblauch und das übrige Gemüse ca. 5 Minuten anbraten.', ['Anbraten']],
       ['Knoblauch, Ingwer und Chilis 2 Minuten mitbraten.', ['Mitbraten']],
+      ['Zwiebeln oder Schalotten 5 Minuten dünsten.', ['Dünsten']],
       ['Zugedeckt ca. 1 Stunde gehen lassen, bis sich das Volumen verdoppelt hat.', ['Gehen lassen']],
       ['Im vorgeheizten Backofen bei 200 °C 30–40 Minuten backen.', ['Backen']],
       ['Weitere 30 Minuten ruhen lassen.', ['Ruhen lassen']],
@@ -156,6 +165,11 @@ describe('timerName', () => {
       ['Abgedeckt 2–3 Stunden bei Raumtemperatur bis zur Vollreife gehen lassen.', ['Gehen lassen']],
       ['Eier zugeben und ca. 10 Minuten zu einem glatten, geschmeidigen Teig kneten.', ['Teig kneten']],
       ['Mehl mischen und ca. 10 Minuten zu einem glatten, festen Teig kneten.', ['Zu einem glatten, festen Teig kneten']],
+      ['Die Dönersoße für mindestens 30 Minuten im Kühlschrank durchziehen lassen.', ['Die Dönersoße durchziehen lassen']],
+      ['Den Kuchen 45 Minuten bei 180 °C Ober-/Unterhitze backen.', ['Den Kuchen backen']],
+      // nie zwei Nomen hintereinander
+      ['Die Sahne 3 Minuten mit dem Handrührgerät zu steifem Schnee schlagen.', ['Schnee schlagen']],
+      ['Eiweiß 3 Minuten zu steifem, glänzendem Schnee schlagen.', ['Schnee schlagen']],
     ])
   })
 
@@ -177,6 +191,8 @@ describe('timerName', () => {
       ['Reis aufkochen, zugedeckt 15 Minuten köcheln und anschließend 10 Minuten zugedeckt ruhen lassen.', ['Köcheln', 'Zugedeckt ruhen lassen']],
       ['Nudeln 10 Minuten kochen und die Sauce 5 Minuten köcheln lassen.', ['Nudeln kochen', 'Die Sauce köcheln lassen']],
       ['Teig 10 Min. kneten, 5 Min. ruhen lassen.', ['Teig kneten', 'Ruhen lassen']],
+      // gleiche Namen im selben Schritt werden durchgezählt
+      ['Von jeder Seite 3 Minuten braten, wenden und weitere 3 Minuten braten.', ['Braten', 'Braten (2)']],
       ['Die Teiglinge weitere 4–6 Stunden bei Raumtemperatur (oder 24 Stunden im Kühlschrank) reifen lassen.', ['Die Teiglinge reifen lassen', '']],
     ])
   })
@@ -197,6 +213,9 @@ describe('timerName', () => {
       ['Simmer for 20 minutes, stirring occasionally.', ['Simmer']],
       ['Preheat the oven to 180°C. Bake in the preheated oven for 25 minutes until golden brown.', ['Bake in the preheated oven']],
       ['Let the dough rest for 1 hour.', ['Let the dough rest']],
+      // ohne eindeutige Wörter: kein deutsches Verb dahinter, also englisch
+      ['Simmer 10 min.', ['Simmer']],
+      ['Bake 25 min.', ['Bake']],
     ])
   })
 })

@@ -192,7 +192,7 @@ test.describe('Rezept', () => {
     await weiter.click()
     await weiter.click()
     await expect(app.getByText('Schritt 3 von 4')).toBeVisible()
-    // der Timer heißt nach dem Satz um die Zeitangabe („Teig 2 Stunden gehen lassen.“)
+    // der Timer heißt nach der Tätigkeit hinter der Zeitangabe („Teig 2 Stunden gehen lassen.“)
     await app.getByRole('button', { name: 'Timer starten: 2 Stunden' }).click()
     await expect(bar.getByRole('listitem')).toHaveText([/^(2:00:00|1:59:5\d)Teig gehen lassen$/])
     await expect(app.getByRole('button', { name: /^Timer läuft, noch (2:00:00|1:59:5\d)$/ })).toBeVisible()
