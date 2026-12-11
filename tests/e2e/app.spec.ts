@@ -192,7 +192,7 @@ test.describe('Rezept', () => {
     await weiter.click()
     await weiter.click()
     await expect(app.getByText('Schritt 3 von 4')).toBeVisible()
-    // der Timer heißt nach dem Satz um die Zeitangabe („Teig 2 Stunden gehen lassen.“)
+    // der Timer heißt nach der Tätigkeit hinter der Zeitangabe („Teig 2 Stunden gehen lassen.“)
     await app.getByRole('button', { name: 'Timer starten: 2 Stunden' }).click()
     await expect(bar.getByRole('listitem')).toHaveText([/^(2:00:00|1:59:5\d)Teig gehen lassen$/])
     await expect(app.getByRole('button', { name: /^Timer läuft, noch (2:00:00|1:59:5\d)$/ })).toBeVisible()
@@ -203,7 +203,7 @@ test.describe('Rezept', () => {
 
     // nach 20 Minuten: Alarm, mit einem Tipp aus
     await app.clock.fastForward('20:01')
-    await expect(bar.getByRole('listitem').first()).toHaveAccessibleName('Brötchen formen und bei 200 °C backen: Zeit ist um! Alarm aus')
+    await expect(bar.getByRole('listitem').first()).toHaveAccessibleName('Bei 200 °C backen: Zeit ist um! Alarm aus')
     await bar.getByRole('listitem', { name: /backen/ }).click()
     await expect(bar.getByRole('listitem')).toHaveText([/^1:39:[45]\dTeig gehen lassen$/])
 

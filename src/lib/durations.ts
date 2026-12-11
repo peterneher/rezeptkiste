@@ -105,20 +105,45 @@ export function splitDurations(text: string): (string | Duration)[] {
 }
 
 // ---------- Name eines Timers aus dem Schritttext ----------
+// Deutsche Schritte haben das Verb am Ende: „[Objekt] … <Zeit> … <Tätigkeit>“ („Teig abgedeckt 2 Stunden gehen
+// lassen“). Der Name ist daher die Tätigkeit direkt hinter der Zeitangabe bis zum Ende des Satzteils, davor
+// höchstens das Objekt vom Anfang des Satzteils: „Teig gehen lassen“, „Den Kuchen im Ofen lassen“.
+// Steht dahinter keine Tätigkeit („das dauert etwa 10 Minuten“, „(ca. 15 Minuten)“), gibt es keinen Namen –
+// lieber „Schritt 3“ als ein Satzfetzen. Englische Schritte haben das Verb vorn („Simmer for 20 minutes“).
 
-/** längster Timer-Name; was länger ist, wird in der Mitte auf SHORT_MAX gekürzt */
+/** Tätigkeiten bis zu dieser Länge ganz, sonst nur ihr Kern („unter häufigem Rühren schwach köcheln lassen“) */
+const ACTION_MAX = 36
+/** längster Name aus Objekt und Tätigkeit */
 const NAME_MAX = 40
-const SHORT_MAX = 32
+/** längstes Objekt („Den übrigen Knoblauch“) */
+const OBJECT_MAX = 24
+
 // Abkürzungen, nach denen ein Punkt keinen Satz beendet („ca. 20 Min.“, „z. B.“); einzelne Buchstaben ohnehin.
 // „Min.“/„Std.“ fehlen absichtlich: „… 40 Min. Danach …“ beendet den Satz.
 const ABBR = new Set(['ca', 'bzw', 'evtl', 'ggf', 'usw', 'etc', 'inkl', 'zzgl', 'mind', 'max', 'gr', 'pkg', 'pck', 'pkt', 'stk', 'bd', 'geh', 'gestr', 'el', 'tl', 'msp', 'nr', 'vgl', 'bspw', 'approx', 'tbsp', 'tsp', 'oz', 'lb', 'lbs'])
-// Füllwörter direkt vor der Zeitangabe: „für weitere ca. 10 Minuten“, „nach 5 Min.“, „je 3 Min.“, „for 25 minutes“
-const FILLER_END = /(^|[^\p{L}])(?:ca\.|circa|zirka|etwa|ungefähr|rund|knapp|mind\.|mindestens|max\.|maximal|höchstens|noch|nochmal|nochmals|weitere[nrs]?|für|nach|in|während|binnen|innerhalb|bis zu|letzten|ersten|den|die|der|je|jeweils|oder|about|approx\.|approximately|around|roughly|for|another|after|within|further|at least|up to|additional|the|last|first|each|or)\s*$/iu
-// Verbindungen am Anfang oder Ende, die nach dem Herauslösen übrig bleiben können
-const LINK_START = /^(?:und|and|oder|or|dann|then|anschließend|danach|nun|jetzt|now)(?:\s+|$)/i
-const LINK_END = /(?:^|\s+)(?:und|and|oder|or|dann|then)$/i
-// schwache Wörter, mit denen ein gekürzter Name nicht vor dem „…“ enden soll
-const WEAK = /^(?:an|in|im|am|auf|bei|mit|zu|zum|zur|den|dem|der|die|das|des|ein|eine|einem|einer|einen|und|oder|von|vom|aus|über|unter|bis|the|a|on|at|with|to|of|for|and|or|until)$/i
+/** Einheiten, nach deren Punkt eine Zahl folgen darf, ohne dass der Satz endet („1 Std. 30 Min.“) */
+const UNIT_ABBR = new Set(['min', 'std', 'sek'])
+const ARTICLES = new Set(['der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer', 'the', 'a', 'an'])
+const PREPOSITIONS = new Set(['an', 'am', 'auf', 'aus', 'bei', 'beim', 'durch', 'für', 'im', 'in', 'ins', 'mit', 'nach', 'ohne', 'über', 'unter', 'vom', 'von', 'vor', 'zu', 'zum', 'zur'])
+// Wörter am Anfang eines Satzteils, die kein Objekt sind („Zugedeckt …“, „Bei mittlerer Hitze …“, „Weitere 30 Minuten …“)
+const NOT_OBJECT = new Set([...PREPOSITIONS, 'bis', 'während', 'um', 'alle', 'alles', 'ca', 'circa', 'etwa', 'ungefähr', 'mindestens',
+  'höchstens', 'weitere', 'weiteren', 'noch', 'nochmal', 'nochmals', 'sofort', 'sobald', 'wenn', 'so', 'dabei', 'darin', 'dazu',
+  'inzwischen', 'währenddessen', 'eventuell', 'je', 'jeweils', 'offen', 'kurz', 'gut', 'leicht', 'langsam', 'sanft', 'portionsweise',
+  'insgesamt', 'nur', 'es', 'sie', 'er', 'du', 'ich', 'man', 'wir'])
+// davor überspringen: „Danach den Reis … ruhen lassen“
+const LEADING = new Set(['dann', 'danach', 'anschließend', 'nun', 'jetzt', 'zuerst', 'zunächst'])
+// Füllwörter in der Tätigkeit: „bei ca. 25 °C ruhen lassen“
+const FILLER = /(?<=^|\s)(?:ca\.?|circa|zirka|etwa|ungefähr)(?=\s|$)/giu
+// Eine Tätigkeit mit Subjekt ist kein Name („Mindestens 2 Stunden sollte sie aber köcheln“)
+const PRONOUN = /(?<=^|\s)(?:sie|er|es|du|ich|man|wir|ihr)(?=\s|$)/iu
+// Trennstellen zwischen Satzteilen; Klammern zählen mit
+const CUT_RE = /,\s|\s[–—-]\s|\s(?:und|and|oder|or|dann|then|sowie|anschließend|danach)\s|[()]/gi
+
+const isWord = (w = '') => /^\p{L}[\p{L}/-]*$/u.test(w) // auch „Ober-/Unterhitze“
+const isNumber = (w = '') => /^(?:[\d°][\d°.,/–-]*\p{L}*|%)$/u.test(w) // „180“, „°C“, „50 %“
+const isLower = (w = '') => /^\p{Ll}+$/u.test(w)
+const isNoun = (w = '') => /^\p{Lu}[\p{L}-]*$/u.test(w)
+const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/^[\s,;:.!?–—()/-]+|[\s,;:.!?–—()/-]+$/g, '')
 
 /** Satzgrenzen (Index nach dem Satzzeichen) */
 function sentenceEnds(text: string): number[] {
@@ -126,141 +151,167 @@ function sentenceEnds(text: string): number[] {
   for (const m of text.matchAll(/[.!?;:…](?=\s|$)|\n/g)) {
     const i = m.index
     if (m[0] === '.') {
-      const word = /(?:^|[^\p{L}°])(\p{L}+)$/u.exec(text.slice(0, i))?.[1]
-      if (word && (word.length === 1 || ABBR.has(word.toLowerCase()))) continue
+      const before = text.slice(0, i)
+      const rest = text.slice(i + 1)
+      const word = /(?:^|[^\p{L}°])(\p{L}+)$/u.exec(before)?.[1]?.toLowerCase()
+      if (word && (word.length === 1 || ABBR.has(word))) continue
       // Ordnungszahl: „die 2. Hälfte“
-      if (/\d$/.test(text.slice(0, i))) continue
-      // „ca. 20“, „Min. backen“: geht es klein oder mit Ziffer weiter, ist es kein Satzende
-      if (/^\s+[\p{Ll}\d]/u.test(text.slice(i + 1))) continue
+      if (/\d$/.test(before)) continue
+      // „Min. backen“, „Min. „knusprig“ backen“: geht es klein weiter, endet der Satz nicht
+      if (/^\s+[„“"‚'»«]?\p{Ll}/u.test(rest)) continue
+      if (word && UNIT_ABBR.has(word) && /^\s+\d/.test(rest)) continue
     }
     ends.push(i + 1)
   }
   return ends
 }
 
-const ARTICLE_START = /^\s*(?:der|die|das|den|dem|des|ein|eine|einen|einem|einer|the|a|an)\s+/i
-
-/** Komma oder „und“ in einer Aufzählung („Zwiebeln, Möhren und Lauch“, „die Zwiebeln, den Knoblauch“):
- *  großgeschriebenes Wort davor und danach – außer direkt hinter einer Zeitangabe („20 Minuten, dann …“) */
-function inList(text: string, m: RegExpExecArray, all: Duration[]): boolean {
-  if (!/^(?:,|\s(?:und|and|sowie)\s)$/i.test(m[0])) return false
-  if (all.some((o) => o.end <= m.index && /^[\s.)]*$/.test(text.slice(o.end, m.index)))) return false
-  const next = text.slice(m.index + m[0].length).replace(ARTICLE_START, '')
-  return /(?:^|\s)\p{Lu}\S*$/u.test(text.slice(0, m.index).trimEnd()) && /^\s*\p{Lu}/u.test(next)
+/** Komma oder „und“ in einer Aufzählung („Zwiebeln, Möhren und Lauch“, „die Zwiebeln, den Knoblauch“): großgeschriebenes
+ *  Wort davor und danach – außer direkt hinter einer Zeitangabe („20 Minuten und die Möhren …“) */
+function inList(text: string, at: number, sep: string, all: Duration[]): boolean {
+  if (!/^(?:,|und|and|sowie|oder|or)$/i.test(sep.trim())) return false
+  if (all.some((o) => o.end <= at && /^[\s.)]*$/.test(text.slice(o.end, at)))) return false
+  // „… und das übrige Gemüse“: Artikel und ein Eigenschaftswort davor überspringen (ohne i-Flag, sonst passt \p{Ll} auf alles)
+  const next = text.slice(at + sep.length).replace(/^\s*(?:[Dd](?:er|ie|as|en|em|es)|[Ee]in(?:e|en|em|er)?|[Tt]he|[Aa]n?)\s+(?:\p{Ll}+\s+(?=\p{Lu}))?/u, '')
+  return /(?:^|\s)\p{Lu}\S*$/u.test(text.slice(0, at).trimEnd()) && /^\s*\p{Lu}/u.test(next)
 }
 
-/** Bereich um [start, end) zwischen den nächsten Trennstellen (Treffer von `re`), nie innerhalb einer Zeitangabe
- *  („5 – 7 Min.“); mit `lists` auch nicht in Aufzählungen */
-function around(text: string, start: number, end: number, re: RegExp, all: Duration[], lists: boolean): [number, number] {
-  let from = 0
-  let to = text.length
-  for (const m of text.matchAll(re)) {
-    if (all.some((o) => m.index >= o.start && m.index < o.end) || (lists && inList(text, m, all))) continue
-    if (m.index + m[0].length <= start) from = m.index + m[0].length
-    else if (m.index >= end) {
-      to = m.index
-      break
-    }
+/** „zu einem glatten, festen Teig kneten“: Eigenschaft hinter Artikel oder Präposition, Komma, weitere Eigenschaft
+ *  und Nomen – dann geht hinter dem Komma kein neuer Satzteil los (anders als bei „…, über Nacht kühl stellen“) */
+function adjectiveGoesOn(before: string, rest: string): boolean {
+  const adjective = (w: string) => /(?:e|en|em|er|es)$/.test(w) && !ARTICLES.has(w) && !PREPOSITIONS.has(w)
+  const prev = /(?:^|\s)(\p{Ll}+)\s+(\p{Ll}+)$/u.exec(before)
+  const next = /^(\p{Ll}+)\s+\p{Lu}/u.exec(rest)
+  return !!prev && !!next && (ARTICLES.has(prev[1]) || PREPOSITIONS.has(prev[1])) && adjective(prev[2]) && adjective(next[1])
+}
+
+/** Trennstellen [at, end) zwischen Satzteilen – nie innerhalb einer Zeitangabe (außer dem Punkt von „Min.“ am Ende) */
+function cutsOf(text: string, all: Duration[]): { at: number; end: number }[] {
+  const cuts: { at: number; end: number }[] = []
+  for (const e of sentenceEnds(text)) {
+    if (!all.some((o) => e - 1 >= o.start && e < o.end)) cuts.push({ at: e - 1, end: e })
   }
-  return [from, to]
+  for (const m of text.matchAll(CUT_RE)) {
+    if (all.some((o) => m.index >= o.start && m.index < o.end)) continue
+    if (m[0].startsWith(',') && adjectiveGoesOn(text.slice(0, m.index), text.slice(m.index + m[0].length))) continue
+    if (inList(text, m.index, m[0], all)) continue
+    cuts.push({ at: m.index, end: m.index + m[0].length })
+  }
+  return cuts
 }
 
-function tidy(s: string): string {
-  s = s.replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').replace(/\s+([,.;:!?)])/g, '$1').replace(/\(\s+/g, '(')
+/** Klammern ausblenden (Leerzeichen, damit die Positionen stimmen): fremde ganz, die um die Zeitangabe nur, wenn
+ *  außer ihr nichts drinsteht („langsam (mind. 30 Minuten) darin garen“) */
+function maskBrackets(text: string, d: Pick<Duration, 'start' | 'end'>): string {
+  return text.replace(/\(([^()]*)\)/g, (group, inner: string, at: number) => {
+    if (d.start <= at || d.end >= at + group.length) return ' '.repeat(group.length)
+    const rest = (text.slice(at + 1, d.start) + ' ' + text.slice(d.end, at + group.length - 1)).replace(FILLER, ' ')
+    return /\p{L}/u.test(rest.replace(/(?<=^|\s)(?:mind\.?|mindestens|max\.?)(?=\s|$)/giu, '')) ? group : ` ${inner} `
+  })
+}
+
+/** Kern einer Tätigkeit: die letzten kleingeschriebenen Wörter (höchstens zwei); ein einzelnes Verb mit dem
+ *  Nomen davor („… festen Teig kneten“ → „Teig kneten“, „… in den Backofen geben“) */
+function coreOf(action: string): string {
+  const w = action.split(' ')
+  let n = 0
+  while (n < 2 && n < w.length && isLower(w[w.length - 1 - n])) n++
+  if (n === 1 && isNoun(w[w.length - 2])) {
+    let s = w.length - 2
+    if (ARTICLES.has(w[s - 1]?.toLowerCase())) s-- // „die Oliven dazugeben“
+    if (PREPOSITIONS.has(w[s - 1]?.toLowerCase())) s-- // „in den Backofen geben“, „im Kühlschrank stellen“
+    n = w.length - s
+  }
+  return w.slice(-n).join(' ')
+}
+
+/** Objekt am Anfang des Satzteils: „Teig“, „Den Kuchen“, „den übrigen Knoblauch“; leer bei Aufzählungen */
+function objectOf(before: string): string {
+  const w = tidy(before).split(' ').filter(Boolean)
+  let i = 0
+  while (i < w.length && LEADING.has(w[i].toLowerCase())) i++
+  const np: string[] = []
+  if (ARTICLES.has(w[i]?.toLowerCase())) {
+    np.push(w[i++])
+    if (isLower(w[i]) && isNoun(w[i + 1])) np.push(w[i++])
+  } else if (isNoun(w[i]) && isNoun(w[i + 1]) && /(?:e|en|er|es)$/.test(w[i]) && !NOT_OBJECT.has(w[i].toLowerCase())) {
+    np.push(w[i++]) // „Kalte Butter“
+  }
+  const noun = w[i]
+  if (!isNoun(noun)) return ''
+  if (!np.length && (NOT_OBJECT.has(noun.toLowerCase()) || /^(?:ab|zu|be|ge)\p{Ll}*t$/iu.test(noun) || /lich$/.test(noun))) return ''
+  // Aufzählung („Fisch und Gambas …“) oder Menge dahinter („Restliche 2 EL Öl“): kein einzelnes Objekt
+  if (/^(?:und|sowie|oder|&|\d.*)$/i.test(w[i + 1] ?? '')) return ''
+  np.push(noun)
+  const obj = np.join(' ')
+  return obj.length <= OBJECT_MAX ? obj : ''
+}
+
+function germanName(before: string, after: string): string {
+  let action = tidy(after.replace(/^\s*(?:lang|oder)(?!\p{L})/iu, '').replace(FILLER, ' ').replace(/[„“”"‚‘’»«]/g, ''))
+  const words = action.split(' ')
+  // endet auf ein Verb (kleingeschrieben), nur Wörter, Zahlen und Grade („bei 180 °C“), ohne Subjekt
+  if (!isLower(words.at(-1)) || PRONOUN.test(action)) return ''
+  // Komma nur in einer Reihe von Eigenschaften („glatten, festen Teig“)
+  if (!words.every((w) => (w.endsWith(',') ? isLower(w.slice(0, -1)) : isWord(w) || isNumber(w)))) return ''
+  const core = coreOf(action)
+  if (action.length > ACTION_MAX) action = core
+  const obj = objectOf(before)
+  // nie zwei Nomen hintereinander („Die Sahne Schnee schlagen“)
+  const joins = (a: string) => isLower(a.split(' ')[0]) && obj.length + 1 + a.length <= NAME_MAX
+  if (!obj || !isLower(action.split(' ')[0])) return action
+  if (joins(action)) return `${obj} ${action}`
+  return joins(core) ? `${obj} ${core}` : action
+}
+
+function englishName(before: string): string {
+  let s = tidy(before)
   let prev
   do {
     prev = s
-    s = s.replace(/^[\s,;:.!?–—-]+|[\s,;:.!?–—-]+$/g, '').replace(LINK_START, '').replace(LINK_END, '')
+    s = s.replace(/(?:^|\s+)(?:for|about|approx\.?|approximately|around|roughly|another|after|within|further|additional|at least|up to|or|each|the|a)$/i, '')
   } while (s !== prev)
-  if (!/\p{L}{2}/u.test(s)) return ''
-  return s.charAt(0).toUpperCase() + s.slice(1)
+  const w = s.split(' ').filter(Boolean).slice(0, 5)
+  while (w.length > 1 && /^(?:the|a|an|in|on|at|with|to|of|and|or)$/i.test(w.at(-1)!)) w.pop()
+  return w.length && isWord(w[0]) ? w.join(' ').replace(/[,;:]$/, '') : ''
 }
 
-/** Text in [from, to) ohne die Zeitangaben darin samt Füllwörtern („nach 10 Minuten“, „10 Minuten lang“) */
-function withoutDurations(text: string, from: number, to: number, all: Duration[]): string {
-  let out = ''
-  let pos = from
-  for (const d of all) {
-    if (d.start < from || d.end > to) continue
-    out += text.slice(pos, d.start)
-    let prev
-    do {
-      prev = out
-      out = out.replace(FILLER_END, '$1')
-    } while (out !== prev)
-    out += ' '
-    pos = d.end
-    // „10 Minuten lang rühren“, „30 minutes or until golden“
-    const lang = /^\s*(?:lang|long|oder|or)(?!\p{L})/iu.exec(text.slice(pos, to))
-    if (lang) pos += lang[0].length
-  }
-  return tidy(out + text.slice(pos, to))
-}
-
-/** zu lange Namen kürzen – im Deutschen steht das Verb am Ende, also hinten nichts weglassen:
- *  erst Klammern, dann vordere Teile bis zu einem Komma, sonst in der Mitte („Den Teig … gehen lassen“) */
-function shorten(s: string): string {
-  if (s.length <= NAME_MAX) return s
-  s = s.replace(/\s*\([^()]*\)/g, '')
-  if (s.length <= NAME_MAX) return s
-  const parts = s.split(', ')
-  for (let k = 1; k < parts.length; k++) {
-    const rest = parts.slice(k).join(', ')
-    if (rest.length <= NAME_MAX && rest.includes(' ')) return rest.charAt(0).toUpperCase() + rest.slice(1)
-  }
-  const words = s.split(' ')
-  let tailCount = Math.min(2, words.length - 1)
-  if (words.slice(-tailCount).join(' ').length > SHORT_MAX / 2) tailCount = 1
-  const tail = words.slice(-tailCount).join(' ')
-  if (tailCount < 1 || tail.length > SHORT_MAX - 4) return `${s.slice(0, SHORT_MAX - 1).trimEnd()}…`
-  const head: string[] = []
-  for (const w of words.slice(0, words.length - tailCount)) {
-    if ([...head, w].join(' ').length + tail.length + 3 > SHORT_MAX) break
-    head.push(w)
-  }
-  while (head.length > 1 && WEAK.test(head.at(-1)!)) head.pop()
-  // schon das erste Wort zu lang („Schweinefiletmedaillons …“): nur das Ende
-  const short = head.length ? `${head.join(' ').replace(/[,;:]$/, '')} … ${tail}` : tail
-  return short.charAt(0).toUpperCase() + short.slice(1)
-}
+/** Sprache des Texts nach Einheiten und häufigen Wörtern: > 0 englisch, < 0 deutsch, 0 unklar */
+const language = (text: string) =>
+  (text.match(/\b(?:[Tt]he|and|with|until|into|for|of|minutes?|hours?|mins|hrs?)\b/g)?.length ?? 0) -
+  (text.match(/\b(?:[Uu]nd|[Dd]er|[Dd]ie|[Dd]as|[Dd]en|[Dd]em|[Mm]it|[Bb]ei|[Bb]is|[Zz]u|[Ii]m|[Aa]uf|[Cc]a|Minuten|Minute|Stunden?|Std|Min|lassen)\b/g)?.length ?? 0)
 
 /**
- * Name für einen Timer aus einer Zeitangabe im Schritt: der Satz drumherum ohne die Zeitangabe
- * („Teig 2 Stunden gehen lassen.“ → „Teig gehen lassen“). Ist der Satz zu lang oder stehen darin
- * weitere Zeitangaben, nur der Teilsatz (bis zum Komma, sonst bis „und“). Leer, wenn kein Text bleibt
- * oder sich der Teil nicht von dem einer anderen Zeitangabe trennen lässt – zwei Timer sollen nie gleich heißen.
+ * Name für einen Timer aus einer Zeitangabe im Schritt: die Tätigkeit dahinter, davor höchstens das Objekt
+ * („Teig abgedeckt 2 Stunden gehen lassen.“ → „Teig gehen lassen“). Gleiche Namen im selben Schritt werden
+ * durchgezählt („Braten“, „Braten (2)“). Leer, wenn sich keine Tätigkeit findet – dann zeigt die App „Schritt 3“.
  */
 export function timerName(text: string, d: Pick<Duration, 'start' | 'end'>): string {
-  const all = findDurations(text)
+  const name = nameAt(text, d)
+  if (!name) return ''
+  const same = findDurations(text).filter((o) => o.start < d.start && nameAt(text, o) === name).length
+  return same ? `${name} (${same + 1})` : name
+}
+
+function nameAt(text: string, d: Pick<Duration, 'start' | 'end'>): string {
+  const masked = maskBrackets(text, d)
+  const all = findDurations(masked)
+  // Satzteil um die Zeitangabe: von der letzten Trennstelle (oder Zeitangabe) davor bis zur nächsten dahinter
   let from = 0
-  let to = text.length
-  for (const e of sentenceEnds(text)) {
-    if (e <= d.start) from = e
-    else if (e >= d.end) {
-      to = e
-      break
-    }
+  let to = masked.length
+  for (const c of cutsOf(masked, all)) {
+    if (c.end <= d.start) from = Math.max(from, c.end)
+    else if (c.at >= d.start) to = Math.min(to, Math.max(c.at, d.end))
   }
-  const CLAUSE = /,(?=\s)|\s[–—-]\s/g
-  const PART = /,(?=\s)|\s[–—-]\s|\s(?:und|and|dann|then|anschließend|danach|sowie)\s/gi
-  const candidate = ([a, b]: [number, number]) => {
-    a = Math.max(from, a)
-    b = Math.min(to, b)
-    return {
-      name: withoutDurations(text, a, b, all),
-      // keine weitere Zeitangabe im Bereich
-      alone: !all.some((o) => o.start !== d.start && o.start >= a && o.end <= b),
-    }
+  for (const o of all) {
+    if (o.end <= d.start) from = Math.max(from, o.end)
+    else if (o.start >= d.end) to = Math.min(to, o.start)
   }
-  // vom ganzen Satz zum kleinsten Teilsatz; Aufzählungen bleiben dabei zusammen
-  const candidates = [[from, to] as [number, number], around(text, d.start, d.end, CLAUSE, all, true), around(text, d.start, d.end, PART, all, true)]
-    .map(candidate)
-    .filter((c) => c.name && c.alone)
-  const best = candidates.find((c) => c.name.length <= NAME_MAX)
-    ?? candidates.at(-1)
-    // mehrere Zeitangaben in einer Aufzählung („Den Reis 20 Minuten im Ofen, das Gemüse 10 Minuten …“): an jeder Trennstelle
-    ?? [candidate(around(text, d.start, d.end, PART, all, false))].find((c) => c.name && c.alone)
-  return best ? shorten(best.name) : ''
+  const before = masked.slice(from, d.start)
+  const lang = language(text)
+  // unklar („Simmer 10 min.“): deutsch versuchen, sonst englisch
+  const name = lang > 0 ? englishName(before) : germanName(before, masked.slice(d.end, to)) || (lang === 0 ? englishName(before) : '')
+  return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
 /** Restzeit als Uhr: „9:05“, „1:02:03“ (aufgerundet auf volle Sekunden) */
