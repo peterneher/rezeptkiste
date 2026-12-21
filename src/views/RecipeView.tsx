@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   addPlanEntry, clearFilters, copyRecipeTo, deleteImage, deleteRecipe, getState, isReadOnly, recipeById,
-  saveRecipe, storeImage, toggleFilter, useStore,
+  saveRecipe, setActiveCollection, storeImage, toggleFilter, useStore,
 } from '../lib/store.ts'
 import { useShop } from '../components/bring.tsx'
 import { allergenLabel, DEFAULT_MEAL, dietLabel, difficultyLabel, formatTime } from '../lib/labels.ts'
 import { scaleFactor } from '../lib/scale.ts'
 import { locale, messages, useT } from '../lib/i18n.ts'
-import type { ImageCredit, Recipe } from '../lib/model.ts'
+import type { Collection, ImageCredit, Recipe } from '../lib/model.ts'
 import { creditLabel } from '../lib/imageSearch.ts'
 import { recipeShoppingItems } from '../lib/shop.ts'
 import { bringRecipeDeeplink } from '../lib/bring.ts'
@@ -19,7 +19,7 @@ import { RecipeExportSheet } from '../components/export.tsx'
 import { IngredientList } from '../components/ingredients.tsx'
 import { usePhotoInputs } from '../components/photoInputs.tsx'
 import { dayLabel, isoDate, weekDays, weekdayShort } from '../lib/dates.ts'
-import { back, go } from '../lib/router.ts'
+import { back, go, replace } from '../lib/router.ts'
 import { Chip, ConfirmRow, Empty, Icon, ListRow, MealPicker, RecipeGallery, Sheet, Stepper, toast } from '../components/ui.tsx'
 import { TimerHint } from '../components/timers.tsx'
 
@@ -36,6 +36,8 @@ export function RecipeView({ id }: { id: string }) {
   const [slide, setSlide] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  /** läuft gerade eine Kopie in eine andere Sammlung? (Bilder kopieren dauert – kein zweites Mal starten) */
+  const copying = useRef(false)
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -113,6 +115,29 @@ export function RecipeView({ id }: { id: string }) {
     await deleteImage(key)
     const images = recipe.images.filter((k) => k !== key)
     saveRecipe({ ...recipe, images, image_credit: mainImageCredit(images, recipe) })
+  }
+
+  /** in eine andere Sammlung kopieren; „Öffnen“ in der Meldung wechselt dorthin und zeigt die Kopie */
+  const copyTo = async (c: Collection) => {
+    if (copying.current) return toast(messages().recipe.copyRunning)
+    copying.current = true
+    const res = await copyRecipeTo(recipe.id, c.id).catch(() => undefined).finally(() => { copying.current = false })
+    const m = messages()
+    if (!res) return toast(m.common.copyFailed)
+    toast(res.imagesFailed ? m.recipe.copiedWithoutImages(c.name) : m.recipe.copiedTo(c.name), {
+      label: m.recipe.openCopy,
+      run: () => {
+        // inzwischen gelöscht (Kopie oder Sammlung): nichts tun
+        if (!getState().data[c.id]?.recipes.some((r) => r.id === res.id)) return
+        setActiveCollection(c.id)
+        // noch auf dem Original (oder Kochmodus/Editor davon): ersetzen – „Zurück“ führte sonst zum Original,
+        // das in der neuen Sammlung fehlt
+        const path = `/r/${res.id}`
+        const orig = `#/r/${recipe.id}`
+        if (location.hash === orig || location.hash.startsWith(orig + '/')) replace(path)
+        else go(path)
+      },
+    })
   }
 
   const credit = recipe.images.length > 0 ? recipe.image_credit : undefined
@@ -258,7 +283,7 @@ export function RecipeView({ id }: { id: string }) {
           )}
           {otherCollections.filter((c) => c.mode !== 'read').map((c) => (
             <ListRow key={c.id} icon="copy" label={t.recipe.copyTo(`${c.icon} ${c.name}`)}
-              onClick={() => { copyRecipeTo(recipe.id, c.id); setMenuOpen(false); toast(t.recipe.copiedTo(c.name)) }} />
+              onClick={() => { setMenuOpen(false); void copyTo(c) }} />
           ))}
           {!readOnly && <ListRow icon="edit" label={t.recipe.edit} onClick={() => { setMenuOpen(false); go(`/r/${recipe.id}/bearbeiten`) }} />}
           <ListRow icon="sparkle" label={<>{t.recipe.editAi} <small>{t.recipe.comingSoon}</small></>} disabled />

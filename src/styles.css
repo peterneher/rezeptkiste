@@ -766,6 +766,12 @@ body.is-dragging, body.is-dragging * { user-select: none; -webkit-user-select: n
   font-size: .92rem; font-weight: 600; box-shadow: var(--shadow);
   animation: toast-in .25s ease-out;
 }
+.toast.has-action { display: flex; align-items: center; gap: 12px; padding-right: 8px; pointer-events: auto; }
+.toast-action {
+  background: none; border: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline;
+  text-underline-offset: 3px; padding: 6px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+}
+.toast-action:hover, .toast-action:focus-visible { background: color-mix(in srgb, var(--bg) 18%, transparent); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
 
 /* ---------- Tableiste ---------- */

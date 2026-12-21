@@ -198,10 +198,35 @@ export function markCooked(id: string) {
   updateActive((d) => ({ ...d, recipes: d.recipes.map((x) => (x.id === id ? { ...x, lastCooked: new Date().toISOString() } : x)) }), { local: true })
 }
 
-export function copyRecipeTo(id: string, collectionId: string) {
+/**
+ * Rezept der geöffneten Sammlung in eine andere Sammlung kopieren – mit eigenen Kopien der Bilder:
+ * Beim Löschen eines Rezepts verschwinden seine Bilder aus dem Bildspeicher, und jede Sammlung
+ * gleicht ihre Bilder selbst ab. Der Bildnachweis bleibt nur, wenn das Hauptbild mitkam.
+ * Gibt die id der Kopie zurück und ob Bilder fehlen (z. B. noch nicht abgeglichen).
+ */
+export async function copyRecipeTo(id: string, collectionId: string): Promise<{ id: string; imagesFailed: boolean } | undefined> {
   const r = recipeById(state, id)
-  if (!r) return
-  addRecipes([{ ...structuredClone(r), id: newId('r'), images: [], lastCooked: undefined }], collectionId)
+  if (!r || !collectionById(state, collectionId) || isReadOnly(state, collectionId)) return
+  const images: string[] = []
+  let imagesFailed = false
+  let mainCopied = false
+  for (const [i, k] of r.images.entries()) {
+    const copy = await duplicateImage(k).catch(() => undefined)
+    if (copy) images.push(copy)
+    else imagesFailed = true
+    if (i === 0 && copy) mainCopied = true
+  }
+  // Sammlung inzwischen entfernt (während die Bilder kopiert wurden): Kopien wieder wegräumen
+  if (!collectionById(state, collectionId) || isReadOnly(state, collectionId)) {
+    images.forEach((k) => void deleteImage(k))
+    return
+  }
+  const copy: Recipe = {
+    ...structuredClone(r), id: newId('r'), images, lastCooked: undefined,
+    image_credit: mainCopied ? structuredClone(r.image_credit) : undefined,
+  }
+  addRecipes([copy], collectionId)
+  return { id: copy.id, imagesFailed }
 }
 
 // ---------- Bilder ----------
