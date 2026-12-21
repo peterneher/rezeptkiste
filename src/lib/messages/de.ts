@@ -257,6 +257,8 @@ export const de = {
     sendToBring: (n: number, unit: string) => `An Bring! senden (${n} ${unit})`,
     copyTo: (target: string) => `In ${target} kopieren`,
     copiedTo: (name: string) => `In „${name}“ kopiert`,
+    copiedWithoutImages: (name: string) => `In „${name}“ kopiert – nicht alle Bilder ließen sich mitkopieren`,
+    openCopy: 'Öffnen',
     edit: 'Bearbeiten',
     editAi: 'Mit KI ändern',
     comingSoon: '(nächster Schritt)',

@@ -18,7 +18,7 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 ### Sammlungen & Teilen
 - Mehrere Sammlungen. Jede neue Installation startet mit **Privat**: nur auf dem Gerät, sichtbar markiert mit „keine Sicherung“. Optional später mit einem eigenen Repo verbindbar.
 - Jede Sammlung lässt sich **als Standard festlegen**. Die Standard-Sammlung öffnet sich beim Start. Ausnahme: Lädt die App auf einer Rezeptseite neu (z. B. im Kochmodus, nachdem das Handy sie aus dem Speicher geworfen hat), öffnet sich die Sammlung dieses Rezepts. Neue Rezepte landen in der gerade geöffneten Sammlung.
-- Ein Rezept in eine andere Sammlung **kopieren**. Die Kopien sind danach unabhängig.
+- Ein Rezept in eine andere Sammlung **kopieren** (Rezept → ⋯ → „In … kopieren“). Die Bilder kommen als eigene Kopien mit, der Bildnachweis bleibt beim Hauptbild. Fehlt ein Bild auf dem Gerät noch (nicht abgeglichen), sagt die Meldung das. Über **„Öffnen“** in der Meldung geht es direkt zur Kopie in der anderen Sammlung. Die Kopien sind danach unabhängig.
 - Teilen pro Sammlung per QR-Code oder Link, wahlweise **„kann bearbeiten“** oder **„kann nur ansehen“**.
 - Rezepte liegen **unverschlüsselt** im privaten Repo, damit sie auf GitHub lesbar und für KI-Assistenten bearbeitbar sind.
 

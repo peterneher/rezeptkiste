@@ -220,25 +220,42 @@ export function ConfirmRow({ icon, label, confirmLabel, onConfirm, danger }: {
 
 // ---------- Toast ----------
 
-let toastMsg: { text: string; key: number } | null = null
+/** Knopf in der Meldung, z. B. „Öffnen“ nach dem Kopieren */
+export interface ToastAction {
+  label: string
+  run: () => void
+}
+
+let toastMsg: { text: string; key: number; action?: ToastAction } | null = null
 const toastSignal = createSignal()
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
-export function toast(text: string) {
-  toastMsg = { text, key: Date.now() }
+function hideToast() {
+  clearTimeout(toastTimer)
+  toastMsg = null
+  toastSignal.emit()
+}
+
+export function toast(text: string, action?: ToastAction) {
+  toastMsg = { text, key: Date.now(), action }
   toastSignal.emit()
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => {
-    toastMsg = null
-    toastSignal.emit()
-  }, 2600)
+  // mit Knopf länger stehen lassen, damit man ihn noch erwischt
+  toastTimer = setTimeout(hideToast, action ? 6000 : 2600)
 }
 
 export function Toaster() {
   const msg = useSyncExternalStore(toastSignal.subscribe, () => toastMsg)
   return (
     <div className="toast-wrap" aria-live="polite">
-      {msg && <div key={msg.key} className="toast">{msg.text}</div>}
+      {msg && (
+        <div key={msg.key} className={`toast ${msg.action ? 'has-action' : ''}`}>
+          {msg.text}
+          {msg.action && (
+            <button type="button" className="toast-action" onClick={() => { hideToast(); msg.action!.run() }}>{msg.action.label}</button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

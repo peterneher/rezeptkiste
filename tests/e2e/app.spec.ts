@@ -617,6 +617,34 @@ test.describe('Sammlungen', () => {
     await app.getByRole('dialog').getByRole('button', { name: /Weihnachten/ }).click()
     await expect(cards(app)).toHaveText([/Testbrötchen/])
   })
+
+  test('Kopie bekommt die Bilder mit; „Öffnen“ springt zur Kopie in der anderen Sammlung', async ({ app, browserName }) => {
+    // WebKit im Test speichert keine Blobs in IndexedDB – dort ohne Foto
+    const withImage = browserName !== 'webkit'
+    await newLocalCollection(app, 'Weihnachten')
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await app.locator('.collection-switch').click()
+    await app.getByRole('dialog').getByRole('button', { name: /Privat/ }).click()
+    await openRecipe(app, 'Testbrötchen')
+    const originalUrl = app.url()
+    if (withImage) {
+      await app.getByTestId('photo-input').setInputFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(TINY_JPEG, 'base64') })
+      await expect(app.locator('.hero-img img')).toBeVisible()
+    }
+    await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
+    await app.getByRole('button', { name: /Weihnachten kopieren/ }).click()
+    await expect(app.getByText('In „Weihnachten“ kopiert')).toBeVisible()
+    await app.locator('.toast').getByRole('button', { name: 'Öffnen' }).click()
+    await expect(app.locator('.toast')).toHaveCount(0)
+    await expect(app).not.toHaveURL(originalUrl)
+    await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen' })).toBeVisible()
+    if (withImage) await expect(app.locator('.hero-img img')).toBeVisible()
+
+    // „Zurück“ führt in die Übersicht von „Weihnachten“, nicht zum Original (das dort fehlt)
+    await app.getByRole('button', { name: 'Zurück' }).click()
+    await expect(app.locator('.collection-switch')).toContainText('Weihnachten')
+    await expect(cards(app)).toHaveText([/Testbrötchen/])
+  })
 })
 
 test.describe('Darstellung', () => {
