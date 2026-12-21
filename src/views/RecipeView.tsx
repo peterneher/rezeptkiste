@@ -119,7 +119,7 @@ export function RecipeView({ id }: { id: string }) {
 
   /** in eine andere Sammlung kopieren; „Öffnen“ in der Meldung wechselt dorthin und zeigt die Kopie */
   const copyTo = async (c: Collection) => {
-    if (copying.current) return
+    if (copying.current) return toast(messages().recipe.copyRunning)
     copying.current = true
     const res = await copyRecipeTo(recipe.id, c.id).catch(() => undefined).finally(() => { copying.current = false })
     const m = messages()
@@ -130,9 +130,11 @@ export function RecipeView({ id }: { id: string }) {
         // inzwischen gelöscht (Kopie oder Sammlung): nichts tun
         if (!getState().data[c.id]?.recipes.some((r) => r.id === res.id)) return
         setActiveCollection(c.id)
-        // noch auf dem Original: ersetzen – „Zurück“ führte sonst zum Original, das in der neuen Sammlung fehlt
+        // noch auf dem Original (oder Kochmodus/Editor davon): ersetzen – „Zurück“ führte sonst zum Original,
+        // das in der neuen Sammlung fehlt
         const path = `/r/${res.id}`
-        if (location.hash === `#/r/${recipe.id}`) replace(path)
+        const orig = `#/r/${recipe.id}`
+        if (location.hash === orig || location.hash.startsWith(orig + '/')) replace(path)
         else go(path)
       },
     })

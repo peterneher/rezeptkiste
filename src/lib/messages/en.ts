@@ -249,6 +249,7 @@ export const en: Messages = {
     copiedTo: (name: string) => `Copied to “${name}”`,
     copiedWithoutImages: (name: string) => `Copied to “${name}” – not all images could be copied`,
     openCopy: 'Open',
+    copyRunning: 'Still copying …',
     edit: 'Edit',
     editAi: 'Change with AI',
     comingSoon: '(coming soon)',

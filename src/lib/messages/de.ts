@@ -259,6 +259,7 @@ export const de = {
     copiedTo: (name: string) => `In „${name}“ kopiert`,
     copiedWithoutImages: (name: string) => `In „${name}“ kopiert – nicht alle Bilder ließen sich mitkopieren`,
     openCopy: 'Öffnen',
+    copyRunning: 'Kopieren läuft noch …',
     edit: 'Bearbeiten',
     editAi: 'Mit KI ändern',
     comingSoon: '(nächster Schritt)',
