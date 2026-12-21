@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   addPlanEntry, clearFilters, copyRecipeTo, deleteImage, deleteRecipe, getState, isReadOnly, recipeById,
   saveRecipe, setActiveCollection, storeImage, toggleFilter, useStore,
@@ -36,6 +36,8 @@ export function RecipeView({ id }: { id: string }) {
   const [slide, setSlide] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  /** läuft gerade eine Kopie in eine andere Sammlung? (Bilder kopieren dauert – kein zweites Mal starten) */
+  const copying = useRef(false)
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -117,7 +119,9 @@ export function RecipeView({ id }: { id: string }) {
 
   /** in eine andere Sammlung kopieren; „Öffnen“ in der Meldung wechselt dorthin und zeigt die Kopie */
   const copyTo = async (c: Collection) => {
-    const res = await copyRecipeTo(recipe.id, c.id).catch(() => undefined)
+    if (copying.current) return
+    copying.current = true
+    const res = await copyRecipeTo(recipe.id, c.id).catch(() => undefined).finally(() => { copying.current = false })
     const m = messages()
     if (!res) return toast(m.common.copyFailed)
     toast(res.imagesFailed ? m.recipe.copiedWithoutImages(c.name) : m.recipe.copiedTo(c.name), {

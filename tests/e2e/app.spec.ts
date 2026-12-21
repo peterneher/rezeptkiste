@@ -634,6 +634,8 @@ test.describe('Sammlungen', () => {
     await app.getByRole('button', { name: 'Weitere Aktionen' }).click()
     await app.getByRole('button', { name: /Weihnachten kopieren/ }).click()
     await expect(app.getByText('In „Weihnachten“ kopiert')).toBeVisible()
+    // alle Bilder kamen mit – sonst hieße es „… nicht alle Bilder ließen sich mitkopieren“
+    await expect(app.locator('.toast')).not.toContainText('nicht alle Bilder')
     await app.locator('.toast').getByRole('button', { name: 'Öffnen' }).click()
     await expect(app.locator('.toast')).toHaveCount(0)
     await expect(app).not.toHaveURL(originalUrl)

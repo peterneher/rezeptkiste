@@ -1,5 +1,5 @@
 // App-Zustand ohne Browser: IndexedDB als Map, Abgleich und GitHub gemockt
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Recipe } from '../../src/lib/model.ts'
 import type { SyncInput, SyncResult } from '../../src/lib/sync/engine.ts'
 
@@ -166,14 +166,25 @@ describe('Bilder', () => {
 })
 
 describe('Rezept in andere Sammlung kopieren', () => {
-  // Bilder neu kodieren ohne Browser: jedes lesbare Bild wird zu „neu“
+  // Bilder neu kodieren ohne Browser: jedes lesbare Bild wird zu „neu“; `gate` hält das Kodieren bei Bedarf an
+  let gate: Promise<void> = Promise.resolve()
+  const doc = document as unknown as { createElement?: () => unknown }
   beforeAll(() => {
-    vi.stubGlobal('createImageBitmap', async () => ({ width: 10, height: 10, close: () => {} }))
-    ;(document as unknown as { createElement: () => unknown }).createElement = () => ({
+    vi.stubGlobal('createImageBitmap', async () => {
+      await gate
+      return { width: 10, height: 10, close: () => {} }
+    })
+    doc.createElement = () => ({
       getContext: () => ({ drawImage: () => {} }),
       toBlob: (done: (b: Blob) => void) => done(new Blob(['neu'], { type: 'image/jpeg' })),
     })
   })
+  // nicht in die folgenden Tests durchschlagen lassen
+  afterAll(() => {
+    delete (globalThis as { createImageBitmap?: unknown }).createImageBitmap
+    delete doc.createElement
+  })
+  const imageKeys = () => [...db.keys()].filter((k) => k.startsWith('img:'))
 
   const credit = { author: 'Anna', license: 'CC BY 4.0', url: 'https://example.org/bild' }
 
@@ -212,6 +223,32 @@ describe('Rezept in andere Sammlung kopieren', () => {
     S.addRecipes([recipe('r-gesperrt')])
     expect(await S.copyRecipeTo('r-gesperrt', 'c-gibt-es-nicht')).toBeUndefined()
     expect(await S.copyRecipeTo('r-fehlt', S.getState().defaultCollection)).toBeUndefined()
+  })
+
+  it('nicht in eine Nur-Ansehen-Sammlung – es entstehen auch keine Bildkopien', async () => {
+    const target = await S.connectCollection({ repo: 'familie/rezepte', token: 'tok', mode: 'read', name: 'Nur ansehen' })
+    db.set('img:c5', new Blob(['a']))
+    S.addRecipes([recipe('r-nur-ansehen', ['c5'])])
+    const before = imageKeys()
+    expect(await S.copyRecipeTo('r-nur-ansehen', target)).toBeUndefined()
+    expect(S.getState().data[target].recipes).toEqual([])
+    expect(imageKeys()).toEqual(before)
+    await S.removeCollection(target) // die Abgleich-Tests verbinden dasselbe Repo neu
+  })
+
+  it('Sammlung wird während des Kopierens entfernt: keine Kopie, die Bildkopien werden weggeräumt', async () => {
+    const target = S.addCollection('Gleich weg', '🗑️')
+    db.set('img:c6', new Blob(['a']))
+    S.addRecipes([recipe('r-weg', ['c6'])])
+    const before = imageKeys()
+    let open = () => {}
+    gate = new Promise((done) => { open = done })
+    const copying = S.copyRecipeTo('r-weg', target)
+    await S.removeCollection(target)
+    open()
+    gate = Promise.resolve()
+    expect(await copying).toBeUndefined()
+    await vi.waitFor(() => expect(imageKeys()).toEqual(before))
   })
 })
 
