@@ -374,6 +374,16 @@ test.describe('Rezept-Import', () => {
     const dialog = app.getByRole('dialog')
     const query = dialog.getByRole('searchbox', { name: 'Rezept im Web suchen' })
     await expect(query).toHaveValue('Linsencurry')
+    // Name nachträglich geändert: Suchfeld folgt, solange dort nichts selbst getippt wurde
+    await dialog.getByRole('button', { name: 'Schließen' }).click()
+    await app.getByLabel('Name').fill('Linsensuppe')
+    await app.getByRole('button', { name: 'Von Webseite importieren' }).click()
+    await expect(query).toHaveValue('Linsensuppe')
+    await query.fill('Linsencurry')
+    await dialog.getByRole('button', { name: 'Schließen' }).click()
+    await app.getByLabel('Name').fill('Dal')
+    await app.getByRole('button', { name: 'Von Webseite importieren' }).click()
+    await expect(query).toHaveValue('Linsencurry')
     await expect(dialog.getByLabel('Suchmaschine')).toHaveValue('ecosia')
     await dialog.getByLabel('Suchmaschine').selectOption('duckduckgo')
 

@@ -35,10 +35,12 @@ export function ImportSheet({ open, onClose, initialUrl = '', autoStart = false,
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const started = useRef(false)
-  const [query, setQuery] = useState(initialQuery)
+  const [query, setQuery] = useState('')
+  // selbst getippt? Sonst folgt das Suchfeld dem Namen im Formular (auch nach Schließen und Ändern)
+  const queryTouched = useRef(false)
   const [engine, setEngine] = useState<SearchEngine>(readSearchEngine)
-  // Name im Formular geändert, Suchfeld noch unberührt: beim Öffnen den aktuellen Namen vorschlagen
-  useEffect(() => { if (open) setQuery((q) => q || initialQuery) }, [open, initialQuery])
+  // beim Öffnen den aktuellen Namen vorschlagen, solange im Suchfeld nichts selbst getippt wurde
+  useEffect(() => { if (open && !queryTouched.current) setQuery(initialQuery) }, [open, initialQuery])
   // Ergebnisse eines Imports nur übernehmen, solange er der aktuelle ist und der Editor noch offen
   // (Editor verlassen, z.B. Zurück-Geste: laufender Import wird abgebrochen)
   const runs = useLatestRun()
@@ -115,7 +117,7 @@ export function ImportSheet({ open, onClose, initialUrl = '', autoStart = false,
           <form className="import-form web-search" role="search" onSubmit={(e) => { e.preventDefault(); search() }}>
             <div className="add-row">
               <input
-                type="search" enterKeyHint="search" value={query} onChange={(e) => setQuery(e.target.value)}
+                type="search" enterKeyHint="search" value={query} onChange={(e) => { queryTouched.current = true; setQuery(e.target.value) }}
                 placeholder={t.importRecipe.searchPlaceholder} aria-label={t.importRecipe.searchLabel} disabled={busy}
               />
               <button className="btn" type="submit" disabled={!query.trim() || busy}>
