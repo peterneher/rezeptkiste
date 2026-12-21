@@ -950,6 +950,9 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
 /* ---------- Rezept-Import ---------- */
 .import-form .add-row { padding: 0 0 8px; }
 .import-form .field-error { margin: 0 0 8px; }
+/* Websuche über dem Link-Feld */
+.web-search { margin-bottom: 14px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.web-search .chip-select { margin-bottom: 4px; }
 .editor-imports { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Rezept aus Foto oder Text */

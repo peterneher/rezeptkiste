@@ -675,6 +675,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
           initialUrl={shareUrl}
           autoStart={!!shareUrl}
           replaces={dirty}
+          initialQuery={draft.name.trim()}
           onImported={onImported}
         />
       )}

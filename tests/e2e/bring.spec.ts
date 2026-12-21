@@ -353,6 +353,72 @@ test.describe('Rezept-Import', () => {
     await expect(app.getByRole('link', { name: 'kochseite.example' })).toHaveAttribute('href', RECIPE_PAGE)
   })
 
+  test('im Web suchen (Suchmaschine wird gemerkt), Link einfügen und importieren', async ({ app }) => {
+    await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+    const opened: string[] = []
+    await app.context().route(/^https:\/\/(duckduckgo\.com|www\.ecosia\.org)\//, (route) => {
+      opened.push(route.request().url())
+      return route.fulfill({ contentType: 'text/html', body: '<p>Suchergebnisse</p>' })
+    })
+    // Zwischenablage simulieren: Lesen klappt nicht in jedem Test-Browser
+    await app.evaluate((text) => {
+      Object.defineProperty(navigator.clipboard, 'readText', { configurable: true, value: async () => text })
+    }, `Schau mal: ${RECIPE_PAGE}`)
+
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByLabel('Name').fill('Linsencurry')
+    await app.getByRole('button', { name: 'Von Webseite importieren' }).click()
+    const dialog = app.getByRole('dialog')
+    const query = dialog.getByRole('searchbox', { name: 'Rezept im Web suchen' })
+    await expect(query).toHaveValue('Linsencurry')
+    // Name nachträglich geändert: Suchfeld folgt, solange dort nichts selbst getippt wurde
+    await dialog.getByRole('button', { name: 'Schließen' }).click()
+    await app.getByLabel('Name').fill('Linsensuppe')
+    await app.getByRole('button', { name: 'Von Webseite importieren' }).click()
+    await expect(query).toHaveValue('Linsensuppe')
+    await query.fill('Linsencurry')
+    await dialog.getByRole('button', { name: 'Schließen' }).click()
+    await app.getByLabel('Name').fill('Dal')
+    await app.getByRole('button', { name: 'Von Webseite importieren' }).click()
+    await expect(query).toHaveValue('Linsencurry')
+    await expect(dialog.getByLabel('Suchmaschine')).toHaveValue('ecosia')
+    await dialog.getByLabel('Suchmaschine').selectOption('duckduckgo')
+
+    const popup = app.context().waitForEvent('page')
+    await query.press('Enter')
+    await (await popup).close()
+    expect(opened).toEqual(['https://duckduckgo.com/?q=Linsencurry%20Rezept'])
+    // Formular und Dialog bleiben offen
+    await expect(dialog).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Einfügen' }).click()
+    await expect(dialog.getByLabel('Adresse der Rezeptseite')).toHaveValue(RECIPE_PAGE)
+    await dialog.getByRole('button', { name: 'Importieren' }).click()
+    await expect(app.getByLabel('Name')).toHaveValue('Kartoffelsuppe')
+
+    // die Wahl der Suchmaschine bleibt auf dem Gerät
+    await app.reload()
+    await app.getByRole('button', { name: 'Von Webseite importieren' }).click()
+    await expect(app.getByRole('dialog').getByLabel('Suchmaschine')).toHaveValue('duckduckgo')
+  })
+
+  test('Einfügen ohne Link in der Zwischenablage: Hinweis', async ({ app }) => {
+    await mockWorker(app)
+    await setupOwnWorker(app)
+    await app.getByRole('button', { name: 'Zuhause' }).click()
+    await app.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, 'readText', { configurable: true, value: async () => 'nur Text' })
+    })
+    await app.getByRole('link', { name: /Rezepte/ }).click()
+    await app.getByRole('link', { name: 'Neues Rezept' }).click()
+    await app.getByRole('button', { name: 'Von Webseite importieren' }).click()
+    await app.getByRole('dialog').getByRole('button', { name: 'Einfügen' }).click()
+    await expect(app.locator('.toast')).toHaveText('In der Zwischenablage ist kein Link')
+  })
+
   test('per „Teilen“ geschickter Link wird gleich importiert', async ({ app }) => {
     await mockWorker(app)
     await setupOwnWorker(app)
