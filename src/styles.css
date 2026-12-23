@@ -432,6 +432,10 @@ button.chip:active { transform: scale(.96); }
 .row-body .card-meta { margin-top: 2px; }
 .row-tags { color: var(--ink-3); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
 
+/* Wandert eine Karte als Favorit nach vorn, würde der Browser ihr sonst hinterherscrollen (Scroll-Verankerung).
+   Nicht in „Nach Gruppen“: dort entsteht die Karte neu, und die Verankerung hält die Stelle. */
+.page > .gallery, .page > .recipe-list { overflow-anchor: none; }
+
 /* Favoriten-Stern: liegt neben dem Link (nicht darin), auf dem Bild bzw. am Zeilenende */
 .gallery > li, .recipe-list > li { position: relative; }
 .favorite-btn {
@@ -440,7 +444,7 @@ button.chip:active { transform: scale(.96); }
   border: 0; border-radius: 999px; color: var(--ink-2);
   background: color-mix(in srgb, var(--surface) 80%, transparent);
 }
-.favorite-btn[aria-pressed="true"] { color: var(--accent); }
+.favorite-btn[aria-pressed="true"] { color: var(--accent-text); }
 .favorite-btn[aria-pressed="true"] svg { fill: currentColor; }
 .size-s .favorite-btn { top: 4px; right: 4px; width: 34px; height: 34px; }
 .recipe-list .favorite-btn { top: 50%; right: 8px; transform: translateY(-50%); background: transparent; }

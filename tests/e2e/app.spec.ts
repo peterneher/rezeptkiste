@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { cards, expect, newLocalCollection, openRecipe, test } from './fixtures.ts'
+import { cards, expect, fixtureRecipes, newLocalCollection, openRecipe, seedFixture, test } from './fixtures.ts'
 
 /**
  * Wartet, bis die Zeilen im Wochenplan nach einem Ziehen an ihren Platz geglitten sind (FLIP-Animation).
@@ -116,13 +116,10 @@ test.describe('Suche, Filter, Sortierung', () => {
   test('Favoriten stehen immer vorn, auch nach Neustart', async ({ app }) => {
     const star = (name: string) => app.getByRole('button', { name: `Favorit: ${name}` })
     await expect(cards(app).first()).toContainText('Linsencurry')
-    await star('Testbrötchen').scrollIntoViewIfNeeded()
-    const y = await app.evaluate(() => window.scrollY)
     await star('Testbrötchen').click()
     await expect(star('Testbrötchen')).toHaveAttribute('aria-pressed', 'true')
-    // der Tipp auf den Stern öffnet das Rezept nicht, und die Seite springt nicht
+    // der Tipp auf den Stern öffnet das Rezept nicht
     await expect(cards(app).first()).toContainText('Testbrötchen')
-    expect(await app.evaluate(() => window.scrollY)).toBe(y)
     for (const sort of ['newest', 'time', 'difficulty', 'cooked', 'random']) {
       await app.locator('.chip-select select').selectOption(sort)
       await expect(cards(app).first()).toContainText('Testbrötchen')
@@ -137,6 +134,37 @@ test.describe('Suche, Filter, Sortierung', () => {
     await expect(app.locator('.row-card').first()).toContainText('Testbrötchen')
     await star('Testbrötchen').click()
     await expect(app.locator('.group-heading').first()).toHaveText('Brot & Brötchen 1')
+  })
+
+  test('Favorit markieren: lange Galerie springt nicht an den Anfang', async ({ blank }) => {
+    const [r] = fixtureRecipes()
+    await seedFixture(blank, Array.from({ length: 60 }, (_, i) => {
+      const n = String(i + 1).padStart(2, '0')
+      return { ...r, id: `r-${n}`, slug: `rezept-${n}`, name: `Rezept ${n}` }
+    }))
+    for (const view of ['Mittlere Kacheln', 'Liste']) {
+      await blank.getByRole('radio', { name: view }).click()
+      const star = blank.getByRole('button', { name: view === 'Liste' ? 'Favorit: Rezept 31' : 'Favorit: Rezept 30' })
+      await star.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      const y = await blank.evaluate(() => window.scrollY)
+      expect(y).toBeGreaterThan(500)
+      await star.click()
+      await expect(star).toHaveAttribute('aria-pressed', 'true')
+      // die Verankerung des Browsers greift erst beim nächsten Zeichnen
+      await blank.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res))))
+      expect(await blank.evaluate(() => window.scrollY)).toBe(y)
+    }
+  })
+
+  test('Favorit per Tastatur: Fokus bleibt auf dem Stern, auch beim Wechsel der Gruppe', async ({ app }) => {
+    await app.locator('.chip-select select').selectOption('group')
+    const star = app.getByRole('button', { name: 'Favorit: Sonntagsbraten' })
+    await star.focus()
+    for (const pressed of ['true', 'false']) {
+      await app.keyboard.press('Space')
+      await expect(star).toHaveAttribute('aria-pressed', pressed)
+      await expect(star).toBeFocused()
+    }
   })
 
   test('Nach Gruppen: Überschriften je Gruppe, Sortierung bleibt nach Neustart, Filter nicht', async ({ app }) => {

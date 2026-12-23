@@ -17,15 +17,15 @@ export const fixtureRepoFiles = () =>
 export const inviteCode = (gh: MockGitHub, mode: 'write' | 'read' = 'write') =>
   encodeInvite({ repo: gh.repo, token: mode === 'write' ? gh.token : gh.readToken, mode, name: 'Familie', icon: '🏠' })
 
-/** Speicher der App direkt befüllen: Sammlung „Privat“ mit den 4 Testrezepten */
-export async function seedFixture(page: Page) {
+/** Speicher der App direkt befüllen: Sammlung „Privat“, normalerweise mit den 4 Testrezepten */
+export async function seedFixture(page: Page, recipes = fixtureRecipes()) {
   const state = {
     version: 1,
     view: 'm',
     collections: [{ id: 'privat', name: 'Privat', icon: '🔒', categories: ['Kochen & Braten', 'Backen & Süßspeisen', 'Saucen & Dips', 'Snacks'] }],
     defaultCollection: 'privat',
     active: 'privat',
-    data: { privat: { recipes: fixtureRecipes(), plan: {}, shopping: [] } },
+    data: { privat: { recipes, plan: {}, shopping: [] } },
   }
   await page.goto('#/')
   await page.evaluate(async (st) => {
@@ -45,7 +45,7 @@ export async function seedFixture(page: Page) {
     db.close()
   }, state)
   await page.reload()
-  await expect(page.locator('.gallery .card')).toHaveCount(4)
+  await expect(page.locator('.gallery .card')).toHaveCount(recipes.length)
 }
 
 /**
