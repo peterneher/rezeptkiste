@@ -6,6 +6,7 @@ import { formatClock, type Duration } from '../lib/durations.ts'
 import {
   addTime, isDone, isPaused, pauseTimer, remainingMs, removeTimer, resumeTimer, sortTimers, startTimer, stepNo, useTimers, type Timer,
 } from '../lib/timers.ts'
+import { lastCookPath } from '../lib/cook.ts'
 import { go } from '../lib/router.ts'
 import { useT, type Messages } from '../lib/i18n.ts'
 import { Chip, Icon, Sheet, Stepper } from './ui.tsx'
@@ -165,7 +166,7 @@ export function TimerHint({ recipeId }: { recipeId: string }) {
   const mine = sortTimers(timers.filter((x) => x.recipeId === recipeId), now)
   if (!mine.length) return null
   return (
-    <button type="button" className={`timer-hint${isDone(mine[0], now) ? ' is-done' : ''}`} onClick={() => go(`/r/${recipeId}/kochen`)}>
+    <button type="button" className={`timer-hint${isDone(mine[0], now) ? ' is-done' : ''}`} onClick={() => go(lastCookPath(recipeId))}>
       <Icon name="clock" size={18} /> {t.cook.running(mine.length)} · {timeText(t, mine[0], now)}
     </button>
   )

@@ -176,6 +176,54 @@ test.describe('Rezept', () => {
     await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen' })).toBeVisible()
   })
 
+  test('Abschnitte einzeln abspielen, jeder merkt sich seinen Schritt', async ({ app }) => {
+    // nur ein Abschnitt: kein eigener Knopf
+    await openRecipe(app, 'Schnelles Pesto')
+    await expect(app.getByRole('button', { name: /^Nur „/ })).toHaveCount(0)
+    await app.goBack()
+
+    await openRecipe(app, 'Testbrötchen')
+    const play = app.getByRole('button', { name: /^Nur „/ })
+    const weiter = app.getByRole('button', { name: /Weiter/ })
+    const no = app.locator('.cook-step-no')
+    const exit = app.getByRole('button', { name: 'Kochmodus beenden' })
+    const count = await play.count()
+    expect(count).toBeGreaterThan(1)
+
+    // letzter Abschnitt: endet mit Schritt 4 des Rezepts; Timer heißt nach dessen Nummer
+    await play.last().click()
+    const n = Number((await no.textContent())!.match(/ · 1 von (\d+)$/)![1])
+    expect(n).toBeLessThan(4)
+    for (let i = 1; i < n; i++) await weiter.click()
+    await expect(no).toHaveText(`Schritt 4 · ${n} von ${n}`)
+    await app.getByRole('button', { name: 'Timer starten: 20 Minuten' }).click()
+    await expect(app.getByRole('list', { name: 'Timer' }).getByRole('listitem')).toHaveText([/Schritt 4$/])
+    await exit.click()
+
+    // Hinweis im Rezept führt zurück in den Abschnitt
+    await app.getByRole('button', { name: /1 Timer läuft/ }).click()
+    await expect(no).toHaveText(`Schritt 4 · ${n} von ${n}`)
+    await exit.click()
+
+    // anderer Abschnitt beginnt vorn; „Zum Schritt“ des Timers wechselt ins ganze Rezept
+    await app.getByRole('button', { name: 'Nur „Vorteig“ abspielen' }).click()
+    await expect(no).toHaveText(/^Schritt 1 · 1 von /)
+    await app.getByRole('button', { name: 'Timer', exact: true }).click()
+    await app.getByRole('dialog', { name: 'Timer' }).getByRole('button', { name: 'Zum Schritt' }).click()
+    await expect(no).toHaveText('Schritt 4 von 4')
+    await exit.click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen' })).toBeVisible()
+
+    // Abschluss des Abschnitts
+    await play.last().click()
+    await expect(no).toHaveText(`Schritt 4 · ${n} von ${n}`)
+    await weiter.click()
+    await expect(app.getByText(/^Abschnitt „.+“ ist fertig\.$/)).toBeVisible()
+    await app.getByRole('button', { name: 'Fertig' }).click()
+    await play.last().click()
+    await expect(no).toHaveText(new RegExp(` · 1 von ${n}$`))
+  })
+
   test('Timer im Kochmodus: aus Zeitangaben starten, anhalten, Alarm ausschalten', async ({ app }) => {
     // simulierte Uhr, damit niemand 20 Minuten wartet; Neuladen, damit die App sie von Anfang an nutzt.
     // Zwischen den Sprüngen läuft sie in Echtzeit weiter – Sekunden daher mit etwas Spielraum prüfen.

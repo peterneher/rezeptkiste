@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { markCooked, recipeById, useStore } from '../lib/store.ts'
 import { scaleFactor } from '../lib/scale.ts'
-import { back, go } from '../lib/router.ts'
+import { canCookSection, cookPath, cookSteps, forgetStep, rememberedStep, rememberStep } from '../lib/cook.ts'
+import { back, go, replace } from '../lib/router.ts'
 import { Icon, Sheet } from '../components/ui.tsx'
 import { IngredientList } from '../components/ingredients.tsx'
 import { servingsFor } from '../lib/servings.ts'
@@ -9,23 +10,17 @@ import { useT } from '../lib/i18n.ts'
 import { splitDurations } from '../lib/durations.ts'
 import { TimeChip, TimerBar, TimerSheet } from '../components/timers.tsx'
 
-/** zuletzt gezeigter Schritt pro Rezept – wer den Kochmodus kurz verlässt, landet wieder dort.
- *  Gilt nur einige Stunden: Wer das Rezept ein andermal kocht, beginnt wieder vorn. */
-const stepMemory = new Map<string, { step: number; at: number }>()
-const STEP_MEMORY_MS = 4 * 3600_000
-const rememberedStep = (id: string) => {
-  const m = stepMemory.get(id)
-  return m && Date.now() - m.at < STEP_MEMORY_MS ? m.step : 0
-}
-
-export function CookMode({ id }: { id: string }) {
+/** section: nur diesen Abschnitt der Zubereitung kochen (Stelle in recipe.steps), sonst das ganze Rezept */
+export function CookMode({ id, section: wanted }: { id: string; section?: number }) {
   const t = useT()
   const stored = useStore((s) => recipeById(s, id))
   // Wird das Rezept während des Kochens per Abgleich gelöscht, weiter den letzten Stand zeigen
   const lastSeen = useRef(stored)
   if (stored) lastSeen.current = stored
   const recipe = stored ?? lastSeen.current
-  const [shown, setShown] = useState(() => rememberedStep(id))
+  // Abschnitt gibt es nicht (mehr), z. B. nach einem Abgleich: das ganze Rezept kochen
+  const section = recipe && wanted !== undefined && canCookSection(recipe, wanted) ? wanted : undefined
+  const [shown, setShown] = useState(() => rememberedStep(id, section))
   const [ingOpen, setIngOpen] = useState(false)
   const [timersOpen, setTimersOpen] = useState(false)
   const touchX = useRef<number | null>(null)
@@ -52,7 +47,10 @@ export function CookMode({ id }: { id: string }) {
   }, [])
 
   useEffect(() => {
-    if (recipe) markCooked(recipe.id)
+    if (!recipe) return
+    markCooked(recipe.id)
+    // auch ohne Blättern merken, damit der Timer-Hinweis im Rezept hierher zurückführt
+    rememberStep(id, section, shown)
     // nur beim Öffnen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
@@ -62,7 +60,7 @@ export function CookMode({ id }: { id: string }) {
     return null
   }
 
-  const steps = recipe.steps.flatMap((s) => s.steps.map((text) => ({ title: s.title, text })))
+  const steps = cookSteps(recipe, section)
   const total = steps.length + 1 // + Abschluss
   const servings = servingsFor(id, recipe)
   const factor = scaleFactor(recipe.servings.amount, servings)
@@ -71,13 +69,20 @@ export function CookMode({ id }: { id: string }) {
   const show = (n: number) => {
     const next = Math.max(0, Math.min(total - 1, n))
     // den Abschluss nicht merken: wer dort aussteigt, beginnt beim nächsten Mal vorn
-    if (next < steps.length) stepMemory.set(id, { step: next, at: Date.now() })
-    else stepMemory.delete(id)
+    if (next < steps.length) rememberStep(id, section, next)
+    else forgetStep(id, section)
     setShown(next)
   }
   const prev = () => show(i - 1)
   const next = () => show(i + 1)
   const step = steps[i]
+  /** zum Schritt eines Timers (Stelle im ganzen Rezept); liegt er in einem anderen Abschnitt, weiter im ganzen Rezept */
+  const jump = (index: number) => {
+    const own = section === undefined ? index : steps.findIndex((s) => s.index === index)
+    if (own >= 0) return show(own)
+    rememberStep(id, undefined, index)
+    replace(cookPath(id))
+  }
   // Zeitangaben im Schritt; bei mehreren bekommen die Timer Buchstaben („Schritt 3a“, „3b“), damit sie verschieden heißen
   const parts = step ? splitDurations(step.text) : []
   const times = parts.filter((p) => typeof p !== 'string')
@@ -109,21 +114,21 @@ export function CookMode({ id }: { id: string }) {
       <main className="cook-body" aria-live="polite">
         {step ? (
           <>
-            <div className="cook-step-no">{t.cook.step(i + 1, steps.length)}</div>
+            <div className="cook-step-no">{section === undefined ? t.cook.step(i + 1, steps.length) : t.cook.sectionStep(step.index + 1, i + 1, steps.length)}</div>
             {step.title && <div className="cook-section">{step.title}</div>}
             <p className="cook-text">
               {parts.map((part, k) => typeof part === 'string' ? part : (
-                <TimeChip key={k} duration={part} recipeId={recipe.id} recipeName={recipe.name} step={i}
+                <TimeChip key={k} duration={part} recipeId={recipe.id} recipeName={recipe.name} step={step.index}
                   part={times.length > 1 ? times.indexOf(part) : undefined} onOpen={() => setTimersOpen(true)} />
               ))}
             </p>
           </>
         ) : (
           <div className="cook-done">
-            <div className="cook-done-icon">🍽️</div>
-            <p className="cook-text">{t.cook.enjoy}</p>
+            <div className="cook-done-icon">{section === undefined ? '🍽️' : '✅'}</div>
+            <p className="cook-text">{section === undefined ? t.cook.enjoy : t.cook.sectionDone(recipe.steps[section].title)}</p>
             <button className="btn primary" onClick={() => {
-              stepMemory.delete(id)
+              forgetStep(id, section)
               back(`/r/${id}`)
             }}>{t.cook.done}</button>
           </div>
@@ -136,7 +141,7 @@ export function CookMode({ id }: { id: string }) {
       </footer>
 
       <TimerSheet open={timersOpen} onClose={() => setTimersOpen(false)} recipeId={recipe.id} recipeName={recipe.name}
-        onJump={show} />
+        onJump={jump} />
       <Sheet open={ingOpen} onClose={() => setIngOpen(false)} title={`${t.recipe.ingredients} · ${servings} ${recipe.servings.unit}`}>
         <IngredientList recipe={recipe} factor={factor} />
       </Sheet>

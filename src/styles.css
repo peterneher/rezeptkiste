@@ -493,6 +493,10 @@ button.chip:active { transform: scale(.96); }
   color: var(--accent-text); margin: 16px 0 6px;
 }
 
+.step-section-head { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; }
+.step-section-head .section-title { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.section-play { background: var(--accent-soft); color: var(--accent-text); }
+
 .stepper { display: inline-flex; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; }
 .stepper button { width: 38px; height: 36px; border: 0; background: none; display: grid; place-items: center; color: var(--ink); }
 .stepper button:disabled { opacity: .3; }
@@ -1036,7 +1040,7 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
   body, body.no-scroll { overflow: visible !important; background: #fff; }
   .app { min-height: 0; }
   .app.has-tabbar { padding-bottom: 0; }
-  .tabbar, .toast-wrap, .sheet-backdrop, .hero-bar, .actions, .timer-hint, .timer-alert, .ing-shop, .stepper button, .hint .link { display: none !important; }
+  .tabbar, .toast-wrap, .sheet-backdrop, .hero-bar, .actions, .timer-hint, .timer-alert, .ing-shop, .section-play, .stepper button, .hint .link { display: none !important; }
   .recipe-page { max-width: none; }
   .hero-img { aspect-ratio: auto; height: 7cm; max-height: none; border-radius: 10px; }
   .hero-img:not(:has(img)) { display: none; }
@@ -1044,7 +1048,7 @@ button.sync-badge.warn { margin: -2px var(--gutter) 4px; }
   .recipe { margin-top: 0; padding: 14px 0 0; border-radius: 0; }
   .stepper { border: 0; background: none; }
   .block { margin-top: 18px; }
-  .block h2, .section-title { break-after: avoid; }
+  .block h2, .section-title, .step-section-head { break-after: avoid; }
   .ingredients li, .steps li, .nutrition, .tips p { break-inside: avoid; }
   .steps li::before { top: 0; } /* sonst ragt die Nummer über einen Seitenumbruch */
   .source a::after { content: ' (' attr(href) ')'; font-size: .85em; word-break: break-all; }
