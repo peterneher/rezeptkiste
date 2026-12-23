@@ -276,6 +276,7 @@ test.describe('Rezept bearbeiten', () => {
 test.describe('Als Kopie speichern', () => {
   test('Änderungen als neues Rezept, das Original bleibt unverändert', async ({ app }) => {
     const before = await cards(app).count()
+    await app.getByRole('button', { name: 'Favorit: Testbrötchen' }).click()
     await openEditor(app, 'Testbrötchen')
     await expect(app.getByRole('button', { name: 'Als Kopie' })).toHaveAttribute('title', /Original bleibt unverändert/)
     await app.getByLabel('Beschreibung').fill('Mit Dinkel statt Weizen.')
@@ -299,6 +300,8 @@ test.describe('Als Kopie speichern', () => {
 
     await app.getByRole('link', { name: /Rezepte/ }).click()
     await expect(cards(app)).toHaveCount(before + 2)
+    // nur das Original ist Favorit, die Kopien nicht
+    await expect(app.locator('.favorite-btn[aria-pressed="true"]')).toHaveAccessibleName('Favorit: Testbrötchen')
   })
 
   test('neues Rezept: kein „Als Kopie“; ungültiges Formular wird nicht kopiert', async ({ app }) => {

@@ -234,6 +234,17 @@ describe('Rezept in andere Sammlung kopieren', () => {
     expect(await S.copyRecipeTo('r-fehlt', S.getState().defaultCollection)).toBeUndefined()
   })
 
+  it('Favoriten gehen auch in einer Nur-Ansehen-Sammlung', async () => {
+    const active = S.getState().active
+    sync.run = (input) => ({ ...noChange(input), data: { ...input.data, recipes: [recipe('r-nur-lesen')] } })
+    const target = await S.connectCollection({ repo: 'familie/rezepte', token: 'tok', mode: 'read', name: 'Nur ansehen' })
+    S.setActiveCollection(target)
+    S.toggleFavorite('r-nur-lesen')
+    expect(S.recipeById(S.getState(), 'r-nur-lesen')?.favorite).toBe(true)
+    S.setActiveCollection(active)
+    await S.removeCollection(target) // die Abgleich-Tests verbinden dasselbe Repo neu
+  })
+
   it('nicht in eine Nur-Ansehen-Sammlung – es entstehen auch keine Bildkopien', async () => {
     const target = await S.connectCollection({ repo: 'familie/rezepte', token: 'tok', mode: 'read', name: 'Nur ansehen' })
     db.set('img:c5', new Blob(['a']))

@@ -1,4 +1,5 @@
-import { memo, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { memo, useLayoutEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import {
   activeCollection, activeData, addRecipes, clearFilters, filterCount, isReadOnly, removeFilter, setActiveCollection,
   setSearch, setSort, setView, toggleFavorite, toggleFilter, useStore, type SortKey, type ViewMode,
@@ -191,17 +192,24 @@ function RecipeItems({ recipes, view }: { recipes: Recipe[]; view: ViewMode }) {
   )
 }
 
-// Karten und Zeilen nur neu zeichnen, wenn sich das Rezept (oder die Sprache) ändert – nicht bei jedem Tastendruck
-// in der Suche: Rezepte werden nie verändert, nur ersetzt, ein unverändertes behält also sein Objekt.
-
 function FavoriteButton({ recipe: r }: { recipe: Recipe }) {
   const t = useT()
+  const id = `favorite-${r.id}`
+  const toggle = (e: MouseEvent<HTMLButtonElement>) => {
+    const focused = document.activeElement === e.currentTarget
+    flushSync(() => toggleFavorite(r.id))
+    // „Nach Gruppen“: Beim Wechsel der Gruppe entsteht die Karte neu – der Fokus (Tastatur, Screenreader) zieht mit um
+    if (focused) document.getElementById(id)?.focus({ preventScroll: true })
+  }
   return (
-    <button className="favorite-btn" aria-pressed={!!r.favorite} aria-label={t.gallery.favorite(r.name)} onClick={() => toggleFavorite(r.id)}>
+    <button id={id} className="favorite-btn" aria-pressed={!!r.favorite} aria-label={t.gallery.favorite(r.name)} onClick={toggle}>
       <Icon name="star" size={20} />
     </button>
   )
 }
+
+// Karten und Zeilen nur neu zeichnen, wenn sich das Rezept (oder die Sprache) ändert – nicht bei jedem Tastendruck
+// in der Suche: Rezepte werden nie verändert, nur ersetzt, ein unverändertes behält also sein Objekt.
 
 const RecipeCard = memo(function RecipeCard({ recipe: r }: { recipe: Recipe }) {
   const t = useT()
