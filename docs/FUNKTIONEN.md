@@ -31,6 +31,9 @@ Rezeptkiste ist eine Rezept-App für die Familie. Sie läuft als Web-App (PWA) a
 - **Textsuche** in Name, Beschreibung, Zutaten und Tags.
 - **Sortierung:** A–Z, nach Gruppen, neueste, kürzeste Zeit, Schwierigkeit, zuletzt gekocht, „Überrasch mich“ (zufällig).
   Die App merkt sich die zuletzt gewählte Sortierung auch über einen Neustart hinweg; Suche und Filter starten dagegen immer leer.
+- **Favoriten:** Der Stern auf jeder Kachel bzw. Zeile der Galerie markiert ein Rezept als Favorit. Favoriten stehen immer ganz vorn,
+  egal welche Sortierung gewählt ist; bei „Nach Gruppen“ unter der eigenen Überschrift „Favoriten“. Suche und Filter gelten auch für sie.
+  Favoriten sind persönlich: Sie bleiben auf dem Gerät, werden nicht abgeglichen und gehen auch in Sammlungen, die man nur ansehen kann.
 - **Nach Gruppen:** Ähnliche Gerichte stehen unter einer gemeinsamen Überschrift (z. B. „Pasta · 12“), innerhalb einer Gruppe A–Z.
   Die Gruppe wird automatisch erkannt, es muss nichts gepflegt werden:
   - Gruppen: Pasta, Reis & Risotto, Kartoffeln & Knödel, Suppen & Eintöpfe, Salate & Bowls, Currys, Fleisch, Fisch & Meeresfrüchte,

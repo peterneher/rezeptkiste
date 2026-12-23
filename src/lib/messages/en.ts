@@ -198,6 +198,8 @@ export const en: Messages = {
     clearSearch: 'Clear search',
     filter: 'Filter',
     sortAria: 'Sort order',
+    favorites: 'Favourites',
+    favorite: (name: string) => `Favourite: ${name}`,
     upTo: (what: string) => `up to ${what}`,
     without: (what: string) => `no ${what}`,
     noRecipes: 'No recipes yet',

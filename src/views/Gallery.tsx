@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   activeCollection, activeData, addRecipes, clearFilters, filterCount, isReadOnly, removeFilter, setActiveCollection,
-  setSearch, setSort, setView, toggleFilter, useStore, type SortKey, type ViewMode,
+  setSearch, setSort, setView, toggleFavorite, toggleFilter, useStore, type SortKey, type ViewMode,
 } from '../lib/store.ts'
 import { matches, sortRecipes, SORT_KEYS, tagCounts } from '../lib/query.ts'
 import { allergenLabel, ALLERGEN_LABELS, DIET_LABELS, dietLabel, difficultyLabel, formatTime } from '../lib/labels.ts'
@@ -51,10 +51,14 @@ export function Gallery() {
     [recipes, filters, search, sort, seed],
   )
   // t wechselt mit der Sprache – dann ändern sich Gruppennamen und ihre Reihenfolge
-  const groups = useMemo(
-    () => (sort === 'group' ? groupRecipes(shown, (k) => t.labels.groups[k], locale()) : undefined),
-    [shown, sort, t],
-  )
+  // Favoriten bilden eine eigene Gruppe ganz vorn
+  const groups = useMemo(() => {
+    if (sort !== 'group') return undefined
+    const favorites = shown.filter((r) => r.favorite)
+    const rest = groupRecipes(shown.filter((r) => !r.favorite), (k) => t.labels.groups[k], locale())
+      .map((g) => ({ ...g, label: t.labels.groups[g.key] }))
+    return favorites.length ? [{ key: 'favorites', label: t.gallery.favorites, recipes: favorites }, ...rest] : rest
+  }, [shown, sort, t])
   const tags = useMemo(() => tagCounts(recipes), [recipes])
   const count = filterCount(filters)
 
@@ -135,7 +139,7 @@ export function Gallery() {
             groups.map((g) => (
               <section key={g.key} className="recipe-group" aria-labelledby={`group-${g.key}`}>
                 <h2 id={`group-${g.key}`} className="group-heading">
-                  {t.labels.groups[g.key]} <span className="group-count">{g.recipes.length}</span>
+                  {g.label} <span className="group-count">{g.recipes.length}</span>
                 </h2>
                 <RecipeItems recipes={g.recipes} view={view} />
               </section>
@@ -190,6 +194,15 @@ function RecipeItems({ recipes, view }: { recipes: Recipe[]; view: ViewMode }) {
 // Karten und Zeilen nur neu zeichnen, wenn sich das Rezept (oder die Sprache) ändert – nicht bei jedem Tastendruck
 // in der Suche: Rezepte werden nie verändert, nur ersetzt, ein unverändertes behält also sein Objekt.
 
+function FavoriteButton({ recipe: r }: { recipe: Recipe }) {
+  const t = useT()
+  return (
+    <button className="favorite-btn" aria-pressed={!!r.favorite} aria-label={t.gallery.favorite(r.name)} onClick={() => toggleFavorite(r.id)}>
+      <Icon name="star" size={20} />
+    </button>
+  )
+}
+
 const RecipeCard = memo(function RecipeCard({ recipe: r }: { recipe: Recipe }) {
   const t = useT()
   return (
@@ -208,6 +221,7 @@ const RecipeCard = memo(function RecipeCard({ recipe: r }: { recipe: Recipe }) {
           </div>
         </div>
       </a>
+      <FavoriteButton recipe={r} />
     </li>
   )
 })
@@ -228,6 +242,7 @@ const RecipeRow = memo(function RecipeRow({ recipe: r }: { recipe: Recipe }) {
           {r.tags.length > 0 && <div className="row-tags">{r.tags.slice(0, 4).join(' · ')}</div>}
         </div>
       </a>
+      <FavoriteButton recipe={r} />
     </li>
   )
 })

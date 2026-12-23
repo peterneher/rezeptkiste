@@ -78,6 +78,7 @@ function hash(s: string) {
 
 const last = (v: number | undefined) => v ?? Number.POSITIVE_INFINITY
 
+/** Rezepte sortieren; Favoriten stehen bei jeder Sortierung vorn (untereinander in derselben Reihenfolge) */
 export function sortRecipes(list: Recipe[], sort: SortKey, seed: number) {
   const byName = (a: Recipe, b: Recipe) => a.name.localeCompare(b.name, 'de')
   const cmp: Record<SortKey, (a: Recipe, b: Recipe) => number> = {
@@ -90,7 +91,7 @@ export function sortRecipes(list: Recipe[], sort: SortKey, seed: number) {
     cooked: (a, b) => (b.lastCooked ?? '').localeCompare(a.lastCooked ?? '') || byName(a, b),
     random: (a, b) => hash(a.id + seed) - hash(b.id + seed),
   }
-  return [...list].sort(cmp[sort])
+  return [...list].sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || cmp[sort](a, b))
 }
 
 /** alle Tags einer Rezeptliste, nach Häufigkeit */

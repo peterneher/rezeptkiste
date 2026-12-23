@@ -208,6 +208,8 @@ export const de = {
     clearSearch: 'Suche leeren',
     filter: 'Filter',
     sortAria: 'Sortierung',
+    favorites: 'Favoriten',
+    favorite: (name: string) => `Favorit: ${name}`,
     upTo: (what: string) => `bis ${what}`,
     without: (what: string) => `ohne ${what}`,
     noRecipes: 'Noch keine Rezepte',

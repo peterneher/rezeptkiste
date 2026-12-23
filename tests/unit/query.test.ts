@@ -50,6 +50,13 @@ describe('Sortierung', () => {
   it('Neueste', () => expect(order('newest')[0]).toBe('Schnelles Pesto'))
   it('Schnellste', () => expect(order('time')).toEqual(['Schnelles Pesto', 'Linsencurry', 'Sonntagsbraten', 'Testbrötchen']))
   it('Einfachste', () => expect(order('difficulty')[0]).toBe('Schnelles Pesto'))
+  it('Favoriten stehen bei jeder Sortierung vorn, untereinander sortiert', () => {
+    const list = recipes.map((r) => (['Testbrötchen', 'Sonntagsbraten'].includes(r.name) ? { ...r, favorite: true } : r))
+    for (const k of SORT_KEYS) {
+      expect(sortRecipes(list, k, 0.5).map((r) => !!r.favorite)).toEqual([true, true, false, false])
+    }
+    expect(sortRecipes(list, 'name', 0.5).map((r) => r.name)).toEqual(['Sonntagsbraten', 'Testbrötchen', 'Linsencurry', 'Schnelles Pesto'])
+  })
   it('Zufall ist stabil pro Seed', () => {
     expect(sortRecipes(recipes, 'random', 0.1)).toEqual(sortRecipes(recipes, 'random', 0.1))
   })
