@@ -13,6 +13,7 @@ import { InvitePage } from './views/InvitePage.tsx'
 import { BringInvitePage } from './components/bring.tsx'
 import { TimerAlert } from './components/timers.tsx'
 import { useT, type Messages } from './lib/i18n.ts'
+import { sectionFromRoute } from './lib/cook.ts'
 import { shareUrlFromRoute } from './lib/recipeImport.ts'
 
 const TABS: { path: string; label: keyof Messages['nav']; icon: IconName; match: (p: string[]) => boolean }[] = [
@@ -41,7 +42,7 @@ export function App() {
   const tabbar = !cooking && !editing
   let page
   if (route[0] === 'r' && route[1]) {
-    page = cooking ? <CookMode id={route[1]} /> : editing ? <RecipeEditor key={route[1]} id={route[1]} /> : <RecipeView key={route[1]} id={route[1]} />
+    page = cooking ? <CookMode key={route.slice(1).join('/')} id={route[1]} section={sectionFromRoute(route[3])} /> : editing ? <RecipeEditor key={route[1]} id={route[1]} /> : <RecipeView key={route[1]} id={route[1]} />
   }
   else if (route[0] === 'neu') {
     // #/neu/import/<Adresse, kodiert>: per „Teilen“ geschickter Link – gleich importieren.

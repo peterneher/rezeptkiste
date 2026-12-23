@@ -246,6 +246,7 @@ export const de = {
     moreActions: 'Weitere Aktionen',
     kcalPerServing: (n: number) => `${n} kcal/Portion`,
     cook: 'Kochen',
+    playSection: (title: string) => `Nur „${title}“ abspielen`,
     shop: 'Einkaufen',
     plan: 'Planen',
     ingredients: 'Zutaten',
@@ -281,6 +282,9 @@ export const de = {
   cook: {
     exit: 'Kochmodus beenden',
     step: (i: number, n: number) => `Schritt ${i} von ${n}`,
+    /** Kochmodus nur für einen Abschnitt: Nummer im Rezept, Stelle im Abschnitt */
+    sectionStep: (no: number, i: number, n: number) => `Schritt ${no} · ${i} von ${n}`,
+    sectionDone: (title: string) => `Abschnitt „${title}“ ist fertig.`,
     enjoy: 'Guten Appetit!',
     done: 'Fertig',
     next: 'Weiter',

@@ -202,6 +202,69 @@ test.describe('Rezept', () => {
     await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen' })).toBeVisible()
   })
 
+  test('Abschnitte einzeln abspielen, jeder merkt sich seinen Schritt', async ({ app }) => {
+    // nur ein Abschnitt: kein eigener Knopf
+    await openRecipe(app, 'Schnelles Pesto')
+    await expect(app.getByRole('button', { name: /^Nur „/ })).toHaveCount(0)
+    await app.goBack()
+
+    await openRecipe(app, 'Testbrötchen')
+    const play = (title: string) => app.getByRole('button', { name: `Nur „${title}“ abspielen` })
+    const weiter = app.getByRole('button', { name: /Weiter/ })
+    const no = app.locator('.cook-step-no')
+    const exit = app.getByRole('button', { name: 'Kochmodus beenden' })
+    const scrollY = () => app.evaluate(() => window.scrollY)
+
+    await play('Hauptteig').scrollIntoViewIfNeeded()
+    const y = await scrollY()
+    expect(y).toBeGreaterThan(0)
+    await play('Hauptteig').click()
+    await expect(no).toHaveText('Schritt 2 · 1 von 2')
+    await weiter.click()
+    await expect(no).toHaveText('Schritt 3 · 2 von 2')
+    await exit.click()
+    // zurück an der Stelle im Rezept, an der der Abschnitt gestartet wurde
+    await expect(play('Vorteig')).toBeVisible()
+    await expect.poll(async () => Math.abs((await scrollY()) - y)).toBeLessThan(150)
+
+    // anderer Abschnitt beginnt vorn, der erste bleibt bei seinem Schritt
+    await play('Vorteig').click()
+    await expect(no).toHaveText('Schritt 1 · 1 von 1')
+    await exit.click()
+    await play('Hauptteig').click()
+    await expect(no).toHaveText('Schritt 3 · 2 von 2')
+
+    // nach „Fertig“ beginnt der Abschnitt wieder vorn
+    await weiter.click()
+    await expect(app.getByText('Abschnitt „Hauptteig“ ist fertig.')).toBeVisible()
+    await app.getByRole('button', { name: 'Fertig' }).click()
+    await play('Hauptteig').click()
+    await expect(no).toHaveText('Schritt 2 · 1 von 2')
+    await exit.click()
+
+    // Timer heißt nach der Nummer im Rezept; der Hinweis führt zurück in den Abschnitt
+    await play('Backen').click()
+    await app.getByRole('button', { name: 'Timer starten: 20 Minuten' }).click()
+    await expect(app.getByRole('list', { name: 'Timer' }).getByRole('listitem')).toHaveText([/Schritt 4$/])
+    await exit.click()
+    await app.getByRole('button', { name: /1 Timer läuft/ }).click()
+    await expect(no).toHaveText('Schritt 4 · 1 von 1')
+    await exit.click()
+
+    // „Zum Schritt“ aus einem anderen Abschnitt wechselt ins ganze Rezept
+    await play('Vorteig').click()
+    await app.getByRole('button', { name: 'Timer', exact: true }).click()
+    await app.getByRole('dialog', { name: 'Timer' }).getByRole('button', { name: 'Zum Schritt' }).click()
+    await expect(no).toHaveText('Schritt 4 von 4')
+    await exit.click()
+    await expect(app.getByRole('heading', { level: 1, name: 'Testbrötchen' })).toBeVisible()
+
+    // neu geöffnet beginnt das Rezept oben
+    await app.goBack()
+    await openRecipe(app, 'Testbrötchen')
+    await expect.poll(scrollY).toBe(0)
+  })
+
   test('Timer im Kochmodus: aus Zeitangaben starten, anhalten, Alarm ausschalten', async ({ app }) => {
     // simulierte Uhr, damit niemand 20 Minuten wartet; Neuladen, damit die App sie von Anfang an nutzt.
     // Zwischen den Sprüngen läuft sie in Echtzeit weiter – Sekunden daher mit etwas Spielraum prüfen.

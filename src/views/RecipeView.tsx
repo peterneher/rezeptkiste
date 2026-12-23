@@ -19,9 +19,13 @@ import { RecipeExportSheet } from '../components/export.tsx'
 import { IngredientList } from '../components/ingredients.tsx'
 import { usePhotoInputs } from '../components/photoInputs.tsx'
 import { dayLabel, isoDate, weekDays, weekdayShort } from '../lib/dates.ts'
+import { canCookSection, cookPath } from '../lib/cook.ts'
 import { back, go, replace } from '../lib/router.ts'
 import { Chip, ConfirmRow, Empty, Icon, ListRow, MealPicker, RecipeGallery, Sheet, Stepper, toast } from '../components/ui.tsx'
 import { TimerHint } from '../components/timers.tsx'
+
+/** Scrollposition beim Abspielen eines Abschnitts: danach geht es dort weiter, z. B. mit dem nächsten Abschnitt */
+let sectionScroll: { id: string; y: number } | undefined
 
 export function RecipeView({ id }: { id: string }) {
   const t = useT()
@@ -39,9 +43,12 @@ export function RecipeView({ id }: { id: string }) {
   /** läuft gerade eine Kopie in eine andere Sammlung? (Bilder kopieren dauert – kein zweites Mal starten) */
   const copying = useRef(false)
 
+  const [startY] = useState(() => (sectionScroll?.id === id ? sectionScroll.y : 0))
   useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [id])
+    window.scrollTo(0, startY)
+    // gilt nur für die Rückkehr aus dem Kochmodus, sonst beginnt das Rezept oben
+    sectionScroll = undefined
+  }, [id, startY])
 
   /** neues Hauptbild; der Bildnachweis gilt immer nur für das Hauptbild */
   const addMainImage = async (file: Blob, credit?: ImageCredit) => {
@@ -189,7 +196,7 @@ export function RecipeView({ id }: { id: string }) {
         </div>
 
         <div className="actions">
-          <button className="btn primary" onClick={() => go(`/r/${recipe.id}/kochen`)}><Icon name="play" size={18} /> {t.recipe.cook}</button>
+          <button className="btn primary" onClick={() => go(cookPath(recipe.id))}><Icon name="play" size={18} /> {t.recipe.cook}</button>
           <button className="btn" onClick={toShopping} disabled={!canShop || shopping} aria-busy={shopping}
             title={direct ? t.shop.directTitle : t.shop.listTitle}>
             {shopping ? <span className="spinner" aria-hidden /> : <Icon name="cart" size={18} />} {t.recipe.shop}
@@ -219,7 +226,18 @@ export function RecipeView({ id }: { id: string }) {
           <h2>{t.recipe.steps}</h2>
           {recipe.steps.map((sec, si) => (
             <div key={si} className="step-section">
-              {sec.title && <h3 className="section-title">{sec.title}</h3>}
+              {sec.title && (
+                <div className="step-section-head">
+                  <h3 className="section-title">{sec.title}</h3>
+                  {canCookSection(recipe, si) && (
+                    <button type="button" className="icon-btn small section-play" onClick={() => {
+                      sectionScroll = { id: recipe.id, y: window.scrollY }
+                      go(cookPath(recipe.id, si))
+                    }}
+                      aria-label={t.recipe.playSection(sec.title)} title={t.recipe.playSection(sec.title)}><Icon name="play" size={18} /></button>
+                  )}
+                </div>
+              )}
               <ol className="steps">
                 {sec.steps.map((s, i) => {
                   stepNo++

@@ -236,6 +236,7 @@ export const en: Messages = {
     moreActions: 'More actions',
     kcalPerServing: (n: number) => `${n} kcal/serving`,
     cook: 'Cook',
+    playSection: (title: string) => `Play “${title}” only`,
     shop: 'Shop',
     plan: 'Plan',
     ingredients: 'Ingredients',
@@ -271,6 +272,8 @@ export const en: Messages = {
   cook: {
     exit: 'Exit cooking mode',
     step: (i: number, n: number) => `Step ${i} of ${n}`,
+    sectionStep: (no: number, i: number, n: number) => `Step ${no} · ${i} of ${n}`,
+    sectionDone: (title: string) => `Section “${title}” is done.`,
     enjoy: 'Enjoy your meal!',
     done: 'Done',
     next: 'Next',
