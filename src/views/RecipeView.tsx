@@ -24,6 +24,9 @@ import { back, go, replace } from '../lib/router.ts'
 import { Chip, ConfirmRow, Empty, Icon, ListRow, MealPicker, RecipeGallery, Sheet, Stepper, toast } from '../components/ui.tsx'
 import { TimerHint } from '../components/timers.tsx'
 
+/** Scrollposition beim Abspielen eines Abschnitts: danach geht es dort weiter, z. B. mit dem nächsten Abschnitt */
+let sectionScroll: { id: string; y: number } | undefined
+
 export function RecipeView({ id }: { id: string }) {
   const t = useT()
   const recipe = useStore((s) => recipeById(s, id))
@@ -40,9 +43,12 @@ export function RecipeView({ id }: { id: string }) {
   /** läuft gerade eine Kopie in eine andere Sammlung? (Bilder kopieren dauert – kein zweites Mal starten) */
   const copying = useRef(false)
 
+  const [startY] = useState(() => (sectionScroll?.id === id ? sectionScroll.y : 0))
   useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [id])
+    window.scrollTo(0, startY)
+    // gilt nur für die Rückkehr aus dem Kochmodus, sonst beginnt das Rezept oben
+    sectionScroll = undefined
+  }, [id, startY])
 
   /** neues Hauptbild; der Bildnachweis gilt immer nur für das Hauptbild */
   const addMainImage = async (file: Blob, credit?: ImageCredit) => {
@@ -224,7 +230,10 @@ export function RecipeView({ id }: { id: string }) {
                 <div className="step-section-head">
                   <h3 className="section-title">{sec.title}</h3>
                   {canCookSection(recipe, si) && (
-                    <button type="button" className="icon-btn small section-play" onClick={() => go(cookPath(recipe.id, si))}
+                    <button type="button" className="icon-btn small section-play" onClick={() => {
+                      sectionScroll = { id: recipe.id, y: window.scrollY }
+                      go(cookPath(recipe.id, si))
+                    }}
                       aria-label={t.recipe.playSection(sec.title)} title={t.recipe.playSection(sec.title)}><Icon name="play" size={18} /></button>
                   )}
                 </div>
