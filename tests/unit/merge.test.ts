@@ -41,7 +41,7 @@ describe('mergeRecipe', () => {
   })
 
   it('deviceFields: nur, was nicht im Repo steht', () => {
-    expect(deviceFields({ ...r, images: ['a'], lastCooked: '2026-12-01' })).toEqual({ images: ['a'], lastCooked: '2026-12-01' })
+    expect(deviceFields({ ...r, images: ['a'], lastCooked: '2026-12-01', favorite: true })).toEqual({ images: ['a'], lastCooked: '2026-12-01', favorite: true })
   })
 })
 

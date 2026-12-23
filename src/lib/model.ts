@@ -69,6 +69,8 @@ export interface Recipe {
   images: string[]
   /** lokal: wann zuletzt im Kochmodus geöffnet */
   lastCooked?: string
+  /** lokal: Favorit, steht in der Galerie immer vorn */
+  favorite?: boolean
 }
 
 export interface Collection {

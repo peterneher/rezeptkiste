@@ -198,6 +198,14 @@ export function markCooked(id: string) {
   updateActive((d) => ({ ...d, recipes: d.recipes.map((x) => (x.id === id ? { ...x, lastCooked: new Date().toISOString() } : x)) }), { local: true })
 }
 
+/** Favorit an-/abwählen – gilt nur auf diesem Gerät und geht daher auch in Nur-Ansehen-Sammlungen */
+export function toggleFavorite(id: string) {
+  updateActive(
+    (d) => ({ ...d, recipes: d.recipes.map((x) => (x.id === id ? { ...x, favorite: x.favorite ? undefined : true } : x)) }),
+    { local: true, persist: 'now' },
+  )
+}
+
 /**
  * Rezept der geöffneten Sammlung in eine andere Sammlung kopieren – mit eigenen Kopien der Bilder:
  * Beim Löschen eines Rezepts verschwinden seine Bilder aus dem Bildspeicher, und jede Sammlung
@@ -222,7 +230,7 @@ export async function copyRecipeTo(id: string, collectionId: string): Promise<{ 
     return
   }
   const copy: Recipe = {
-    ...structuredClone(r), id: newId('r'), images, lastCooked: undefined,
+    ...structuredClone(r), id: newId('r'), images, lastCooked: undefined, favorite: undefined,
     image_credit: mainCopied ? structuredClone(r.image_credit) : undefined,
   }
   addRecipes([copy], collectionId)

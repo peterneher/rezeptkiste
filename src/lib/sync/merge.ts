@@ -11,7 +11,7 @@ const RECIPE_FIELDS = [
 ] as const
 
 /** Felder, die es nur auf dem Gerät gibt: nie im Repo, beim Übernehmen aus dem Repo bleibt der Stand des Geräts */
-export type DeviceField = 'images' | 'lastCooked'
+export type DeviceField = 'images' | 'lastCooked' | 'favorite'
 
 /** Felder mit eigener Regel: id und slug (Ordner) stehen fest, `updated` = das jüngere Datum */
 type SpecialField = 'id' | 'slug' | 'updated'
@@ -25,7 +25,9 @@ type ExpectNever<T extends never> = T
 export type UnlistedRecipeFields = ExpectNever<Exclude<keyof Recipe, (typeof RECIPE_FIELDS)[number] | DeviceField | SpecialField>>
 
 /** die Felder eines Rezepts, die nur auf dem Gerät existieren */
-export const deviceFields = (r: Recipe): Pick<Recipe, DeviceField> => ({ images: r.images, lastCooked: r.lastCooked })
+export const deviceFields = (r: Recipe): Pick<Recipe, DeviceField> => ({
+  images: r.images, lastCooked: r.lastCooked, favorite: r.favorite,
+})
 
 export interface MergeResult<T> {
   value: T
