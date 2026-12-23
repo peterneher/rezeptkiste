@@ -113,6 +113,32 @@ test.describe('Suche, Filter, Sortierung', () => {
     await expect(cards(app).first()).toContainText('Linsencurry')
   })
 
+  test('Favoriten stehen immer vorn, auch nach Neustart', async ({ app }) => {
+    const star = (name: string) => app.getByRole('button', { name: `Favorit: ${name}` })
+    await expect(cards(app).first()).toContainText('Linsencurry')
+    await star('Testbrötchen').scrollIntoViewIfNeeded()
+    const y = await app.evaluate(() => window.scrollY)
+    await star('Testbrötchen').click()
+    await expect(star('Testbrötchen')).toHaveAttribute('aria-pressed', 'true')
+    // der Tipp auf den Stern öffnet das Rezept nicht, und die Seite springt nicht
+    await expect(cards(app).first()).toContainText('Testbrötchen')
+    expect(await app.evaluate(() => window.scrollY)).toBe(y)
+    for (const sort of ['newest', 'time', 'difficulty', 'cooked', 'random']) {
+      await app.locator('.chip-select select').selectOption(sort)
+      await expect(cards(app).first()).toContainText('Testbrötchen')
+    }
+
+    await app.locator('.chip-select select').selectOption('group')
+    await expect(app.locator('.group-heading')).toHaveText(['Favoriten 1', 'Currys 1', 'Fleisch 1', 'Saucen, Dips & Aufstriche 1'])
+
+    await app.reload()
+    await expect(app.locator('.group-heading').first()).toHaveText('Favoriten 1')
+    await app.getByRole('radio', { name: 'Liste' }).click()
+    await expect(app.locator('.row-card').first()).toContainText('Testbrötchen')
+    await star('Testbrötchen').click()
+    await expect(app.locator('.group-heading').first()).toHaveText('Brot & Brötchen 1')
+  })
+
   test('Nach Gruppen: Überschriften je Gruppe, Sortierung bleibt nach Neustart, Filter nicht', async ({ app }) => {
     await app.locator('.chip-select select').selectOption('group')
     await expect(app.locator('.group-heading')).toHaveText(['Brot & Brötchen 1', 'Currys 1', 'Fleisch 1', 'Saucen, Dips & Aufstriche 1'])

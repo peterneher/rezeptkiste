@@ -314,7 +314,7 @@ export function RecipeEditor({ id, importUrl }: { id?: string; importUrl?: strin
     const r: Recipe = {
       ...recipe, ...fields, name, id: newId('r'), slug: slugify(name), images,
       image_credit: keepCredit ? recipe.image_credit : undefined,
-      created: d, updated: d, lastCooked: undefined,
+      created: d, updated: d, lastCooked: undefined, favorite: undefined,
     }
     // nur hier hinzugefügte und wieder entfernte Bilder wegräumen; die des Originals bleiben
     dropUnused(images, false)

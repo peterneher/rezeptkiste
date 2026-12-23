@@ -616,7 +616,7 @@ export function rebase(snapshot: CollectionData, synced: CollectionData, current
     const s = snap.get(r.id)
     if (!s) recipes.push(r) // neu aus dem Repo
     else if (c === s) recipes.push(r) // unverändert während des Abgleichs
-    else if (c && sameContent(c, s)) recipes.push(copy(r, { lastCooked: c.lastCooked })) // nur Geräte-Infos geändert
+    else if (c && sameContent(c, s)) recipes.push(copy(r, { lastCooked: c.lastCooked, favorite: c.favorite })) // nur Geräte-Infos geändert
     else if (c) recipes.push(c) // während des Abgleichs bearbeitet
   }
   for (const c of current.recipes) if (!snap.has(c.id) && !recipes.some((r) => r.id === c.id)) recipes.push(c)

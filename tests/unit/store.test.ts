@@ -83,6 +83,14 @@ describe('Rezepte und Filter', () => {
     expect(S.recipeById(S.getState(), 'r-fehlt')).toBeUndefined()
   })
 
+  it('toggleFavorite schaltet um', () => {
+    S.addRecipes([recipe('r-fav')])
+    S.toggleFavorite('r-fav')
+    expect(S.recipeById(S.getState(), 'r-fav')?.favorite).toBe(true)
+    S.toggleFavorite('r-fav')
+    expect(S.recipeById(S.getState(), 'r-fav')?.favorite).toBeUndefined()
+  })
+
   it('toggleFilter und removeFilter', () => {
     S.toggleFilter('tags', 'Schnell')
     S.toggleFilter('diet', 'vegan')
@@ -192,7 +200,7 @@ describe('Rezept in andere Sammlung kopieren', () => {
     const target = S.addCollection('Ziel', '🎄')
     db.set('img:c1', new Blob(['a']))
     db.set('img:c2', new Blob(['b']))
-    const original = { ...recipe('r-kopie', ['c1', 'c2']), image_credit: credit, lastCooked: '2026-12-01T10:00:00.000Z' }
+    const original = { ...recipe('r-kopie', ['c1', 'c2']), image_credit: credit, lastCooked: '2026-12-01T10:00:00.000Z', favorite: true }
     S.addRecipes([original])
     const res = await S.copyRecipeTo('r-kopie', target)
     expect(res).toEqual({ id: expect.stringMatching(/^r-/), imagesFailed: false })
@@ -204,6 +212,7 @@ describe('Rezept in andere Sammlung kopieren', () => {
     expect(copy.image_credit).toEqual(credit)
     expect(copy.image_credit).not.toBe(original.image_credit)
     expect(copy.lastCooked).toBeUndefined()
+    expect(copy.favorite).toBeUndefined()
     expect(S.recipeById(S.getState(), 'r-kopie')).toBe(original)
   })
 

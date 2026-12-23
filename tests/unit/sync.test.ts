@@ -471,6 +471,14 @@ describe('rebase', () => {
     expect(out.recipes[1]).toBe(editedDuring)
     expect(out.plan).toBe(synced.plan)
   })
+
+  it('während des Abgleichs gesetzter Favorit bleibt, Änderungen aus dem Repo kommen trotzdem an', () => {
+    const [r] = fresh()
+    const snapshot: CollectionData = { recipes: [r], plan: {}, shopping: [] }
+    const synced = { ...snapshot, recipes: [{ ...r, time_min: 1 }] }
+    const out = rebase(snapshot, synced, { ...snapshot, recipes: [{ ...r, favorite: true }] })
+    expect(out.recipes[0]).toMatchObject({ time_min: 1, favorite: true })
+  })
 })
 
 describe('Immer im Haus (pantry.yaml)', () => {
